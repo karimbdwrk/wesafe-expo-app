@@ -2,71 +2,108 @@ import React, { useState, useEffect, useRef } from "react";
 import {
 	View,
 	ScrollView,
+	TextInput,
 	Platform,
 	Animated,
 	Easing,
 	Keyboard,
 	AppState,
 } from "react-native";
+import { useReducedMotion } from "react-native-reanimated";
 import { createSupabaseClient } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { Heading } from "@/components/ui/heading";
-import { Icon } from "@/components/ui/icon";
-import { Input, InputField } from "@/components/ui/input";
-import { Textarea, TextareaInput } from "@/components/ui/textarea";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Send, Check, MessageCircle, AlertCircle } from "lucide-react-native";
+import PressableScale from "@/components/PressableScale";
+import {
+	ArrowUp,
+	Check,
+	CheckCheck,
+	Clock,
+	MessageCircle,
+	Hourglass,
+	Lock,
+} from "lucide-react-native";
 
-// Animation de points pour l'indicateur de saisie
-const TypingAnimation = () => {
+/** Intervalle au-delà duquel on affiche à nouveau l'heure dans un groupe de bulles. */
+const GROUP_GAP_MS = 5 * 60 * 1000;
+
+const isSameDay = (a, b) =>
+	new Date(a).toDateString() === new Date(b).toDateString();
+
+/** Libellé de séparateur de jour : « Aujourd'hui », « Hier » ou « lundi 3 mars ». */
+const dayLabel = (date) => {
+	const d = new Date(date);
+	const today = new Date();
+	const yesterday = new Date();
+	yesterday.setDate(today.getDate() - 1);
+	if (d.toDateString() === today.toDateString()) return "Aujourd'hui";
+	if (d.toDateString() === yesterday.toDateString()) return "Hier";
+	const label = d.toLocaleDateString("fr-FR", {
+		weekday: "long",
+		day: "numeric",
+		month: "long",
+		...(d.getFullYear() !== today.getFullYear() ? { year: "numeric" } : {}),
+	});
+	return label.charAt(0).toUpperCase() + label.slice(1);
+};
+
+const timeLabel = (date) =>
+	new Date(date).toLocaleTimeString("fr-FR", {
+		hour: "2-digit",
+		minute: "2-digit",
+	});
+
+// Animation de points pour l'indicateur de saisie (statique si « Réduire les animations »)
+const TypingAnimation = ({ palette }) => {
+	const reduceMotion = useReducedMotion();
 	const dot1Y = useRef(new Animated.Value(0)).current;
 	const dot2Y = useRef(new Animated.Value(0)).current;
 	const dot3Y = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
-		const animateDot = (dotY, delay) => {
-			return Animated.sequence([
+		if (reduceMotion) return;
+		const animateDot = (dotY, delay) =>
+			Animated.sequence([
 				Animated.delay(delay),
 				Animated.timing(dotY, {
-					toValue: -6,
-					duration: 250,
+					toValue: -4,
+					duration: 260,
 					easing: Easing.out(Easing.quad),
 					useNativeDriver: true,
 				}),
 				Animated.timing(dotY, {
 					toValue: 0,
-					duration: 350,
-					easing: Easing.bounce,
+					duration: 260,
+					easing: Easing.in(Easing.quad),
 					useNativeDriver: true,
 				}),
-				Animated.delay(300),
+				Animated.delay(320),
 			]);
-		};
 
 		const animation = Animated.loop(
 			Animated.parallel([
 				animateDot(dot1Y, 0),
-				animateDot(dot2Y, 150),
-				animateDot(dot3Y, 300),
+				animateDot(dot2Y, 140),
+				animateDot(dot3Y, 280),
 			]),
 		);
-
 		animation.start();
-
 		return () => animation.stop();
-	}, []);
+	}, [reduceMotion]);
 
 	return (
 		<View
-			style={{ flexDirection: "row", alignItems: "center", height: 20 }}>
+			accessible
+			accessibilityLabel="En train d'écrire"
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				height: 20,
+				gap: 4,
+			}}>
 			{[dot1Y, dot2Y, dot3Y].map((dotY, i) => (
 				<Animated.View
 					key={i}
@@ -74,8 +111,7 @@ const TypingAnimation = () => {
 						width: 7,
 						height: 7,
 						borderRadius: 3.5,
-						backgroundColor: Colors.light.tint,
-						marginHorizontal: 2,
+						backgroundColor: palette.muted,
 						transform: [{ translateY: dotY }],
 					}}
 				/>
@@ -84,57 +120,73 @@ const TypingAnimation = () => {
 	);
 };
 
-// Animation des checks de lecture
-const MessageChecks = ({ messageId, isRead, createdAt }) => {
-	const check1Opacity = useRef(new Animated.Value(0)).current;
-	const check2Opacity = useRef(new Animated.Value(0)).current;
-	const [checkColor, setCheckColor] = useState(Colors.light.muted);
-
-	useEffect(() => {
-		// Animation du premier check (envoyé) - immédiat
-		Animated.timing(check1Opacity, {
-			toValue: 1,
-			duration: 200,
-			delay: 100,
-			easing: Easing.ease,
-			useNativeDriver: true,
-		}).start();
-
-		// Animation du deuxième check (délivré) - après 300ms
-		Animated.timing(check2Opacity, {
-			toValue: 1,
-			duration: 200,
-			delay: 400,
-			easing: Easing.ease,
-			useNativeDriver: true,
-		}).start();
-	}, [messageId]);
-
-	useEffect(() => {
-		// Changement de couleur quand lu
-		if (isRead) {
-			setTimeout(() => {
-				setCheckColor(Colors.light.success);
-			}, 200);
-		}
-	}, [isRead]);
-
-	return (
+/** État d'envoi d'un de mes messages : en cours, envoyé, lu. */
+const MessageStatus = ({ palette, pending, isRead }) => {
+	if (pending) {
+		return (
+			<View
+				accessible
+				accessibilityLabel='Envoi en cours'
+				style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+				<Clock size={11} color={palette.muted} />
+			</View>
+		);
+	}
+	return isRead ? (
 		<View
-			style={{
-				flexDirection: "row",
-				alignItems: "center",
-				marginLeft: 4,
-			}}>
-			<Animated.View style={{ opacity: check1Opacity }}>
-				<Check size={14} color={checkColor} strokeWidth={2.5} />
-			</Animated.View>
-			<Animated.View style={{ opacity: check2Opacity, marginLeft: -10 }}>
-				<Check size={14} color={checkColor} strokeWidth={2.5} />
-			</Animated.View>
+			accessible
+			accessibilityLabel='Lu'
+			style={{ flexDirection: "row", alignItems: "center", gap: 2 }}>
+			<CheckCheck size={14} color={palette.tint} strokeWidth={2.5} />
+			<Text
+				style={{
+					fontSize: 11,
+					lineHeight: 14,
+					fontFamily: "Inter_500Medium",
+					color: palette.tint,
+				}}>
+				Lu
+			</Text>
+		</View>
+	) : (
+		<View accessible accessibilityLabel='Envoyé'>
+			<Check size={14} color={palette.muted} strokeWidth={2.5} />
 		</View>
 	);
 };
+
+/** Bandeau d'information au-dessus de la zone de saisie (limite, attente, lecture seule). */
+const ThreadNotice = ({
+	palette,
+	icon: IconCmp,
+	tone = "warning",
+	children,
+}) => (
+	<View
+		accessibilityLiveRegion='polite'
+		style={{
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 12,
+			marginHorizontal: 16,
+			marginVertical: 12,
+			padding: 14,
+			borderRadius: 12,
+			backgroundColor: palette[`${tone}20`],
+		}}>
+		<IconCmp size={18} color={palette[tone]} />
+		<Text
+			style={{
+				flex: 1,
+				fontSize: 14,
+				lineHeight: 20,
+				fontFamily: "Inter_500Medium",
+				color: palette.text,
+			}}>
+			{children}
+		</Text>
+	</View>
+);
 
 const MessageThread = ({
 	applyId,
@@ -1180,19 +1232,173 @@ const MessageThread = ({
 		});
 	};
 
+	// ── Rendu
+	const palette = isDark ? Colors.dark : Colors.light;
+	const canSend = !!newMessage.trim() && !loading;
+
+	/** Bulle (mienne en violet à droite, celle de l'autre en carte à gauche). */
+	const bubbleStyle = (isMine, startsGroup, endsGroup) => ({
+		paddingHorizontal: 14,
+		paddingVertical: 9,
+		borderRadius: 18,
+		// Coins resserrés côté expéditeur pour lier visuellement les bulles d'un même groupe
+		...(isMine
+			? {
+					borderTopRightRadius: startsGroup ? 18 : 6,
+					borderBottomRightRadius: endsGroup ? 18 : 6,
+					backgroundColor: palette.tint,
+				}
+			: {
+					borderTopLeftRadius: startsGroup ? 18 : 6,
+					borderBottomLeftRadius: endsGroup ? 18 : 6,
+					backgroundColor: palette.cardBackground,
+					borderWidth: 1,
+					borderColor: palette.border,
+				}),
+	});
+
+	const renderComposerArea = () => {
+		// Support chat : limite 3 messages consécutifs sans réponse du support (tous rôles)
+		if (receiverId && consecutiveCandidateMessages >= 3) {
+			return (
+				<ThreadNotice palette={palette} icon={Hourglass}>
+					Vous avez envoyé 3 messages. Le support WeSafe vous répondra
+					avant que vous puissiez en écrire d'autres.
+				</ThreadNotice>
+			);
+		}
+
+		// Candidat sans messages : attendre que le pro initie (hors support)
+		if (role === "candidat" && messages.length === 0 && !receiverId) {
+			return (
+				<ThreadNotice palette={palette} icon={Hourglass} tone='info'>
+					Le recruteur doit ouvrir la discussion. Vous pourrez
+					répondre dès son premier message.
+				</ThreadNotice>
+			);
+		}
+
+		// Candidat ayant atteint la limite de 3 messages (hors support)
+		if (
+			role === "candidat" &&
+			consecutiveCandidateMessages >= 3 &&
+			!receiverId
+		) {
+			return (
+				<ThreadNotice palette={palette} icon={Hourglass}>
+					Vous avez envoyé 3 messages. Attendez la réponse du
+					recruteur pour en écrire d'autres.
+				</ThreadNotice>
+			);
+		}
+
+		// Zone de saisie normale
+		return (
+			<View
+				style={{
+					paddingHorizontal: 12,
+					paddingTop: 8,
+					paddingBottom: 10,
+					backgroundColor: palette.background,
+					borderTopWidth: 1,
+					borderTopColor: palette.border,
+				}}>
+				{newMessage.length >= 400 && (
+					<Text
+						style={{
+							alignSelf: "flex-end",
+							marginRight: 52,
+							marginBottom: 4,
+							fontSize: 12,
+							lineHeight: 16,
+							color:
+								newMessage.length >= 500
+									? palette.danger
+									: palette.muted,
+						}}>
+						{newMessage.length}/500
+					</Text>
+				)}
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "flex-end",
+						gap: 8,
+					}}>
+					<View
+						style={{
+							flex: 1,
+							minHeight: 40,
+							borderRadius: 20,
+							borderWidth: 1,
+							borderColor: palette.border,
+							backgroundColor: palette.cardBackground,
+							paddingHorizontal: 14,
+							justifyContent: "center",
+						}}>
+						<TextInput
+							placeholder='Message'
+							placeholderTextColor={palette.muted50}
+							value={newMessage}
+							onChangeText={handleTyping}
+							maxLength={500}
+							multiline
+							accessibilityLabel='Votre message'
+							textAlignVertical='center'
+							style={{
+								maxHeight: 112,
+								paddingTop: Platform.OS === "ios" ? 9 : 6,
+								paddingBottom: Platform.OS === "ios" ? 9 : 6,
+								fontSize: 16,
+								lineHeight: 21,
+								fontFamily: "Inter_400Regular",
+								color: palette.text,
+							}}
+						/>
+					</View>
+					<PressableScale
+						onPress={sendMessage}
+						disabled={!canSend}
+						pressedScale={0.9}
+						hitSlop={6}
+						accessibilityRole='button'
+						accessibilityLabel='Envoyer'
+						accessibilityState={{ disabled: !canSend }}
+						style={{
+							width: 36,
+							height: 36,
+							marginBottom: 2,
+							borderRadius: 18,
+							backgroundColor: canSend
+								? palette.tint
+								: palette.muted20,
+							alignItems: "center",
+							justifyContent: "center",
+						}}>
+						<ArrowUp
+							size={20}
+							color={canSend ? "#FFFFFF" : palette.muted}
+							strokeWidth={2.5}
+						/>
+					</PressableScale>
+				</View>
+			</View>
+		);
+	};
+
 	return (
-		<VStack style={{ flex: 1, paddingBottom: keyboardHeight }}>
+		<View style={{ flex: 1, paddingBottom: keyboardHeight }}>
 			{/* Liste des messages */}
 			<ScrollView
 				ref={scrollViewRef}
-				style={{
-					flex: 1,
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.background,
+				style={{ flex: 1, backgroundColor: palette.background }}
+				contentContainerStyle={{
+					paddingHorizontal: 16,
+					paddingVertical: 12,
+					flexGrow: 1,
 				}}
-				contentContainerStyle={{ padding: 16, flexGrow: 1 }}
 				keyboardShouldPersistTaps='handled'
+				keyboardDismissMode='interactive'
 				onLayout={() => {
 					scrollViewRef.current?.scrollToEnd({ animated: true });
 				}}
@@ -1200,134 +1406,156 @@ const MessageThread = ({
 					scrollViewRef.current?.scrollToEnd({ animated: true });
 				}}>
 				{messages.length === 0 ? (
-					<Box
+					<View
 						style={{
 							flex: 1,
 							justifyContent: "center",
 							alignItems: "center",
-							padding: 20,
+							gap: 8,
+							padding: 24,
 						}}>
-						<Box
+						<View
 							style={{
-								width: 80,
-								height: 80,
-								borderRadius: 40,
-								backgroundColor: isDark ? "#374151" : "#e0e7ff",
+								width: 64,
+								height: 64,
+								borderRadius: 32,
+								backgroundColor: palette.tint20,
 								justifyContent: "center",
 								alignItems: "center",
-								marginBottom: 16,
-							}}>
-							<Icon
-								as={MessageCircle}
-								size={40}
-								color={
-									isDark
-										? Colors.light.muted
-										: Colors.light.tint
-								}
-							/>
-						</Box>
-						<Heading
-							size='md'
-							style={{
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
 								marginBottom: 8,
+							}}>
+							<MessageCircle size={28} color={palette.tint} />
+						</View>
+						<Text
+							accessibilityRole='header'
+							style={{
+								fontSize: 20,
+								lineHeight: 25,
+								letterSpacing: -0.2,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
 								textAlign: "center",
 							}}>
 							Aucun message
-						</Heading>
+						</Text>
 						<Text
-							size='sm'
 							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
+								fontSize: 15,
+								lineHeight: 21,
+								color: palette.muted,
 								textAlign: "center",
 							}}>
 							{!isReadOnly
-								? `Commencez la conversation avec ${otherPartyName} !`
+								? `Commencez la conversation avec ${otherPartyName}.`
 								: "Aucun message pour le moment."}
 						</Text>
-					</Box>
+					</View>
 				) : (
-					messages.map((message) => {
+					messages.map((message, i) => {
 						const isMyMessage = message.sender_id === user.id;
+						const prev = messages[i - 1];
+						const next = messages[i + 1];
+						const time = new Date(message.created_at).getTime();
+						const newDay =
+							!prev ||
+							!isSameDay(prev.created_at, message.created_at);
+						const startsGroup =
+							newDay ||
+							prev.sender_id !== message.sender_id ||
+							time - new Date(prev.created_at).getTime() >
+								GROUP_GAP_MS;
+						const endsGroup =
+							!next ||
+							next.sender_id !== message.sender_id ||
+							!isSameDay(next.created_at, message.created_at) ||
+							new Date(next.created_at).getTime() - time >
+								GROUP_GAP_MS;
+						const pending = String(message.id).startsWith("temp_");
+
 						return (
-							<View
-								key={message.id}
-								style={{
-									marginBottom: 12,
-									maxWidth: "80%",
-									alignSelf: isMyMessage
-										? "flex-end"
-										: "flex-start",
-									justifyContent: "center",
-									alignItems: isMyMessage
-										? "flex-end"
-										: "flex-start",
-									flexDirection: "column",
-								}}>
-								<Card
-									style={{
-										width: "100%",
-										paddingHorizontal: 12,
-										paddingVertical: 8,
-										borderRadius: 16,
-										backgroundColor: isMyMessage
-											? Colors.light.tint
-											: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-										borderWidth: isMyMessage ? 0 : 1,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-									}}>
+							<View key={message.id}>
+								{/* Séparateur de jour */}
+								{newDay && (
 									<Text
-										size='md'
+										accessibilityRole='header'
 										style={{
-											color: isMyMessage
-												? "#ffffff"
-												: isDark
-													? Colors.dark.text
-													: Colors.light.text,
-											lineHeight: 20,
+											alignSelf: "center",
+											marginTop: i === 0 ? 4 : 16,
+											marginBottom: 8,
+											fontSize: 12,
+											lineHeight: 16,
+											letterSpacing: 0.2,
+											fontFamily: "Inter_600SemiBold",
+											color: palette.muted,
 										}}>
-										{message.content}
+										{dayLabel(message.created_at)}
 									</Text>
-								</Card>
-								<HStack
-									space='xs'
+								)}
+								<View
 									style={{
-										paddingHorizontal: 4,
-										marginTop: 4,
-										flexDirection: isMyMessage
-											? "row-reverse"
-											: "row",
-										alignItems: "center",
-										justifyContent: isMyMessage
+										marginTop: newDay
+											? 0
+											: startsGroup
+												? 12
+												: 2,
+										maxWidth: "80%",
+										alignSelf: isMyMessage
+											? "flex-end"
+											: "flex-start",
+										alignItems: isMyMessage
 											? "flex-end"
 											: "flex-start",
 									}}>
-									<Text
-										size='xs'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										{formatTime(message.created_at)}
-									</Text>
-									{isMyMessage && !receiverId && (
-										<MessageChecks
-											messageId={message.id}
-											isRead={message.is_read}
-											createdAt={message.created_at}
-										/>
+									<View
+										accessible
+										accessibilityLabel={`${isMyMessage ? "Vous" : otherPartyName || "Interlocuteur"}, ${timeLabel(message.created_at)} : ${message.content}`}
+										style={[
+											bubbleStyle(
+												isMyMessage,
+												startsGroup,
+												endsGroup,
+											),
+											{ opacity: pending ? 0.7 : 1 },
+										]}>
+										<Text
+											selectable
+											style={{
+												fontSize: 16,
+												lineHeight: 21,
+												color: isMyMessage
+													? "#FFFFFF"
+													: palette.text,
+											}}>
+											{message.content}
+										</Text>
+									</View>
+									{endsGroup && (
+										<View
+											style={{
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 4,
+												marginTop: 4,
+												paddingHorizontal: 4,
+											}}>
+											<Text
+												style={{
+													fontSize: 11,
+													lineHeight: 14,
+													color: palette.muted,
+												}}>
+												{timeLabel(message.created_at)}
+											</Text>
+											{isMyMessage && !receiverId && (
+												<MessageStatus
+													palette={palette}
+													pending={pending}
+													isRead={message.is_read}
+												/>
+											)}
+										</View>
 									)}
-								</HStack>
+								</View>
 							</View>
 						);
 					})
@@ -1336,7 +1564,7 @@ const MessageThread = ({
 				{isTyping && !isReadOnly && (
 					<Animated.View
 						style={{
-							marginBottom: 12,
+							marginTop: 12,
 							maxWidth: "80%",
 							alignSelf: "flex-start",
 							opacity: typingIndicatorAnim,
@@ -1345,314 +1573,52 @@ const MessageThread = ({
 									translateY: typingIndicatorAnim.interpolate(
 										{
 											inputRange: [0, 1],
-											outputRange: [20, 0],
+											outputRange: [12, 0],
 										},
 									),
 								},
 							],
 						}}>
-						<Card
-							style={{
-								paddingHorizontal: 12,
-								paddingVertical: 8,
-								borderRadius: 16,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}>
-							<HStack space='xs' style={{ alignItems: "center" }}>
-								{transitionMessage ? (
-									<Text
-										size='md'
-										style={{
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}>
-										{transitionMessage.content}
-									</Text>
-								) : (
-									<TypingAnimation />
-								)}
-							</HStack>
-						</Card>
-						{transitionMessage && showTransitionTime && (
-							<HStack
-								space='xs'
-								style={{
-									paddingHorizontal: 4,
-									marginTop: 4,
-								}}>
+						<View style={bubbleStyle(false, true, true)}>
+							{transitionMessage ? (
 								<Text
-									size='xs'
 									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
+										fontSize: 16,
+										lineHeight: 21,
+										color: palette.text,
 									}}>
-									{formatTime(transitionMessage.created_at)}
+									{transitionMessage.content}
 								</Text>
-							</HStack>
+							) : (
+								<TypingAnimation palette={palette} />
+							)}
+						</View>
+						{transitionMessage && showTransitionTime && (
+							<Text
+								style={{
+									marginTop: 4,
+									paddingHorizontal: 4,
+									fontSize: 11,
+									lineHeight: 14,
+									color: palette.muted,
+								}}>
+								{timeLabel(transitionMessage.created_at)}
+							</Text>
 						)}
 					</Animated.View>
-				)}
-				{console.log(
-					"🖼️ [RENDER] isTyping:",
-					isTyping,
-					"isReadOnly:",
-					isReadOnly,
-					"Affichage indicateur:",
-					isTyping && !isReadOnly,
 				)}
 			</ScrollView>
 
 			{/* Zone de saisie */}
-			{!isReadOnly &&
-				(() => {
-					// Support chat : limite 3 messages consécutifs sans réponse du support (tous rôles)
-					if (receiverId && consecutiveCandidateMessages >= 3) {
-						return (
-							<Card
-								style={{
-									padding: 16,
-									margin: 16,
-									backgroundColor: isDark
-										? "#374151"
-										: "#fef3c7",
-									borderWidth: 1,
-									borderColor: isDark ? "#4b5563" : "#fbbf24",
-									borderRadius: 12,
-								}}>
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Icon
-										as={AlertCircle}
-										size={20}
-										color={
-											isDark
-												? Colors.dark.warning
-												: Colors.light.warning
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.warning
-												: Colors.light.warning,
-											flex: 1,
-										}}>
-										Vous avez envoyé 3 messages. Veuillez
-										attendre la réponse du support WeSafe.
-									</Text>
-								</HStack>
-							</Card>
-						);
-					}
-
-					// Candidat sans messages : attendre que le pro initie (hors support)
-					if (
-						role === "candidat" &&
-						messages.length === 0 &&
-						!receiverId
-					) {
-						return (
-							<Card
-								style={{
-									padding: 16,
-									margin: 16,
-									backgroundColor: isDark
-										? "#374151"
-										: "#fef3c7",
-									borderWidth: 1,
-									borderColor: isDark ? "#4b5563" : "#fbbf24",
-									borderRadius: 12,
-								}}>
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Icon
-										as={AlertCircle}
-										size={20}
-										color={
-											isDark
-												? Colors.dark.warning
-												: Colors.light.warning
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.warning
-												: Colors.light.warning,
-											flex: 1,
-										}}>
-										En attente que le recruteur ouvre la
-										discussion...
-									</Text>
-								</HStack>
-							</Card>
-						);
-					}
-
-					// Candidat ayant atteint la limite de 3 messages (hors support)
-					if (
-						role === "candidat" &&
-						consecutiveCandidateMessages >= 3 &&
-						!receiverId
-					) {
-						return (
-							<Card
-								style={{
-									padding: 16,
-									margin: 16,
-									backgroundColor: isDark
-										? "#374151"
-										: "#fef3c7",
-									borderWidth: 1,
-									borderColor: isDark ? "#4b5563" : "#fbbf24",
-									borderRadius: 12,
-								}}>
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Icon
-										as={AlertCircle}
-										size={20}
-										color={
-											isDark
-												? Colors.dark.warning
-												: Colors.light.warning
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.warning
-												: Colors.light.warning,
-											flex: 1,
-										}}>
-										Vous avez envoyé 3 messages. Veuillez
-										attendre la réponse du recruteur.
-									</Text>
-								</HStack>
-							</Card>
-						);
-					}
-
-					// Zone de saisie normale
-					return (
-						<Box
-							style={{
-								padding: 16,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								borderTopWidth: 1,
-								borderTopColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}>
-							<Box style={{ position: "relative" }}>
-								<Input
-									size='lg'
-									style={{
-										width: "100%",
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.background,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-										paddingRight: 56,
-										borderRadius: 18,
-									}}>
-									<InputField
-										placeholder='Écrivez votre message...'
-										value={newMessage}
-										onChangeText={handleTyping}
-										maxLength={500}
-										onSubmitEditing={sendMessage}
-										style={{
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}
-									/>
-								</Input>
-								<Button
-									size='sm'
-									onPress={sendMessage}
-									isDisabled={!newMessage.trim() || loading}
-									style={{
-										position: "absolute",
-										right: 4,
-										top: "50%",
-										transform: [{ translateY: -17 }],
-										backgroundColor:
-											!newMessage.trim() || loading
-												? isDark
-													? Colors.dark.border
-													: Colors.light.border
-												: Colors.light.tint,
-										width: 32,
-										height: 32,
-										borderRadius: 15,
-										minWidth: 32,
-									}}>
-									<ButtonIcon
-										as={Send}
-										size='xs'
-										color='#ffffff'
-									/>
-								</Button>
-							</Box>
-						</Box>
-					);
-				})()}
+			{!isReadOnly && renderComposerArea()}
 
 			{isReadOnly && (
-				<Card
-					style={{
-						padding: 16,
-						margin: 16,
-						backgroundColor: isDark ? "#374151" : "#fee2e2",
-						borderWidth: 1,
-						borderColor: isDark ? "#4b5563" : "#fca5a5",
-						borderRadius: 12,
-					}}>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						<Icon
-							as={AlertCircle}
-							size={20}
-							color={
-								isDark
-									? Colors.dark.danger
-									: Colors.light.danger
-							}
-						/>
-						<Text
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.danger
-									: Colors.light.danger,
-								flex: 1,
-							}}>
-							Cette conversation est en lecture seule car la
-							candidature a été refusée.
-						</Text>
-					</HStack>
-				</Card>
+				<ThreadNotice palette={palette} icon={Lock} tone='danger'>
+					Conversation en lecture seule : la candidature a été
+					refusée.
+				</ThreadNotice>
 			)}
-		</VStack>
+		</View>
 	);
 };
 
