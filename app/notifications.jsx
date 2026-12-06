@@ -1,33 +1,17 @@
-import React, { useState, useEffect, useCallback, useRef } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import { useFocusEffect } from "@react-navigation/native";
-import {
-	TouchableOpacity,
-	ScrollView,
-	View,
-	Animated,
-	Text as RNText,
-} from "react-native";
-import { useRouter } from "expo-router";
-import { Stack } from "expo-router";
-import { Box } from "@/components/ui/box";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useRouter, Stack } from "expo-router";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Divider } from "@/components/ui/divider";
 import {
 	Bell,
 	Briefcase,
-	Circle,
-	FileText,
-	MessageCircleMore,
-	User,
 	CheckCheck,
-	MailOpen,
+	CreditCard,
+	FileCheck,
+	FileSignature,
+	MessageCircle,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -39,14 +23,80 @@ import {
 import { useNotifications } from "@/context/NotificationsContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { Skeleton } from "@/components/HomeSection";
 
-import { createClient } from "@supabase/supabase-js";
-import Constants from "expo-constants";
+const ROW_ICON = 36;
+const ROW_PADDING = 16;
+const ROW_GAP = 12;
+
+/**
+ * Icône + couleur d'accent (clé de token) selon le type de notification,
+ * avec repli sur entity_type quand le type n'est pas reconnu.
+ */
+const getNotificationVisual = (notification) => {
+	const type = notification.type || "";
+	const entity = notification.entity_type || "";
+
+	if (type === "application_selected" || type === "mission_confirmed")
+		return { icon: Briefcase, accent: "success" };
+	if (type === "application_rejected")
+		return { icon: Briefcase, accent: "danger" };
+	if (type.startsWith("contract_"))
+		return { icon: FileSignature, accent: "warning" };
+	if (
+		type === "message" ||
+		type === "new_message" ||
+		type === "support_message" ||
+		entity === "message"
+	)
+		return { icon: MessageCircle, accent: "info" };
+	if (
+		type === "document_status_update" ||
+		type === "kbis_status_update" ||
+		type === "document_created"
+	)
+		return { icon: FileCheck, accent: "success" };
+	if (type.includes("payment") || type.includes("credit"))
+		return { icon: CreditCard, accent: "tint" };
+	if (
+		type.startsWith("application") ||
+		type === "job_offer" ||
+		entity === "application" ||
+		entity === "job"
+	)
+		return { icon: Briefcase, accent: "tint" };
+	return { icon: Bell, accent: "muted" };
+};
+
+/** Regroupe les notifications par période : Aujourd'hui, Hier, Cette semaine, Plus ancien. */
+const groupByPeriod = (items) => {
+	const startOfToday = new Date();
+	startOfToday.setHours(0, 0, 0, 0);
+	const today = startOfToday.getTime();
+	const yesterday = today - 24 * 60 * 60 * 1000;
+	const weekAgo = today - 6 * 24 * 60 * 60 * 1000;
+
+	const groups = [
+		{ key: "today", title: "Aujourd'hui", items: [] },
+		{ key: "yesterday", title: "Hier", items: [] },
+		{ key: "week", title: "Cette semaine", items: [] },
+		{ key: "older", title: "Plus ancien", items: [] },
+	];
+	items.forEach((n) => {
+		const t = new Date(n.created_at).getTime();
+		if (t >= today) groups[0].items.push(n);
+		else if (t >= yesterday) groups[1].items.push(n);
+		else if (t >= weekAgo) groups[2].items.push(n);
+		else groups[3].items.push(n);
+	});
+	return groups.filter((g) => g.items.length > 0);
+};
 
 const Notifications = () => {
-	const { user, accessToken, role } = useAuth();
-	const { getAll, update, trackActivity } = useDataContext();
+	const { user, role } = useAuth();
+	const { update, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
+	const palette = isDark ? Colors.dark : Colors.light;
 	const {
 		notifications,
 		unreadCount,
@@ -56,10 +106,9 @@ const Notifications = () => {
 	} = useNotifications();
 
 	const [localLoading, setLocalLoading] = useState(true);
+	const [refreshing, setRefreshing] = useState(false);
 
 	const router = useRouter();
-
-	const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 
 	useFocusEffect(
 		useCallback(() => {
@@ -69,32 +118,25 @@ const Notifications = () => {
 	);
 
 	const handleMarkAllAsRead = async () => {
-		console.log("Marking all as read...");
 		trackActivity(MARK_ALL_NOTIFICATIONS_READ);
+		const unreadNotifications = notifications.filter((n) => !n.is_read);
+		if (unreadNotifications.length === 0) return;
+
 		try {
-			// Marquer toutes les notifications non lues dans la base de données
-			const unreadNotifications = notifications.filter((n) => !n.is_read);
+			// Un seul appel RPC ; le contexte met à jour la liste et le badge immédiatement
+			const ok = await markAllAsRead();
+			if (ok) return;
 
-			if (unreadNotifications.length === 0) {
-				console.log("No unread notifications");
-				return;
-			}
-
-			// Mettre à jour toutes les notifications non lues
-			const updatePromises = unreadNotifications.map((notification) =>
-				update("notifications", notification.id, {
-					is_read: true,
-					read_at: new Date().toISOString(),
-				}),
+			// Repli si la RPC échoue : mise à jour notification par notification
+			await Promise.all(
+				unreadNotifications.map((notification) =>
+					update("notifications", notification.id, {
+						is_read: true,
+						read_at: new Date().toISOString(),
+					}),
+				),
 			);
-
-			await Promise.all(updatePromises);
-			console.log("All notifications marked as read");
-
-			// Rafraîchir les notifications après mise à jour
-			setTimeout(() => {
-				refreshNotifications();
-			}, 500);
+			await refreshNotifications();
 		} catch (error) {
 			console.error("Error marking all as read:", error);
 		}
@@ -210,368 +252,279 @@ const Notifications = () => {
 		}
 	};
 
-	const getNotificationIcon = (type) => {
-		switch (type) {
-			case "application":
-				return Briefcase;
-			case "application_selected":
-				return Briefcase;
-			case "application_rejected":
-				return Briefcase;
-			case "contract_sent":
-				return FileText;
-			case "contract_signed_candidate":
-				return FileText;
-			case "contract_signed_pro":
-				return FileText;
-			case "document_status_update":
-				return FileText;
-			case "job_offer":
-				return Briefcase;
-			case "message":
-				return MessageCircleMore;
-			default:
-				return Bell;
+	const onRefresh = useCallback(async () => {
+		setRefreshing(true);
+		try {
+			await refreshNotifications();
+		} finally {
+			setRefreshing(false);
 		}
+	}, [refreshNotifications]);
+
+	const groups = useMemo(
+		() => groupByPeriod(notifications || []),
+		[notifications],
+	);
+
+	const groupCardStyle = {
+		backgroundColor: palette.cardBackground,
+		borderRadius: 12,
+		borderWidth: 1,
+		borderColor: palette.border,
+		overflow: "hidden",
 	};
 
-	const skeletonAnim = useRef(new Animated.Value(0.4)).current;
-	useEffect(() => {
-		const pulse = Animated.loop(
-			Animated.sequence([
-				Animated.timing(skeletonAnim, {
-					toValue: 1,
-					duration: 700,
-					useNativeDriver: true,
-				}),
-				Animated.timing(skeletonAnim, {
-					toValue: 0.4,
-					duration: 700,
-					useNativeDriver: true,
-				}),
-			]),
+	const sectionTitleStyle = {
+		fontSize: 13,
+		lineHeight: 18,
+		letterSpacing: 0.2,
+		fontFamily: "Inter_600SemiBold",
+		color: palette.muted,
+		textTransform: "uppercase",
+		marginLeft: 4,
+		marginBottom: 8,
+	};
+
+	const renderRow = (notification, index, total) => {
+		const unread = !notification.is_read;
+		const { icon: IconCmp, accent } = getNotificationVisual(notification);
+		const time = formatDate(notification.created_at);
+		const details = [notification.body, notification.message]
+			.filter(Boolean)
+			.join("\n");
+
+		return (
+			<Pressable
+				key={notification.id}
+				onPress={() => handleNotificationPress(notification)}
+				accessibilityRole='button'
+				accessibilityLabel={`${unread ? "Non lue. " : ""}${
+					notification.title || "Notification"
+				}. ${details} ${time}`}
+				style={({ pressed }) => ({
+					backgroundColor: pressed ? palette.muted20 : "transparent",
+				})}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "flex-start",
+						gap: ROW_GAP,
+						paddingHorizontal: ROW_PADDING,
+						paddingVertical: 14,
+					}}>
+					<View
+						style={{
+							width: ROW_ICON,
+							height: ROW_ICON,
+							borderRadius: 10,
+							backgroundColor: palette[`${accent}20`],
+							alignItems: "center",
+							justifyContent: "center",
+						}}>
+						<IconCmp size={18} color={palette[accent]} />
+					</View>
+
+					<View style={{ flex: 1, gap: 2 }}>
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 8,
+							}}>
+							<Text
+								numberOfLines={2}
+								style={{
+									flex: 1,
+									fontSize: 15,
+									lineHeight: 20,
+									fontFamily: unread
+										? "Inter_600SemiBold"
+										: "Inter_500Medium",
+									color: palette.text,
+								}}>
+								{notification.title}
+							</Text>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									letterSpacing: 0.1,
+									color: unread ? palette.tint : palette.muted,
+									fontFamily: unread
+										? "Inter_500Medium"
+										: "Inter_400Regular",
+								}}>
+								{time}
+							</Text>
+							{unread && (
+								<View
+									style={{
+										width: 8,
+										height: 8,
+										borderRadius: 4,
+										backgroundColor: palette.tint,
+									}}
+								/>
+							)}
+						</View>
+						{details ? (
+							<Text
+								numberOfLines={3}
+								style={{
+									fontSize: 14,
+									lineHeight: 20,
+									color: palette.muted,
+								}}>
+								{details}
+							</Text>
+						) : null}
+					</View>
+				</View>
+				{index < total - 1 && (
+					<View
+						style={{
+							height: 1,
+							marginLeft: ROW_PADDING + ROW_ICON + ROW_GAP,
+							backgroundColor: palette.border,
+						}}
+					/>
+				)}
+			</Pressable>
 		);
-		if (localLoading) pulse.start();
-		else pulse.stop();
-		return () => pulse.stop();
-	}, [localLoading]);
-
-	const skeletonColor = isDark ? "#374151" : "#e5e7eb";
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const cardBorder = isDark ? Colors.dark.border : Colors.light.border;
-
-	const SkeletonBox = ({ width, height, style, borderRadius = 8 }) => (
-		<Animated.View
-			style={[
-				{
-					width,
-					height,
-					borderRadius,
-					backgroundColor: skeletonColor,
-					opacity: skeletonAnim,
-				},
-				style,
-			]}
-		/>
-	);
+	};
 
 	return (
 		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.background,
-			}}>
+			style={{ flex: 1, backgroundColor: palette.background }}
+			contentContainerStyle={{
+				paddingHorizontal: 20,
+				paddingTop: 16,
+				paddingBottom: 48,
+				gap: 24,
+			}}
+			refreshControl={
+				<RefreshControl
+					refreshing={refreshing}
+					onRefresh={onRefresh}
+					tintColor={palette.tint}
+				/>
+			}>
 			<Stack.Screen
 				options={{
 					titleBadge: unreadCount,
 					headerRight:
 						unreadCount > 0
 							? () => (
-									<TouchableOpacity
+									<Pressable
 										onPress={handleMarkAllAsRead}
-										style={{
+										hitSlop={10}
+										accessibilityRole='button'
+										accessibilityLabel='Tout marquer comme lu'
+										style={({ pressed }) => ({
 											flexDirection: "row",
 											alignItems: "center",
 											gap: 4,
-											paddingHorizontal: 10,
+											paddingHorizontal: 4,
 											paddingVertical: 6,
-											borderRadius: 8,
-											backgroundColor: isDark
-												? Colors.dark.background
-												: Colors.light.background,
-										}}>
-										<CheckCheck
-											size={14}
-											color={Colors.light.tint}
-										/>
-										<RNText
+											opacity: pressed ? 0.5 : 1,
+										})}>
+										<CheckCheck size={16} color={palette.tint} />
+										<Text
 											style={{
-												color: Colors.light.tint,
-												fontSize: 12,
-												fontWeight: "600",
+												color: palette.tint,
+												fontSize: 15,
+												fontFamily: "Inter_500Medium",
 											}}>
 											Tout lire
-										</RNText>
-									</TouchableOpacity>
+										</Text>
+									</Pressable>
 								)
 							: undefined,
 				}}
 			/>
-			<VStack
-				space='lg'
-				style={{ padding: 10, paddingTop: 15, paddingBottom: 30 }}>
-				{localLoading ? (
-					<VStack space='md'>
-						{[1, 2, 3, 4, 5, 6].map((i) => (
-							<View
-								key={i}
-								style={{
-									backgroundColor: cardBg,
-									borderRadius: 12,
-									padding: 16,
-									borderWidth: 1,
-									borderColor: cardBorder,
-									flexDirection: "row",
-									alignItems: "flex-start",
-									gap: 12,
-								}}>
-								<SkeletonBox
-									width={40}
-									height={40}
-									borderRadius={20}
-								/>
-								<View style={{ flex: 1, gap: 8 }}>
-									<View
-										style={{
-											flexDirection: "row",
-											justifyContent: "space-between",
-										}}>
-										<SkeletonBox width='55%' height={13} />
-										<SkeletonBox width={40} height={11} />
-									</View>
-									<SkeletonBox width='75%' height={12} />
-									<SkeletonBox width='45%' height={12} />
-								</View>
-							</View>
-						))}
-					</VStack>
-				) : notifications.length > 0 ? (
-					<VStack space='md'>
-						{notifications.map((notification) => (
-							<TouchableOpacity
-								key={notification.id}
-								onPress={() =>
-									handleNotificationPress(notification)
-								}
-								activeOpacity={0.7}>
-								<Card
-									style={{
-										backgroundColor: notification.is_read
-											? isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground
-											: isDark
-												? "#1e3a5f"
-												: "#eff6ff",
-										borderRadius: 12,
-										padding: 16,
-										borderWidth: notification.is_read
-											? 0
-											: 1,
-										borderColor: Colors.light.tint,
-									}}>
-									<HStack
-										space='md'
-										style={{ alignItems: "flex-start" }}>
-										{/* Icon */}
-										<Box
-											style={{
-												width: 40,
-												height: 40,
-												borderRadius: 20,
-												backgroundColor:
-													notification.is_read
-														? isDark
-															? Colors.dark
-																	.background
-															: Colors.light
-																	.background
-														: "#dbeafe",
-												justifyContent: "center",
-												alignItems: "center",
-												position: "relative",
-											}}>
-											<Icon
-												as={getNotificationIcon(
-													notification.entity_type,
-												)}
-												size={20}
-												color={
-													notification.is_read
-														? isDark
-															? Colors.dark.muted
-															: Colors.light.muted
-														: "#2563eb"
-												}
-											/>
-											{!notification.is_read && (
-												<Box
-													style={{
-														position: "absolute",
-														top: -2,
-														right: -2,
-														width: 10,
-														height: 10,
-														borderRadius: 5,
-														backgroundColor:
-															"#2563eb",
-														borderWidth: 2,
-														borderColor: isDark
-															? "#1e3a5f"
-															: "#eff6ff",
-													}}
-												/>
-											)}
-										</Box>
 
-										{/* Content */}
-										<VStack style={{ flex: 1 }} space='xs'>
-											<HStack
-												style={{
-													justifyContent:
-														"space-between",
-													alignItems: "flex-start",
-												}}>
-												<VStack
-													style={{ flex: 1 }}
-													space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "700",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														{notification.title}
-													</Text>
-													{notification.body && (
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-															}}>
-															{notification.body}
-														</Text>
-													)}
-												</VStack>
-												<Text
-													size='xs'
-													style={{
-														color: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted,
-														marginLeft: 8,
-													}}>
-													{formatDate(
-														notification.created_at,
-													)}
-												</Text>
-											</HStack>
-											{notification.message && (
-												<Text
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted,
-														lineHeight: 18,
-													}}>
-													{notification.message}
-												</Text>
-											)}
-										</VStack>
-									</HStack>
-								</Card>
-							</TouchableOpacity>
-						))}
-					</VStack>
-				) : (
-					<Card
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							borderRadius: 12,
-							padding: 40,
-						}}>
-						<VStack
-							space='md'
+			{localLoading && notifications.length === 0 ? (
+				<View style={groupCardStyle}>
+					{[1, 2, 3, 4, 5].map((i) => (
+						<View
+							key={i}
 							style={{
-								alignItems: "center",
+								flexDirection: "row",
+								gap: ROW_GAP,
+								padding: ROW_PADDING,
 							}}>
-							<Box
-								style={{
-									width: 80,
-									height: 80,
-									borderRadius: 40,
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.background,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Icon
-									as={MailOpen}
-									size={40}
-									color={
-										isDark
-											? Colors.dark.muted
-											: Colors.light.muted
-									}
-								/>
-							</Box>
-							<VStack space='xs' style={{ alignItems: "center" }}>
-								<Heading
-									size='md'
+							<Skeleton width={ROW_ICON} height={ROW_ICON} radius={10} />
+							<View style={{ flex: 1, gap: 8 }}>
+								<View
 									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
+										flexDirection: "row",
+										justifyContent: "space-between",
 									}}>
-									Aucune notification
-								</Heading>
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-									}}>
-									Vous êtes à jour !
-								</Text>
-							</VStack>
-						</VStack>
-					</Card>
-				)}
-			</VStack>
+									<Skeleton width='55%' height={14} />
+									<Skeleton width={40} height={12} />
+								</View>
+								<Skeleton width='80%' height={12} />
+							</View>
+						</View>
+					))}
+				</View>
+			) : notifications.length > 0 ? (
+				<Animated.View entering={FadeIn.duration(200)} style={{ gap: 24 }}>
+					{groups.map((group) => (
+						<View key={group.key}>
+							<Text accessibilityRole='header' style={sectionTitleStyle}>
+								{group.title}
+							</Text>
+							<View style={groupCardStyle}>
+								{group.items.map((n, i) =>
+									renderRow(n, i, group.items.length),
+								)}
+							</View>
+						</View>
+					))}
+				</Animated.View>
+			) : (
+				<Animated.View
+					entering={FadeIn.duration(200)}
+					style={{
+						alignItems: "center",
+						paddingTop: 96,
+						paddingHorizontal: 24,
+						gap: 12,
+					}}>
+					<View
+						style={{
+							width: 56,
+							height: 56,
+							borderRadius: 16,
+							backgroundColor: palette.tint20,
+							alignItems: "center",
+							justifyContent: "center",
+						}}>
+						<Bell size={26} color={palette.tint} />
+					</View>
+					<Text
+						style={{
+							fontSize: 20,
+							lineHeight: 24,
+							letterSpacing: -0.2,
+							fontFamily: "Inter_600SemiBold",
+							color: palette.text,
+						}}>
+						Vous êtes à jour
+					</Text>
+					<Text
+						style={{
+							fontSize: 15,
+							lineHeight: 21,
+							color: palette.muted,
+							textAlign: "center",
+						}}>
+						Les nouvelles candidatures, messages et mises à jour de
+						vos documents apparaîtront ici.
+					</Text>
+				</Animated.View>
+			)}
 		</ScrollView>
 	);
 };
