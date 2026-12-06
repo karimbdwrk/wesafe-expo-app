@@ -9,8 +9,12 @@ import {
 	Keyboard,
 	KeyboardAvoidingView,
 } from "react-native";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {
+	useRouter,
+	useLocalSearchParams,
+	useFocusEffect,
+	useNavigation,
+} from "expo-router";
 
 import { createSupabaseClient } from "@/lib/supabase";
 

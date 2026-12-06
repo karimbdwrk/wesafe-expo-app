@@ -8,8 +8,7 @@ import Animated, {
 	withSpring,
 } from "react-native-reanimated";
 import PressableScale from "@/components/PressableScale";
-import { useRouter } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
+import { useRouter, useIsFocused } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useAuth } from "@/context/AuthContext";

@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ScrollView, RefreshControl, View } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
 import { createSupabaseClient } from "@/lib/supabase";
 import Reanimated, { FadeIn } from "react-native-reanimated";
-import { useRouter } from "expo-router";
+import {
+	useRouter,
+	useFocusEffect,
+} from "expo-router";
 
 import ApplyCard, { ApplyCardSkeleton } from "@/components/ApplyCard";
 import {

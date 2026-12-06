@@ -1,8 +1,11 @@
 import React, { useState, useCallback, useMemo } from "react";
-import { useFocusEffect } from "@react-navigation/native";
 import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { useRouter, Stack } from "expo-router";
+import {
+	useRouter,
+	Stack,
+	useFocusEffect,
+} from "expo-router";
 import { Text } from "@/components/ui/text";
 import {
 	Bell,

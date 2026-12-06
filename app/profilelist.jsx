@@ -8,8 +8,10 @@ import {
 	View,
 	Text as RNText,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import {
+	useRouter,
+	useFocusEffect,
+} from "expo-router";
 
 import { Text } from "@/components/ui/text";
 import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";

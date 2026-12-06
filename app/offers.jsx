@@ -1,7 +1,9 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ScrollView, View, RefreshControl } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import { useLocalSearchParams } from "expo-router";
+import {
+	useLocalSearchParams,
+	useFocusEffect,
+} from "expo-router";
 
 import { VStack } from "@/components/ui/vstack";
 import { Text } from "@/components/ui/text";

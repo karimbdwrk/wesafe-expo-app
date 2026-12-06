@@ -8,7 +8,7 @@ import {
 	Platform,
 	TouchableOpacity,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router";
 import axios from "axios";
 
 import { Text } from "@/components/ui/text";

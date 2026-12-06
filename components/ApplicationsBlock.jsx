@@ -1,6 +1,8 @@
 import React, { useState, useCallback } from "react";
-import { useRouter } from "expo-router";
-import { useFocusEffect } from "@react-navigation/native";
+import {
+	useRouter,
+	useFocusEffect,
+} from "expo-router";
 
 import { View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
