@@ -11,6 +11,7 @@ import {
 	ActivityIndicator,
 	View,
 	TextInput,
+	Pressable as RNPressable,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter, Stack } from "expo-router";
@@ -262,6 +263,104 @@ const CERTIF_GROUP_LABELS = {
 	securite_incendie: "Sécurité Incendie",
 	cynophile: "Cynophile",
 };
+
+/** Contrôle segmenté iOS (choix exclusif court : CDI/CDD, mode de dates…). */
+const Segmented = ({ palette, options, value, onChange }) => (
+	<View
+		accessibilityRole='tablist'
+		style={{
+			flexDirection: "row",
+			padding: 2,
+			borderRadius: 9,
+			backgroundColor: palette.muted20,
+		}}>
+		{options.map((opt) => {
+			const active = value === opt.value;
+			return (
+				<PressableScale
+					key={opt.value}
+					onPress={() => onChange(opt.value)}
+					pressedScale={0.97}
+					accessibilityRole='tab'
+					accessibilityState={{ selected: active }}
+					style={{
+						flex: 1,
+						height: 34,
+						borderRadius: 7,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: active
+							? palette.cardBackground
+							: "transparent",
+						borderWidth: active ? 1 : 0,
+						borderColor: palette.border,
+					}}>
+					<Text
+						style={{
+							fontSize: 14,
+							fontFamily: active
+								? "Inter_600SemiBold"
+								: "Inter_500Medium",
+							color: active ? palette.text : palette.muted,
+						}}>
+						{opt.label}
+					</Text>
+				</PressableScale>
+			);
+		})}
+	</View>
+);
+
+/** Feuille de sélection de date (roue iOS) avec bouton « Valider ». */
+const DateSheet = ({
+	palette,
+	isDark,
+	isOpen,
+	onClose,
+	title,
+	value,
+	onChange,
+	minimumDate,
+}) => (
+	<Actionsheet isOpen={isOpen} onClose={onClose}>
+		<ActionsheetBackdrop />
+		<ActionsheetContent
+			style={{
+				backgroundColor: palette.background,
+				paddingHorizontal: 0,
+				paddingBottom: 0,
+			}}>
+			<ActionsheetDragIndicatorWrapper>
+				<ActionsheetDragIndicator />
+			</ActionsheetDragIndicatorWrapper>
+			<SheetHeader palette={palette} title={title} />
+			<DateTimePicker
+				value={value}
+				mode='date'
+				display='spinner'
+				locale='fr-FR'
+				onChange={onChange}
+				minimumDate={minimumDate}
+				themeVariant={isDark ? "dark" : "light"}
+				textColor={palette.text}
+				style={{ width: "100%" }}
+			/>
+			<View
+				style={{
+					width: "100%",
+					paddingHorizontal: 20,
+					paddingTop: 12,
+					paddingBottom: 32,
+				}}>
+				<PrimaryButton
+					palette={palette}
+					label='Valider'
+					onPress={onClose}
+				/>
+			</View>
+		</ActionsheetContent>
+	</Actionsheet>
+);
 
 const PostJob = () => {
 	const { user, accessToken, userCompany } = useAuth();
@@ -1693,6 +1792,123 @@ const PostJob = () => {
 	const quotaMax =
 		userCompany?.subscription_status === "standard_plus" ? 10 : 3;
 
+	// Section « Mise en avant » (Last Minute), affichée aux étapes 1 et 2
+	const renderLastMinuteSection = () => (
+		<FormSection
+			palette={palette}
+			title='Mise en avant'
+			footer={
+				formData.isLastMinute ? (
+					(userCompany?.last_minute_credits ?? 0) > 0 ? (
+						<FieldNote palette={palette} tone='warning' icon={Zap}>
+							1 crédit Last Minute sera débité (
+							{userCompany.last_minute_credits} disponible
+							{userCompany.last_minute_credits > 1 ? "s" : ""}
+							).
+						</FieldNote>
+					) : (
+						<View style={{ gap: 6 }}>
+							<FieldNote
+								palette={palette}
+								tone='danger'
+								icon={Zap}>
+								Aucun crédit disponible : cette annonce sera
+								facturée 5 € avant publication.
+							</FieldNote>
+							<PressableScale
+								onPress={() => router.push("/buycredits")}
+								hitSlop={8}
+								accessibilityRole='link'
+								style={{
+									alignSelf: "flex-start",
+									marginLeft: 20,
+								}}>
+								<Text
+									style={{
+										fontSize: 13,
+										lineHeight: 18,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.tint,
+									}}>
+									Acheter des crédits — 10 crédits pour 30 €
+									(3 €/crédit)
+								</Text>
+							</PressableScale>
+						</View>
+					)
+				) : null
+			}>
+			<View
+				style={{
+					paddingHorizontal: 16,
+					paddingVertical: 12,
+				}}>
+				{/* Dernière minute */}
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+					}}>
+					<View
+						style={{
+							width: 32,
+							height: 32,
+							borderRadius: 8,
+							backgroundColor: palette.warning20,
+							alignItems: "center",
+							justifyContent: "center",
+						}}>
+						<Zap
+							size={17}
+							color={palette.warning}
+							fill={
+								formData.isLastMinute
+									? palette.warning
+									: "transparent"
+							}
+						/>
+					</View>
+					<View
+						style={{
+							flex: 1,
+							gap: 2,
+						}}>
+						<Text
+							style={{
+								fontSize: 16,
+								lineHeight: 21,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
+							}}>
+							Offre Last Minute
+						</Text>
+						<Text
+							style={{
+								fontSize: 13,
+								lineHeight: 18,
+								color: palette.muted,
+							}}>
+							Mise en avant avec un badge urgence
+						</Text>
+					</View>
+					<Switch
+						value={formData.isLastMinute}
+						onValueChange={(value) =>
+							updateField("isLastMinute", value)
+						}
+						trackColor={{
+							false: isDark
+								? Colors.dark.border
+								: Colors.light.border,
+							true: palette.tint,
+						}}
+					/>
+				</View>
+			</View>
+		</FormSection>
+	);
+
 	return (
 		<>
 			<Stack.Screen
@@ -2057,163 +2273,7 @@ const PostJob = () => {
 													</View>
 												);
 											})()}
-										{/* Mise en avant Last Minute */}
-										<FormSection
-											palette={palette}
-											title='Mise en avant'
-											footer={
-												formData.isLastMinute ? (
-													(userCompany?.last_minute_credits ??
-														0) > 0 ? (
-														<FieldNote
-															palette={palette}
-															tone='warning'
-															icon={Zap}>
-															1 crédit Last Minute
-															sera débité (
-															{
-																userCompany.last_minute_credits
-															}{" "}
-															disponible
-															{userCompany.last_minute_credits >
-															1
-																? "s"
-																: ""}
-															).
-														</FieldNote>
-													) : (
-														<View
-															style={{ gap: 6 }}>
-															<FieldNote
-																palette={
-																	palette
-																}
-																tone='danger'
-																icon={Zap}>
-																Aucun crédit
-																disponible :
-																cette annonce
-																sera facturée 5
-																€ avant
-																publication.
-															</FieldNote>
-															<PressableScale
-																onPress={() =>
-																	router.push(
-																		"/buycredits",
-																	)
-																}
-																hitSlop={8}
-																accessibilityRole='link'
-																style={{
-																	alignSelf:
-																		"flex-start",
-																	marginLeft: 20,
-																}}>
-																<Text
-																	style={{
-																		fontSize: 13,
-																		lineHeight: 18,
-																		fontFamily:
-																			"Inter_600SemiBold",
-																		color: palette.tint,
-																	}}>
-																	Acheter des
-																	crédits — 10
-																	crédits pour
-																	30 € (3
-																	€/crédit)
-																</Text>
-															</PressableScale>
-														</View>
-													)
-												) : null
-											}>
-											<View
-												style={{
-													paddingHorizontal: 16,
-													paddingVertical: 12,
-												}}>
-												{/* Dernière minute */}
-												<View
-													style={{
-														flexDirection: "row",
-														alignItems: "center",
-														gap: 12,
-													}}>
-													<View
-														style={{
-															width: 32,
-															height: 32,
-															borderRadius: 8,
-															backgroundColor:
-																palette.warning20,
-															alignItems:
-																"center",
-															justifyContent:
-																"center",
-														}}>
-														<Zap
-															size={17}
-															color={
-																palette.warning
-															}
-															fill={
-																formData.isLastMinute
-																	? palette.warning
-																	: "transparent"
-															}
-														/>
-													</View>
-													<View
-														style={{
-															flex: 1,
-															gap: 2,
-														}}>
-														<Text
-															style={{
-																fontSize: 16,
-																lineHeight: 21,
-																fontFamily:
-																	"Inter_600SemiBold",
-																color: palette.text,
-															}}>
-															Offre Last Minute
-														</Text>
-														<Text
-															style={{
-																fontSize: 13,
-																lineHeight: 18,
-																color: palette.muted,
-															}}>
-															Mise en avant avec
-															un badge urgence
-														</Text>
-													</View>
-													<Switch
-														value={
-															formData.isLastMinute
-														}
-														onValueChange={(
-															value,
-														) =>
-															updateField(
-																"isLastMinute",
-																value,
-															)
-														}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: palette.tint,
-														}}
-													/>
-												</View>
-											</View>
-										</FormSection>
+										{renderLastMinuteSection()}
 
 										{/* L'offre : intitulé et catégorie */}
 										<FormSection
@@ -3007,1821 +3067,818 @@ const PostJob = () => {
 											padding: 20,
 											paddingBottom: 100,
 										}}>
-										{/* Localisation */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={MapPin}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Localisation
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
+										{/* Lieu de la mission */}
+										<FormSection
+											palette={palette}
+											title='Lieu de la mission'
+											footer={
+												step2Errors.city ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Choisissez la commune de
+														la mission.
+													</FieldNote>
+												) : !formData.city ? (
+													<FieldNote
+														palette={palette}>
+														Saisissez le code
+														postal, puis choisissez
+														la commune.
+													</FieldNote>
+												) : null
+											}>
+											<FormRow
+												palette={palette}
+												label='Code postal'
+												required
+												error={step2Errors.city}
+												rowRef={postcodeInputRef}
+												last={
+													cities.length === 0 &&
+													!formData.city
+												}>
+												<RowInput
+													palette={palette}
+													placeholder='75001'
+													value={postcodeInput}
+													keyboardType='numeric'
+													maxLength={5}
+													returnKeyType='search'
+													onSubmitEditing={
+														searchCities
+													}
+													onChangeText={(text) => {
+														const digits = text
+															.replace(/\D/g, "")
+															.slice(0, 5);
+														setPostcodeInput(
+															digits,
+														);
+														if (formData.city) {
+															setFormData(
+																(prev) => ({
+																	...prev,
+																	city: "",
+																	postcode:
+																		"",
+																	department:
+																		"",
+																	region: "",
+																	department_code:
+																		"",
+																	region_code:
+																		"",
+																	latitude:
+																		null,
+																	longitude:
+																		null,
+																}),
+															);
+														}
+														setCities([]);
 													}}
+													onFocus={() =>
+														scrollToInput(
+															postcodeInputRef,
+															1,
+														)
+													}
 												/>
-
-												{/* Code postal */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step2Errors.city
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Code postal *
-													</Text>
-													<HStack
-														space='sm'
-														ref={postcodeInputRef}>
-														<Input
-															variant='outline'
-															size='md'
+												<PressableScale
+													onPress={searchCities}
+													disabled={
+														postcodeInput.length !==
+															5 || cityLoading
+													}
+													accessibilityRole='button'
+													accessibilityLabel='Rechercher les communes'
+													style={{
+														minWidth: 96,
+														height: 32,
+														paddingHorizontal: 12,
+														borderRadius: 16,
+														alignItems: "center",
+														justifyContent:
+															"center",
+														backgroundColor:
+															postcodeInput.length ===
+															5
+																? palette.tint
+																: palette.muted20,
+													}}>
+													{cityLoading ? (
+														<ActivityIndicator
+															size='small'
+															color='#FFFFFF'
+														/>
+													) : (
+														<Text
 															style={{
-																flex: 1,
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	step2Errors.city
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderWidth:
-																	step2Errors.city
-																		? 1.5
-																		: 1,
-															}}>
-															<InputField
-																placeholder='Entrez le code postal'
-																value={
-																	postcodeInput
-																}
-																keyboardType='numeric'
-																maxLength={5}
-																onChangeText={(
-																	text,
-																) => {
-																	const digits =
-																		text
-																			.replace(
-																				/\D/g,
-																				"",
-																			)
-																			.slice(
-																				0,
-																				5,
-																			);
-																	setPostcodeInput(
-																		digits,
-																	);
-																	if (
-																		formData.city
-																	) {
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				city: "",
-																				postcode:
-																					"",
-																				department:
-																					"",
-																				region: "",
-																				department_code:
-																					"",
-																				region_code:
-																					"",
-																				latitude:
-																					null,
-																				longitude:
-																					null,
-																			}),
-																		);
-																	}
-																	setCities(
-																		[],
-																	);
-																}}
-																onFocus={() =>
-																	scrollToInput(
-																		postcodeInputRef,
-																		1,
-																	)
-																}
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-														<TouchableOpacity
-															onPress={
-																searchCities
-															}
-															disabled={
-																postcodeInput.length !==
-																	5 ||
-																cityLoading
-															}
-															activeOpacity={0.7}
-															style={{
-																backgroundColor:
+																fontSize: 15,
+																fontFamily:
+																	"Inter_600SemiBold",
+																color:
 																	postcodeInput.length ===
 																	5
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderRadius: 8,
-																paddingHorizontal: 16,
-																paddingVertical: 5,
-																minWidth: 100,
-																justifyContent:
-																	"center",
-																alignItems:
-																	"center",
+																		? "#FFFFFF"
+																		: palette.muted,
 															}}>
-															{cityLoading ? (
-																<ActivityIndicator
-																	size='small'
-																	color={
-																		Colors
-																			.light
-																			.cardBackground
-																	}
-																/>
-															) : (
-																<Text
-																	style={{
-																		color:
-																			postcodeInput.length ===
-																			5
-																				? Colors
-																						.light
-																						.cardBackground
-																				: isDark
-																					? Colors
-																							.dark
-																							.muted
-																					: Colors
-																							.light
-																							.muted,
-																		fontWeight:
-																			"600",
-																	}}>
-																	Rechercher
-																</Text>
-															)}
-														</TouchableOpacity>
-													</HStack>
-												</VStack>
-
-												{/* Liste des villes */}
-												{cities.length > 0 && (
-													<VStack space='xs'>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Sélectionnez la
-															ville
+															Rechercher
 														</Text>
-														<VStack space='xs'>
-															{cities.map(
-																(cityData) => (
-																	<TouchableOpacity
-																		key={
-																			cityData.code
-																		}
-																		onPress={() =>
-																			selectCity(
-																				cityData,
-																			)
-																		}>
-																		<Box
-																			style={{
-																				padding: 12,
-																				backgroundColor:
-																					isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.background,
-																				borderRadius: 8,
-																				borderWidth: 1,
-																				borderColor:
-																					formData.city ===
-																					cityData.nom
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																			}}>
-																			<Text
-																				style={{
-																					color: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																				}}>
-																				{
-																					cityData.nom
-																				}{" "}
-																				(
-																				{
-																					cityData.department_code
-																				}
-
-																				)
-																			</Text>
-																		</Box>
-																	</TouchableOpacity>
-																),
-															)}
-														</VStack>
-													</VStack>
-												)}
-
-												{/* Affichage de la ville sélectionnée */}
-												{formData.city && (
-													<>
-														<Divider
+													)}
+												</PressableScale>
+											</FormRow>
+											{cities.map((cityData, idx) => (
+												<RNPressable
+													key={cityData.code}
+													onPress={() =>
+														selectCity(cityData)
+													}
+													accessibilityRole='button'
+													style={({ pressed }) => ({
+														backgroundColor: pressed
+															? palette.muted20
+															: "transparent",
+													})}>
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 12,
+															minHeight: 48,
+															paddingHorizontal: 16,
+														}}>
+														<MapPin
+															size={16}
+															color={
+																palette.muted
+															}
+														/>
+														<Text
 															style={{
+																flex: 1,
+																fontSize: 16,
+																lineHeight: 21,
+																color: palette.text,
+															}}>
+															{cityData.nom}
+														</Text>
+														<Text
+															style={{
+																fontSize: 15,
+																color: palette.muted,
+															}}>
+															{
+																cityData.department_code
+															}
+														</Text>
+													</View>
+													{(idx < cities.length - 1 ||
+														formData.city) && (
+														<View
+															style={{
+																height: 1,
+																marginLeft: 44,
 																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
+																	palette.border,
 															}}
 														/>
-
-														<VStack space='xs'>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																Ville
-																sélectionnée
-															</Text>
-															<Box
-																style={{
-																	padding: 12,
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderRadius: 8,
-																	borderWidth: 1,
-																	borderColor:
-																		Colors
-																			.light
-																			.tint,
-																}}>
-																<Text
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																		fontWeight:
-																			"600",
-																	}}>
-																	{
-																		formData.city
-																	}
-																</Text>
-																{/* <Text
-														size='sm'
-														style={{
-															color: isDark ? Colors.dark.muted : Colors.light.muted,
-														}}>
-														{formData.department} (
-														{
-															formData.department_code
-														}
-														)
-													</Text> */}
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	}}>
-																	{
-																		formData.department
-																	}{" "}
-																	(
-																	{
-																		formData.postcode
-																	}
-																	)
-																</Text>
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	}}>
-																	{
-																		formData.region
-																	}
-																</Text>
-															</Box>
-														</VStack>
-													</>
-												)}
-											</VStack>
-										</Card>
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<HStack
-												space='md'
-												style={{
-													justifyContent:
-														"space-between",
-													alignItems: "center",
-												}}>
-												<Zap color='orange' />
-												<VStack style={{ flex: 1 }}>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Offre dernière minute
-													</Text>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Visible avec un badge
-														urgence
-													</Text>
-												</VStack>
-												<Switch
-													value={
-														formData.isLastMinute
-													}
-													onValueChange={(value) =>
-														updateField(
-															"isLastMinute",
-															value,
-														)
-													}
-													trackColor={{
-														false: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-														true: Colors.light.tint,
-													}}
-												/>
-											</HStack>
-
-											{/* Avertissement crédits LM */}
-											{formData.isLastMinute && (
-												<Card
-													style={{
-														marginTop: 10,
-														padding: 12,
-														borderRadius: 10,
-														borderWidth: 1,
-														borderColor:
-															(userCompany?.last_minute_credits ??
-																0) > 0
-																? Colors.light
-																		.warning
-																: Colors.dark
-																		.danger,
-														backgroundColor:
-															(userCompany?.last_minute_credits ??
-																0) > 0
-																? isDark
-																	? "#451a03"
-																	: "#fffbeb"
-																: isDark
-																	? "#450a0a"
-																	: "#fef2f2",
-													}}>
-													{(userCompany?.last_minute_credits ??
-														0) > 0 ? (
-														<HStack
-															space='sm'
-															style={{
-																alignItems:
-																	"flex-start",
-															}}>
-															<Icon
-																as={Zap}
-																size='xs'
-																style={{
-																	color: Colors
-																		.light
-																		.warning,
-																	marginTop: 2,
-																}}
-															/>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? "#fcd34d"
-																		: "#92400e",
-																	flex: 1,
-																}}>
-																1 crédit Last
-																Minute sera
-																débité (
-																{
-																	userCompany.last_minute_credits
-																}{" "}
-																disponible
-																{userCompany.last_minute_credits >
-																1
-																	? "s"
-																	: ""}
-																).
-															</Text>
-														</HStack>
-													) : (
-														<VStack space='xs'>
-															<HStack
-																space='sm'
-																style={{
-																	alignItems:
-																		"flex-start",
-																}}>
-																<Icon
-																	as={Zap}
-																	size='xs'
-																	style={{
-																		color: Colors
-																			.dark
-																			.danger,
-																		marginTop: 2,
-																	}}
-																/>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger,
-																		flex: 1,
-																	}}>
-																	Aucun crédit
-																	disponible.
-																	Cette
-																	annonce sera
-																	facturée{" "}
-																	<Text
-																		size='xs'
-																		style={{
-																			fontWeight:
-																				"700",
-																			color: isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger,
-																		}}>
-																		5 €
-																	</Text>{" "}
-																	avant
-																	publication.
-																</Text>
-															</HStack>
-															<TouchableOpacity
-																onPress={() =>
-																	router.push(
-																		"/buycredits",
-																	)
-																}
-																style={{
-																	alignSelf:
-																		"flex-start",
-																	marginTop: 4,
-																}}>
-																<Text
-																	size='xs'
-																	style={{
-																		color: Colors
-																			.light
-																			.tint,
-																		fontWeight:
-																			"600",
-																		textDecorationLine:
-																			"underline",
-																	}}>
-																	Acheter des
-																	crédits — 10
-																	crédits pour
-																	30 € (3
-																	€/crédit)
-																</Text>
-															</TouchableOpacity>
-														</VStack>
 													)}
-												</Card>
-											)}
-										</Card>
+												</RNPressable>
+											))}
+											{formData.city ? (
+												<View
+													style={{
+														flexDirection: "row",
+														alignItems: "center",
+														gap: 12,
+														paddingHorizontal: 16,
+														paddingVertical: 12,
+													}}>
+													<View
+														style={{
+															width: 32,
+															height: 32,
+															borderRadius: 8,
+															backgroundColor:
+																palette.tint20,
+															alignItems:
+																"center",
+															justifyContent:
+																"center",
+														}}>
+														<MapPin
+															size={17}
+															color={palette.tint}
+														/>
+													</View>
+													<View style={{ flex: 1 }}>
+														<Text
+															style={{
+																fontSize: 16,
+																lineHeight: 21,
+																fontFamily:
+																	"Inter_600SemiBold",
+																color: palette.text,
+															}}>
+															{formData.city}
+														</Text>
+														<Text
+															style={{
+																fontSize: 13,
+																lineHeight: 18,
+																color: palette.muted,
+															}}>
+															{
+																formData.department
+															}{" "}
+															({formData.postcode}
+															) ·{" "}
+															{formData.region}
+														</Text>
+													</View>
+													<CheckCircle
+														size={20}
+														color={palette.success}
+													/>
+												</View>
+											) : null}
+										</FormSection>
+
+										{renderLastMinuteSection()}
 
 										{/* Type de contrat */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<Text
-													size='sm'
-													style={{
-														fontWeight: "600",
-														color: step2Errors.contract_type
-															? isDark
-																? Colors.dark
-																		.danger
-																: Colors.light
-																		.danger
-															: isDark
-																? Colors.dark.text
-																: Colors.light.text,
-													}}>
-													Type de contrat *
-												</Text>
-												<HStack
-													space='sm'
-													style={{
-														flexWrap: "wrap",
-													}}>
-													{CONTRACT_TYPES.map(
-														(type) => (
-															<Pressable
-																key={type}
-																onPress={() =>
-																	updateField(
-																		"contract_type",
-																		type,
-																	)
-																}
-																style={{
-																	flex: 1,
-																	minWidth:
-																		"45%",
-																	marginBottom: 8,
-																}}>
-																<Box
-																	style={{
-																		padding: 16,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			formData.contract_type ===
-																			type
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			formData.contract_type ===
-																			type
-																				? isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background
-																				: isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		alignItems:
-																			"center",
-																		justifyContent:
-																			"center",
-																	}}>
-																	<Text
-																		style={{
-																			fontWeight:
-																				"600",
-																			fontSize: 15,
-																			color:
-																				formData.contract_type ===
-																				type
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																		}}>
-																		{type}
-																	</Text>
-																</Box>
-															</Pressable>
-														),
+										<FormSection
+											palette={palette}
+											title='Type de contrat'
+											footer={
+												step2Errors.contract_type ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Choisissez le type de
+														contrat.
+													</FieldNote>
+												) : null
+											}>
+											<View style={{ padding: 12 }}>
+												<Segmented
+													palette={palette}
+													options={CONTRACT_TYPES.map(
+														(type) => ({
+															value: type,
+															label: type,
+														}),
 													)}
-												</HStack>
-											</VStack>
-										</Card>
+													value={
+														formData.contract_type
+													}
+													onChange={(type) =>
+														updateField(
+															"contract_type",
+															type,
+														)
+													}
+												/>
+											</View>
+										</FormSection>
 
 										{/* Dates */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={CalendarDays}
-														size='lg'
+										<FormSection
+											palette={palette}
+											title='Dates'
+											footer={
+												step2Errors.start_date ||
+												step2Errors.end_date ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Renseignez les dates
+														signalées en rouge.
+													</FieldNote>
+												) : formData.contract_type ===
+														"CDD" &&
+												  formData.date_mode ===
+														"vacations" ? (
+													<FieldNote
+														palette={palette}>
+														Ajoutez jusqu’à 7
+														vacations ci-dessous,
+														avec leurs horaires.
+													</FieldNote>
+												) : null
+											}>
+											{/* Sélecteur de mode — uniquement pour CDD */}
+											{formData.contract_type ===
+												"CDD" && (
+												<View style={{ padding: 12 }}>
+													<Segmented
+														palette={palette}
+														options={[
+															{
+																value: "dates",
+																label: "Début et fin",
+															},
+															{
+																value: "vacations",
+																label: "Vacations",
+															},
+														]}
+														value={
+															formData.date_mode
+														}
+														onChange={(mode) =>
+															updateField(
+																"date_mode",
+																mode,
+															)
+														}
+													/>
+												</View>
+											)}
+											{formData.contract_type === "CDD" &&
+												formData.date_mode ===
+													"dates" && (
+													<View
 														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
+															height: 1,
+															marginLeft: 16,
+															backgroundColor:
+																palette.border,
 														}}
 													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Dates
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-
-												{/* Sélecteur de mode — uniquement pour CDD */}
-												{formData.contract_type ===
-													"CDD" && (
-													<VStack space='xs'>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Mode de
-															planification *
-														</Text>
-														<HStack space='sm'>
-															<Pressable
-																onPress={() =>
-																	updateField(
-																		"date_mode",
-																		"dates",
-																	)
-																}
-																style={{
-																	flex: 1,
-																}}>
-																<Box
-																	style={{
-																		padding: 12,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			formData.date_mode ===
-																			"dates"
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.background,
-																		alignItems:
-																			"center",
-																	}}>
-																	<Text
-																		style={{
-																			fontWeight:
-																				"600",
-																			fontSize: 13,
-																			textAlign:
-																				"center",
-																			color:
-																				formData.date_mode ===
-																				"dates"
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																		}}>
-																		Dates
-																		début/fin
-																	</Text>
-																</Box>
-															</Pressable>
-															<Pressable
-																onPress={() =>
-																	updateField(
-																		"date_mode",
-																		"vacations",
-																	)
-																}
-																style={{
-																	flex: 1,
-																}}>
-																<Box
-																	style={{
-																		padding: 12,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			formData.date_mode ===
-																			"vacations"
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.background,
-																		alignItems:
-																			"center",
-																	}}>
-																	<Text
-																		style={{
-																			fontWeight:
-																				"600",
-																			fontSize: 13,
-																			textAlign:
-																				"center",
-																			color:
-																				formData.date_mode ===
-																				"vacations"
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																		}}>
-																		Vacations
-																	</Text>
-																</Box>
-															</Pressable>
-														</HStack>
-													</VStack>
 												)}
 
-												{/* Mode "dates" : pour CDI ou si date_mode = dates */}
-												{(formData.contract_type ===
-													"CDI" ||
-													formData.date_mode ===
-														"dates") && (
-													<>
-														{/* Date de début */}
-														<VStack
-															space='xs'
+											{/* Mode "dates" : pour CDI ou si date_mode = dates */}
+											{(formData.contract_type ===
+												"CDI" ||
+												formData.date_mode ===
+													"dates") && (
+												<>
+													{/* Toggle Dès que possible — CDI uniquement */}
+													{formData.contract_type ===
+														"CDI" && (
+														<FormRow
+															palette={palette}
+															label='Dès que possible'
+															last={
+																formData.start_date_asap
+															}>
+															<View
+																style={{
+																	flex: 1,
+																}}
+															/>
+															<Switch
+																value={
+																	formData.start_date_asap
+																}
+																onValueChange={(
+																	v,
+																) =>
+																	setFormData(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			start_date_asap:
+																				v,
+																			start_date:
+																				v
+																					? null
+																					: prev.start_date,
+																		}),
+																	)
+																}
+																trackColor={{
+																	false: palette.border,
+																	true: palette.tint,
+																}}
+															/>
+														</FormRow>
+													)}
+													{!formData.start_date_asap && (
+														<View
 															ref={
 																startDateInputRef
 															}>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: step2Errors.start_date
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																}}>
-																{formData.contract_type ===
-																"CDI"
-																	? "Date de début"
-																	: "Date de début *"}
-															</Text>
-															{/* Toggle Dès que possible — CDI uniquement */}
-															{formData.contract_type ===
-																"CDI" && (
-																<HStack
-																	style={{
-																		alignItems:
-																			"center",
-																		justifyContent:
-																			"space-between",
-																		paddingVertical: 10,
-																		paddingHorizontal: 14,
-																		borderRadius: 10,
-																		borderWidth: 1,
-																		borderColor:
-																			formData.start_date_asap
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.background,
-																	}}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: formData.start_date_asap
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.muted,
-																		}}>
-																		Dès que
-																		possible
-																	</Text>
-																	<Switch
-																		value={
-																			formData.start_date_asap
-																		}
-																		onValueChange={(
-																			v,
-																		) =>
-																			setFormData(
-																				(
-																					prev,
-																				) => ({
-																					...prev,
-																					start_date_asap:
-																						v,
-																					start_date:
-																						v
-																							? null
-																							: prev.start_date,
-																				}),
-																			)
-																		}
-																		trackColor={{
-																			false: isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
-																			true: Colors
-																				.light
-																				.tint,
-																		}}
-																	/>
-																</HStack>
-															)}
-															{!formData.start_date_asap && (
-																<TouchableOpacity
-																	onPress={() => {
-																		Keyboard.dismiss();
-																		setShowStartDatePicker(
-																			true,
-																		);
-																	}}>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		isDisabled
-																		style={{
-																			pointerEvents:
-																				"none",
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.start_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.start_date
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			value={formatDate(
+															<PickerRow
+																palette={
+																	palette
+																}
+																label='Début'
+																required={
+																	formData.contract_type !==
+																	"CDI"
+																}
+																error={
+																	step2Errors.start_date
+																}
+																value={
+																	formData.start_date
+																		? formatDate(
 																				formData.start_date,
-																			)}
-																			editable={
-																				false
-																			}
-																			style={{
-																				color: formData.start_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text
-																					: Colors
-																							.dark
-																							.muted,
-																			}}
-																		/>
-																	</Input>
-																</TouchableOpacity>
-															)}
-														</VStack>
-
-														{/* Date de fin — CDD uniquement */}
-														{formData.contract_type ===
-															"CDD" && (
-															<VStack space='xs'>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.end_date
-																			? isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger
-																			: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																	}}>
-																	Date de fin
-																	*
-																</Text>
-																<TouchableOpacity
-																	onPress={() => {
-																		Keyboard.dismiss();
-																		setShowEndDatePicker(
-																			true,
-																		);
-																	}}>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		isDisabled
-																		style={{
-																			pointerEvents:
-																				"none",
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.end_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.end_date
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			value={formatDate(
-																				formData.end_date,
-																			)}
-																			editable={
-																				false
-																			}
-																			style={{
-																				color: formData.end_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text
-																					: Colors
-																							.dark
-																							.muted,
-																			}}
-																		/>
-																	</Input>
-																</TouchableOpacity>
-															</VStack>
-														)}
-													</>
+																			)
+																		: ""
+																}
+																placeholder='Choisir une date'
+																onPress={() => {
+																	Keyboard.dismiss();
+																	setShowStartDatePicker(
+																		true,
+																	);
+																}}
+																last={
+																	formData.contract_type !==
+																	"CDD"
+																}
+															/>
+														</View>
+													)}
+													{/* Date de fin — CDD uniquement */}
+													{formData.contract_type ===
+														"CDD" && (
+														<PickerRow
+															palette={palette}
+															label='Fin'
+															required
+															error={
+																step2Errors.end_date
+															}
+															value={
+																formData.end_date
+																	? formatDate(
+																			formData.end_date,
+																		)
+																	: ""
+															}
+															placeholder='Choisir une date'
+															onPress={() => {
+																Keyboard.dismiss();
+																setShowEndDatePicker(
+																	true,
+																);
+															}}
+															last
+														/>
+													)}
+												</>
+											)}
+											{!formData.contract_type &&
+												formData.date_mode !==
+													"dates" && (
+													<View
+														style={{
+															paddingHorizontal: 16,
+															paddingVertical: 14,
+														}}>
+														<Text
+															style={{
+																fontSize: 15,
+																lineHeight: 21,
+																color: palette.muted,
+															}}>
+															Choisissez d’abord
+															le type de contrat.
+														</Text>
+													</View>
 												)}
+										</FormSection>
 
-												{/* Mode "vacations" — uniquement pour CDD */}
-												{formData.contract_type ===
-													"CDD" &&
-													formData.date_mode ===
-														"vacations" && (
-														<VStack space='md'>
-															<HStack
-																style={{
-																	justifyContent:
-																		"space-between",
-																	alignItems:
-																		"center",
-																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.vacations
-																			? isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger
-																			: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																	}}>
-																	Vacations (
-																	{
-																		formData
-																			.vacations
-																			.length
+										{/* Mode "vacations" — uniquement pour CDD */}
+										{formData.contract_type === "CDD" &&
+											formData.date_mode ===
+												"vacations" && (
+												<>
+													{formData.vacations.length >
+														0 && (
+														<FormSection
+															palette={palette}
+															title={`Vacations (${formData.vacations.length}/7)`}>
+															{formData.vacations.map(
+																(
+																	vacation,
+																	index,
+																) => {
+																	const isWarned =
+																		vacationWarnings.has(
+																			index,
+																		);
+																	return (
+																		<View
+																			key={
+																				index
+																			}>
+																			{index >
+																				0 && (
+																				<View
+																					style={{
+																						height: 1,
+																						marginLeft: 60,
+																						backgroundColor:
+																							palette.border,
+																					}}
+																				/>
+																			)}
+																			<View
+																				style={{
+																					flexDirection:
+																						"row",
+																					alignItems:
+																						"center",
+																					gap: 12,
+																					paddingHorizontal: 16,
+																					paddingVertical: 12,
+																					backgroundColor:
+																						isWarned
+																							? palette.warning20
+																							: "transparent",
+																				}}>
+																				<View
+																					style={{
+																						width: 32,
+																						height: 32,
+																						borderRadius: 8,
+																						backgroundColor:
+																							isWarned
+																								? palette.warning20
+																								: palette.tint20,
+																						alignItems:
+																							"center",
+																						justifyContent:
+																							"center",
+																					}}>
+																					<CalendarDays
+																						size={
+																							16
+																						}
+																						color={
+																							isWarned
+																								? palette.warning
+																								: palette.tint
+																						}
+																					/>
+																				</View>
+																				<View
+																					style={{
+																						flex: 1,
+																					}}>
+																					<Text
+																						style={{
+																							fontSize: 16,
+																							lineHeight: 21,
+																							fontFamily:
+																								"Inter_500Medium",
+																							color: palette.text,
+																						}}>
+																						{formatDate(
+																							vacation.date,
+																						)}
+																					</Text>
+																					<Text
+																						style={{
+																							fontSize: 13,
+																							lineHeight: 18,
+																							color: isWarned
+																								? palette.warning
+																								: palette.muted,
+																						}}>
+																						{
+																							vacation.start_time
+																						}{" "}
+																						→{" "}
+																						{
+																							vacation.end_time
+																						}
+																						{isWarned
+																							? " · plus de 7 jours, incompatible avec Last Minute"
+																							: ""}
+																					</Text>
+																				</View>
+																				<PressableScale
+																					onPress={() =>
+																						removeVacation(
+																							index,
+																						)
+																					}
+																					hitSlop={
+																						10
+																					}
+																					accessibilityRole='button'
+																					accessibilityLabel={`Supprimer la vacation du ${formatDate(vacation.date)}`}
+																					style={{
+																						width: 32,
+																						height: 32,
+																						alignItems:
+																							"center",
+																						justifyContent:
+																							"center",
+																					}}>
+																					<Trash2
+																						size={
+																							18
+																						}
+																						color={
+																							palette.danger
+																						}
+																					/>
+																				</PressableScale>
+																			</View>
+																		</View>
+																	);
+																},
+															)}
+														</FormSection>
+													)}
+
+													{/* Formulaire ajout vacation */}
+													<FormSection
+														palette={palette}
+														title={
+															formData.vacations
+																.length === 0
+																? "Vacations (0/7)"
+																: "Nouvelle vacation"
+														}
+														footer={
+															step2Errors.vacations ? (
+																<FieldNote
+																	palette={
+																		palette
 																	}
-																	/7)
-																</Text>
-																{formData
+																	tone='danger'
+																	icon={
+																		AlertCircle
+																	}>
+																	Ajoutez au
+																	moins une
+																	vacation.
+																</FieldNote>
+															) : formData
 																	.vacations
 																	.length >=
-																	7 && (
-																	<Text
-																		size='xs'
-																		style={{
-																			color: Colors
-																				.dark
-																				.danger,
-																			fontWeight:
-																				"500",
-																		}}>
-																		Limite
-																		atteinte
-																	</Text>
-																)}
-															</HStack>
-
-															{/* Formulaire ajout vacation */}
-															{formData.vacations
-																.length < 7 && (
-																<VStack
-																	space='sm'
-																	style={{
-																		padding: 12,
-																		borderRadius: 10,
-																		borderWidth: 1,
-																		borderColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
+															  7 ? (
+																<FieldNote
+																	palette={
+																		palette
+																	}
+																	tone='warning'>
+																	Limite de 7
+																	vacations
+																	atteinte.
+																</FieldNote>
+															) : null
+														}>
+														{formData.vacations
+															.length < 7 ? (
+															<>
+																<PickerRow
+																	palette={
+																		palette
+																	}
+																	label='Date'
+																	value={
+																		currentVacation.date
+																			? formatDate(
+																					currentVacation.date,
+																				)
+																			: ""
+																	}
+																	placeholder='Choisir une date'
+																	onPress={() => {
+																		Keyboard.dismiss();
+																		setShowVacationDatePicker(
+																			true,
+																		);
+																	}}
+																/>
+																<FormRow
+																	palette={
+																		palette
+																	}
+																	label='Début'>
+																	<RowInput
+																		palette={
+																			palette
+																		}
+																		placeholder='HH:MM'
+																		value={
+																			currentVacation.start_time
+																		}
+																		onChangeText={(
+																			v,
+																		) =>
+																			formatVacationTimeInput(
+																				v,
+																				"start_time",
+																			)
+																		}
+																		keyboardType='numeric'
+																		maxLength={
+																			5
+																		}
+																	/>
+																</FormRow>
+																<FormRow
+																	palette={
+																		palette
+																	}
+																	label='Fin'>
+																	<RowInput
+																		palette={
+																			palette
+																		}
+																		placeholder='HH:MM'
+																		value={
+																			currentVacation.end_time
+																		}
+																		onChangeText={(
+																			v,
+																		) =>
+																			formatVacationTimeInput(
+																				v,
+																				"end_time",
+																			)
+																		}
+																		keyboardType='numeric'
+																		maxLength={
+																			5
+																		}
+																	/>
+																</FormRow>
+																<RNPressable
+																	onPress={
+																		addVacation
+																	}
+																	accessibilityRole='button'
+																	style={({
+																		pressed,
+																	}) => ({
+																		flexDirection:
+																			"row",
+																		alignItems:
+																			"center",
+																		gap: 8,
+																		minHeight: 52,
+																		paddingHorizontal: 16,
 																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.background,
-																	}}>
+																			pressed
+																				? palette.muted20
+																				: "transparent",
+																	})}>
+																	<Plus
+																		size={
+																			18
+																		}
+																		color={
+																			palette.tint
+																		}
+																		strokeWidth={
+																			2.5
+																		}
+																	/>
 																	<Text
-																		size='sm'
 																		style={{
-																			fontWeight:
-																				"600",
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
+																			fontSize: 16,
+																			fontFamily:
+																				"Inter_600SemiBold",
+																			color: palette.tint,
 																		}}>
-																		Nouvelle
+																		Ajouter
+																		la
 																		vacation
 																	</Text>
-
-																	{/* Date */}
-																	<VStack space='xs'>
-																		<Text
-																			size='xs'
-																			style={{
-																				fontWeight:
-																					"500",
-																				color: isDark
-																					? Colors
-																							.dark
-																							.muted
-																					: Colors
-																							.light
-																							.muted,
-																			}}>
-																			Date
-																			*
-																		</Text>
-																		<TouchableOpacity
-																			onPress={() => {
-																				Keyboard.dismiss();
-																				setShowVacationDatePicker(
-																					true,
-																				);
-																			}}>
-																			<Input
-																				variant='outline'
-																				size='md'
-																				isDisabled
-																				style={{
-																					pointerEvents:
-																						"none",
-																					backgroundColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.cardBackground
-																							: Colors
-																									.light
-																									.cardBackground,
-																					borderColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				}}>
-																				<InputField
-																					value={
-																						currentVacation.date
-																							? formatDate(
-																									currentVacation.date,
-																								)
-																							: ""
-																					}
-																					placeholder='Sélectionner une date'
-																					editable={
-																						false
-																					}
-																					style={{
-																						color: currentVacation.date
-																							? isDark
-																								? Colors
-																										.dark
-																										.text
-																								: Colors
-																										.light
-																										.text
-																							: Colors
-																									.dark
-																									.muted,
-																					}}
-																				/>
-																			</Input>
-																		</TouchableOpacity>
-																	</VStack>
-
-																	{/* Heures */}
-																	<HStack space='md'>
-																		<VStack
-																			space='xs'
-																			style={{
-																				flex: 1,
-																			}}>
-																			<Text
-																				size='xs'
-																				style={{
-																					fontWeight:
-																						"500",
-																					color: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																				}}>
-																				Heure
-																				début
-																				*
-																			</Text>
-																			<Input
-																				variant='outline'
-																				size='md'
-																				style={{
-																					backgroundColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.cardBackground
-																							: Colors
-																									.light
-																									.cardBackground,
-																					borderColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				}}>
-																				<InputField
-																					placeholder='HH:MM'
-																					value={
-																						currentVacation.start_time
-																					}
-																					onChangeText={(
-																						v,
-																					) =>
-																						formatVacationTimeInput(
-																							v,
-																							"start_time",
-																						)
-																					}
-																					keyboardType='numeric'
-																					maxLength={
-																						5
-																					}
-																					style={{
-																						color: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					}}
-																				/>
-																			</Input>
-																		</VStack>
-																		<VStack
-																			space='xs'
-																			style={{
-																				flex: 1,
-																			}}>
-																			<Text
-																				size='xs'
-																				style={{
-																					fontWeight:
-																						"500",
-																					color: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																				}}>
-																				Heure
-																				fin
-																				*
-																			</Text>
-																			<Input
-																				variant='outline'
-																				size='md'
-																				style={{
-																					backgroundColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.cardBackground
-																							: Colors
-																									.light
-																									.cardBackground,
-																					borderColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				}}>
-																				<InputField
-																					placeholder='HH:MM'
-																					value={
-																						currentVacation.end_time
-																					}
-																					onChangeText={(
-																						v,
-																					) =>
-																						formatVacationTimeInput(
-																							v,
-																							"end_time",
-																						)
-																					}
-																					keyboardType='numeric'
-																					maxLength={
-																						5
-																					}
-																					style={{
-																						color: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					}}
-																				/>
-																			</Input>
-																		</VStack>
-																	</HStack>
-
-																	<Button
-																		size='md'
-																		onPress={
-																			addVacation
-																		}
-																		style={{
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
-																		}}>
-																		<ButtonIcon
-																			as={
-																				Plus
-																			}
-																			style={{
-																				color: Colors
-																					.light
-																					.cardBackground,
-																			}}
-																		/>
-																		<ButtonText
-																			style={{
-																				color: Colors
-																					.light
-																					.cardBackground,
-																			}}>
-																			Ajouter
-																		</ButtonText>
-																	</Button>
-																</VStack>
-															)}
-
-															{/* Liste des vacations */}
-															{formData.vacations
-																.length > 0 && (
-																<VStack space='xs'>
-																	{formData.vacations.map(
-																		(
-																			vacation,
-																			index,
-																		) => {
-																			const isWarned =
-																				vacationWarnings.has(
-																					index,
-																				);
-																			return (
-																				<VStack
-																					key={
-																						index
-																					}
-																					space='none'>
-																					<HStack
-																						space='sm'
-																						style={{
-																							alignItems:
-																								"center",
-																							padding: 12,
-																							backgroundColor:
-																								isWarned
-																									? isDark
-																										? "#431407"
-																										: "#fff7ed"
-																									: isDark
-																										? Colors
-																												.dark
-																												.cardBackground
-																										: Colors
-																												.light
-																												.cardBackground,
-																							borderRadius: 8,
-																							borderWidth: 1,
-																							borderColor:
-																								isWarned
-																									? Colors
-																											.light
-																											.warning
-																									: Colors
-																											.light
-																											.tint,
-																						}}>
-																						<VStack
-																							style={{
-																								flex: 1,
-																							}}>
-																							<Text
-																								size='sm'
-																								style={{
-																									fontWeight:
-																										"700",
-																									color: isWarned
-																										? Colors
-																												.light
-																												.warning
-																										: isDark
-																											? Colors
-																													.dark
-																													.tint
-																											: Colors
-																													.light
-																													.tint,
-																								}}>
-																								{formatDate(
-																									vacation.date,
-																								)}
-																							</Text>
-																							<Text
-																								size='xs'
-																								style={{
-																									color: isWarned
-																										? "#fb923c"
-																										: isDark
-																											? Colors
-																													.dark
-																													.tint
-																											: Colors
-																													.light
-																													.tint,
-																								}}>
-																								{
-																									vacation.start_time
-																								}{" "}
-																								→{" "}
-																								{
-																									vacation.end_time
-																								}
-																							</Text>
-																						</VStack>
-																						<Button
-																							size='xs'
-																							variant='link'
-																							onPress={() =>
-																								removeVacation(
-																									index,
-																								)
-																							}>
-																							<ButtonIcon
-																								as={
-																									Trash2
-																								}
-																								size='sm'
-																								style={{
-																									color: Colors
-																										.dark
-																										.danger,
-																								}}
-																							/>
-																						</Button>
-																					</HStack>
-																					{isWarned && (
-																						<Text
-																							size='xs'
-																							style={{
-																								color: Colors
-																									.light
-																									.warning,
-																								fontStyle:
-																									"italic",
-																								paddingHorizontal: 12,
-																								paddingBottom: 4,
-																							}}>
-																							⚠️
-																							Plus
-																							de
-																							7
-																							jours
-																							—
-																							incompatible
-																							avec
-																							«
-																							Dernière
-																							minute
-																							»
-																						</Text>
-																					)}
-																				</VStack>
-																			);
-																		},
-																	)}
-																</VStack>
-															)}
-														</VStack>
-													)}
-											</VStack>
-										</Card>
+																</RNPressable>
+															</>
+														) : (
+															<View
+																style={{
+																	paddingHorizontal: 16,
+																	paddingVertical: 14,
+																}}>
+																<Text
+																	style={{
+																		fontSize: 15,
+																		lineHeight: 21,
+																		color: palette.muted,
+																	}}>
+																	Supprimez
+																	une vacation
+																	pour en
+																	ajouter une
+																	autre.
+																</Text>
+															</View>
+														)}
+													</FormSection>
+												</>
+											)}
 
 										{/* Temps de travail — masqué en mode vacations */}
 										{!(
@@ -9452,136 +8509,30 @@ const PostJob = () => {
 				</AlertDialog>
 
 				{/* Actionsheet — Date de début */}
-				<Actionsheet
+				<DateSheet
+					palette={palette}
+					isDark={isDark}
 					isOpen={showStartDatePicker}
-					onClose={() => setShowStartDatePicker(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							paddingBottom: 32,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							space='md'
-							style={{
-								width: "100%",
-								alignItems: "center",
-								paddingTop: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 16,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Date de début
-							</Text>
-							<DateTimePicker
-								value={formData.start_date || new Date()}
-								mode='date'
-								display='spinner'
-								onChange={handleStartDateChange}
-								minimumDate={new Date()}
-								style={{ width: "100%" }}
-								textColor={
-									isDark
-										? Colors.dark.text
-										: Colors.light.text
-								}
-							/>
-							<Button
-								size='md'
-								onPress={() => setShowStartDatePicker(false)}
-								style={{
-									backgroundColor: Colors.light.tint,
-									width: "100%",
-									marginTop: 8,
-								}}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowStartDatePicker(false)}
+					title='Date de début'
+					value={formData.start_date || new Date()}
+					onChange={handleStartDateChange}
+					minimumDate={new Date()}
+				/>
 
 				{/* Actionsheet — Date de fin */}
-				<Actionsheet
+				<DateSheet
+					palette={palette}
+					isDark={isDark}
 					isOpen={showEndDatePicker}
-					onClose={() => setShowEndDatePicker(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							paddingBottom: 32,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							space='md'
-							style={{
-								width: "100%",
-								alignItems: "center",
-								paddingTop: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 16,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Date de fin
-							</Text>
-							<DateTimePicker
-								value={
-									formData.end_date ||
-									formData.start_date ||
-									new Date()
-								}
-								mode='date'
-								display='spinner'
-								onChange={handleEndDateChange}
-								minimumDate={formData.start_date || new Date()}
-								style={{ width: "100%" }}
-								textColor={
-									isDark
-										? Colors.dark.text
-										: Colors.light.text
-								}
-							/>
-							<Button
-								size='md'
-								onPress={() => setShowEndDatePicker(false)}
-								style={{
-									backgroundColor: Colors.light.tint,
-									width: "100%",
-									marginTop: 8,
-								}}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowEndDatePicker(false)}
+					title='Date de fin'
+					value={
+						formData.end_date || formData.start_date || new Date()
+					}
+					onChange={handleEndDateChange}
+					minimumDate={formData.start_date || new Date()}
+				/>
 
 				{/* Actionsheet — Catégorie */}
 				<ChoiceSheet
@@ -10357,68 +9308,16 @@ const PostJob = () => {
 				</Actionsheet>
 
 				{/* Actionsheet — Date vacation */}
-				<Actionsheet
+				<DateSheet
+					palette={palette}
+					isDark={isDark}
 					isOpen={showVacationDatePicker}
-					onClose={() => setShowVacationDatePicker(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							paddingBottom: 32,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							space='md'
-							style={{
-								width: "100%",
-								alignItems: "center",
-								paddingTop: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 16,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Date de la vacation
-							</Text>
-							<DateTimePicker
-								value={currentVacation.date || new Date()}
-								mode='date'
-								display='spinner'
-								onChange={handleVacationDateChange}
-								minimumDate={new Date()}
-								style={{ width: "100%" }}
-								textColor={
-									isDark
-										? Colors.dark.text
-										: Colors.light.text
-								}
-							/>
-							<Button
-								size='md'
-								onPress={() => setShowVacationDatePicker(false)}
-								style={{
-									backgroundColor: Colors.light.tint,
-									width: "100%",
-									marginTop: 8,
-								}}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowVacationDatePicker(false)}
+					title='Date de la vacation'
+					value={currentVacation.date || new Date()}
+					onChange={handleVacationDateChange}
+					minimumDate={new Date()}
+				/>
 
 				{numericKeyboardVisible && keyboardHeight > 0 && (
 					<View
