@@ -1,36 +1,17 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useLocalSearchParams, useFocusEffect, Stack } from "expo-router";
 import {
+	View,
 	ScrollView,
-	TouchableOpacity,
+	Pressable as RNPressable,
 	Image as RNImage,
 	Linking,
 } from "react-native";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 
-import { Box } from "@/components/ui/box";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
-import { Heading } from "@/components/ui/heading";
-import { Image } from "@/components/ui/image";
-import {
-	Avatar,
-	AvatarImage,
-	AvatarFallbackText,
-} from "@/components/ui/avatar";
-import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { Divider } from "@/components/ui/divider";
-import {
-	Actionsheet,
-	ActionsheetBackdrop,
-	ActionsheetContent,
-	ActionsheetDragIndicatorWrapper,
-	ActionsheetDragIndicator,
-	ActionsheetItem,
-	ActionsheetItemText,
-} from "@/components/ui/actionsheet";
+import PressableScale from "@/components/PressableScale";
+import { Skeleton } from "@/components/HomeSection";
 import {
 	User,
 	Mail,
@@ -42,7 +23,7 @@ import {
 	FileText,
 	CheckCircle,
 	UserPlus,
-	UserMinus,
+	UserCheck,
 	IdCard,
 	MessageSquare,
 	MessageCircle,
@@ -53,13 +34,270 @@ import {
 	XCircle,
 	Globe,
 	Car,
-	Dumbbell,
+	Ruler,
+	ChevronRight,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+
+/** Titre de groupe en petites capitales, au-dessus d'une liste groupée. */
+const GroupLabel = ({ palette, children }) => (
+	<Text
+		accessibilityRole='header'
+		style={{
+			fontSize: 13,
+			lineHeight: 18,
+			letterSpacing: 0.2,
+			fontFamily: "Inter_600SemiBold",
+			color: palette.muted,
+			textTransform: "uppercase",
+			marginLeft: 4,
+			marginBottom: 8,
+		}}>
+		{children}
+	</Text>
+);
+
+const groupCard = (palette) => ({
+	backgroundColor: palette.cardBackground,
+	borderRadius: 12,
+	borderWidth: 1,
+	borderColor: palette.border,
+	overflow: "hidden",
+});
+
+/** Pastille d'icône carrée, à gauche d'une ligne. */
+const IconTile = ({ palette, icon: IconCmp, accent = "tint" }) => (
+	<View
+		style={{
+			width: 32,
+			height: 32,
+			borderRadius: 8,
+			backgroundColor: palette[`${accent}20`],
+			alignItems: "center",
+			justifyContent: "center",
+		}}>
+		<IconCmp size={17} color={palette[accent]} />
+	</View>
+);
+
+/** Statut d'un document : libellé, couleur sémantique et icône. */
+const docStatus = (status, expired) => {
+	if (expired) return { label: "Expiré", accent: "danger", icon: XCircle };
+	if (status === "verified")
+		return { label: "Vérifié", accent: "success", icon: CheckCircle };
+	if (status === "pending")
+		return { label: "En attente", accent: "warning", icon: Clock };
+	if (status === "rejected")
+		return { label: "Rejeté", accent: "danger", icon: XCircle };
+	return null;
+};
+
+const StatusChip = ({ palette, status, expired }) => {
+	const s = docStatus(status, expired);
+	if (!s) {
+		return (
+			<Text
+				style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+				Non fourni
+			</Text>
+		);
+	}
+	const IconCmp = s.icon;
+	return (
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 4,
+				paddingHorizontal: 8,
+				paddingVertical: 3,
+				borderRadius: 999,
+				backgroundColor: palette[`${s.accent}20`],
+			}}>
+			<IconCmp size={12} color={palette[s.accent]} />
+			<Text
+				style={{
+					fontSize: 12,
+					lineHeight: 16,
+					fontFamily: "Inter_600SemiBold",
+					color: palette[s.accent],
+				}}>
+				{s.label}
+			</Text>
+		</View>
+	);
+};
+
+/**
+ * Ligne de liste groupée : pastille d'icône, libellé, valeur, élément à droite.
+ * Surlignée au toucher quand elle est cliquable.
+ */
+const Row = ({
+	palette,
+	icon,
+	accent,
+	label,
+	value,
+	valueTone,
+	trailing,
+	onPress,
+	last,
+	multiline,
+}) => {
+	const content = (
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			{icon && <IconTile palette={palette} icon={icon} accent={accent} />}
+			<View style={{ flex: 1, gap: 1 }}>
+				<Text
+					numberOfLines={multiline ? undefined : 1}
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						fontFamily: "Inter_500Medium",
+						color: palette.text,
+					}}>
+					{label}
+				</Text>
+				{value ? (
+					<Text
+						numberOfLines={multiline ? undefined : 1}
+						style={{
+							fontSize: 13,
+							lineHeight: 18,
+							color: valueTone
+								? palette[valueTone]
+								: palette.muted,
+						}}>
+						{value}
+					</Text>
+				) : null}
+			</View>
+			{trailing}
+			{onPress && <ChevronRight size={18} color={palette.muted} />}
+		</View>
+	);
+	return (
+		<View>
+			{onPress ? (
+				<RNPressable
+					onPress={onPress}
+					accessibilityRole='button'
+					accessibilityLabel={[label, value]
+						.filter(Boolean)
+						.join(", ")}
+					style={({ pressed }) => ({
+						backgroundColor: pressed
+							? palette.muted20
+							: "transparent",
+					})}>
+					{content}
+				</RNPressable>
+			) : (
+				content
+			)}
+			{!last && (
+				<View
+					style={{
+						height: 1,
+						marginLeft: icon ? 60 : 16,
+						backgroundColor: palette.border,
+					}}
+				/>
+			)}
+		</View>
+	);
+};
+
+/** Bouton d'action rapide sous l'en-tête (comme la fiche Contacts d'iOS). */
+const QuickAction = ({ palette, icon: IconCmp, label, onPress, disabled }) => (
+	<PressableScale
+		onPress={onPress}
+		disabled={disabled}
+		accessibilityRole='button'
+		accessibilityLabel={label}
+		accessibilityState={{ disabled }}
+		style={{
+			flex: 1,
+			height: 64,
+			borderRadius: 12,
+			backgroundColor: palette.cardBackground,
+			borderWidth: 1,
+			borderColor: palette.border,
+			alignItems: "center",
+			justifyContent: "center",
+			gap: 4,
+			opacity: disabled ? 0.4 : 1,
+		}}>
+		<IconCmp size={20} color={palette.tint} />
+		<Text
+			numberOfLines={1}
+			style={{
+				fontSize: 12,
+				lineHeight: 16,
+				fontFamily: "Inter_600SemiBold",
+				color: palette.tint,
+			}}>
+			{label}
+		</Text>
+	</PressableScale>
+);
+
+/** Petite étiquette neutre sous le nom (âge, genre, gabarit…). */
+const Tag = ({ palette, icon: IconCmp, label, accent }) => (
+	<View
+		style={{
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 4,
+			paddingHorizontal: 8,
+			paddingVertical: 4,
+			borderRadius: 6,
+			backgroundColor: accent ? palette[`${accent}20`] : palette.muted20,
+		}}>
+		<IconCmp size={12} color={accent ? palette[accent] : palette.muted} />
+		<Text
+			style={{
+				fontSize: 13,
+				lineHeight: 16,
+				fontFamily: "Inter_500Medium",
+				color: accent ? palette[accent] : palette.text,
+			}}>
+			{label}
+		</Text>
+	</View>
+);
+
+/** Squelette au format de la fiche pendant le chargement. */
+const ProfileSkeleton = ({ palette }) => (
+	<View style={{ padding: 20, gap: 24 }}>
+		<View style={{ alignItems: "center", gap: 10 }}>
+			<Skeleton width={96} height={96} radius={48} />
+			<Skeleton width={180} height={24} />
+			<Skeleton width={120} height={14} />
+		</View>
+		<View style={{ flexDirection: "row", gap: 8 }}>
+			{[0, 1, 2, 3].map((i) => (
+				<Skeleton key={i} width='23%' height={64} radius={12} />
+			))}
+		</View>
+		<View style={[groupCard(palette), { padding: 16, gap: 14 }]}>
+			<Skeleton width='60%' height={16} />
+			<Skeleton width='45%' height={16} />
+			<Skeleton width='70%' height={16} />
+		</View>
+	</View>
+);
 
 const ProfileScreen = () => {
 	const { accessToken, signOut, user } = useAuth();
@@ -83,40 +321,41 @@ const ProfileScreen = () => {
 		setAvatarError(false);
 		setProfile(data);
 
-		const [certsResult, cnapsResult, diplomasResult, expResult] = await Promise.all([
-			getAll(
-				"user_certifications",
-				"*",
-				`&user_id=eq.${profile_id}`,
-				1,
-				100,
-				"created_at.desc",
-			),
-			getAll(
-				"user_cnaps_cards",
-				"*",
-				`&user_id=eq.${profile_id}`,
-				1,
-				100,
-				"created_at.desc",
-			),
-			getAll(
-				"user_diplomas",
-				"*",
-				`&user_id=eq.${profile_id}`,
-				1,
-				100,
-				"created_at.desc",
-			),
-			getAll(
-				"experiences",
-				"*",
-				`&profile_id=eq.${profile_id}`,
-				1,
-				100,
-				"start_date.desc",
-			),
-		]);
+		const [certsResult, cnapsResult, diplomasResult, expResult] =
+			await Promise.all([
+				getAll(
+					"user_certifications",
+					"*",
+					`&user_id=eq.${profile_id}`,
+					1,
+					100,
+					"created_at.desc",
+				),
+				getAll(
+					"user_cnaps_cards",
+					"*",
+					`&user_id=eq.${profile_id}`,
+					1,
+					100,
+					"created_at.desc",
+				),
+				getAll(
+					"user_diplomas",
+					"*",
+					`&user_id=eq.${profile_id}`,
+					1,
+					100,
+					"created_at.desc",
+				),
+				getAll(
+					"experiences",
+					"*",
+					`&profile_id=eq.${profile_id}`,
+					1,
+					100,
+					"start_date.desc",
+				),
+			]);
 
 		console.log("certifications :", certsResult.data);
 		console.log("cnaps cards :", cnapsResult.data);
@@ -236,14 +475,6 @@ const ProfileScreen = () => {
 		setShowContactSheet(false);
 	};
 
-	// ── Style tokens
-	const sT = isDark ? Colors.dark.text : Colors.light.text;
-	const mT = isDark ? Colors.dark.muted : Colors.light.muted;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const cardBorder = isDark ? Colors.dark.border : Colors.light.border;
-
 	// ── Helpers
 	const formatDate = (d) =>
 		d ? new Date(d).toLocaleDateString("fr-FR") : null;
@@ -278,1072 +509,545 @@ const ProfileScreen = () => {
 		CACES: "CACES",
 	};
 
-	// ── Mini composants (closures sur isDark/sT/mT/cardBorder)
-	const SectionHeader = ({ icon: IC, title, iconColor, iconBg }) => (
-		<HStack space='sm' style={{ alignItems: "center", marginBottom: 14 }}>
-			<Box
-				style={{
-					width: 36,
-					height: 36,
-					borderRadius: 18,
-					backgroundColor: iconBg,
-					justifyContent: "center",
-					alignItems: "center",
-				}}>
-				<Icon as={IC} size='sm' style={{ color: iconColor }} />
-			</Box>
-			<Text style={{ fontSize: 15, fontWeight: "700", color: sT }}>
-				{title}
-			</Text>
-		</HStack>
-	);
+	// ── Rendu
+	const palette = isDark ? Colors.dark : Colors.light;
+	const reduceMotion = useReducedMotion();
+	const fullName = [profile?.firstname, profile?.lastname]
+		.filter(Boolean)
+		.join(" ");
+	const genderLabel =
+		profile?.gender === "male"
+			? "Homme"
+			: profile?.gender === "female"
+				? "Femme"
+				: profile?.gender;
+	const activeCnaps = cnapsCards.filter((c) => !isExpired(c.expires_at));
+	const hasInfo = !!(profile?.languages || profile?.driving_licenses);
 
-	const InfoRow = ({ icon: IC, label, value }) => {
-		if (!value) return null;
+	/** Ligne d'un document pro : intitulé, numéro / expiration, statut. */
+	const renderDoc = (key, icon, accent, title, number, doc, last) => {
+		const expired = isExpired(doc.expires_at);
+		const details = [
+			number ? `N° ${number}` : null,
+			doc.expires_at
+				? `${expired ? "Expiré le" : "Expire le"} ${formatDate(doc.expires_at)}`
+				: null,
+		]
+			.filter(Boolean)
+			.join(" · ");
 		return (
-			<HStack
-				space='sm'
-				style={{ alignItems: "center", paddingVertical: 6 }}>
-				<Box
-					style={{
-						width: 32,
-						height: 32,
-						borderRadius: 16,
-						backgroundColor: isDark
-							? Colors.dark.border
-							: Colors.light.background,
-						justifyContent: "center",
-						alignItems: "center",
-					}}>
-					<Icon as={IC} size='xs' style={{ color: mT }} />
-				</Box>
-				<VStack style={{ flex: 1 }}>
-					<Text size='xs' style={{ color: mT }}>
-						{label}
-					</Text>
-					<Text size='sm' style={{ color: sT, fontWeight: "500" }}>
-						{value}
-					</Text>
-				</VStack>
-			</HStack>
+			<Row
+				key={key}
+				palette={palette}
+				icon={icon}
+				accent={accent}
+				label={title}
+				value={details || null}
+				valueTone={expired ? "danger" : null}
+				trailing={
+					<StatusChip
+						palette={palette}
+						status={doc.status}
+						expired={expired}
+					/>
+				}
+				last={last}
+			/>
 		);
 	};
 
-	const DocStatusBadge = ({ status, expiresAt }) => {
-		const expired = isExpired(expiresAt);
-		if (expired)
-			return (
-				<Badge size='sm' variant='solid' action='error'>
-					<BadgeIcon as={XCircle} />
-					<BadgeText className='ml-1'>Expiré</BadgeText>
-				</Badge>
-			);
-		if (status === "verified")
-			return (
-				<Badge size='sm' variant='solid' action='success'>
-					<BadgeIcon as={CheckCircle} />
-					<BadgeText className='ml-1'>Vérifié</BadgeText>
-				</Badge>
-			);
-		if (status === "pending")
-			return (
-				<Badge size='sm' variant='outline' action='warning'>
-					<BadgeIcon as={Clock} />
-					<BadgeText className='ml-1'>En attente</BadgeText>
-				</Badge>
-			);
-		if (status === "rejected")
-			return (
-				<Badge size='sm' variant='solid' action='error'>
-					<BadgeIcon as={XCircle} />
-					<BadgeText className='ml-1'>Rejeté</BadgeText>
-				</Badge>
-			);
-		return null;
-	};
-
-	const DocCard = ({ title, subtitle, expiresAt, status }) => (
-		<Box
-			style={{
-				paddingVertical: 10,
-				borderTopWidth: 1,
-				borderTopColor: cardBorder,
-			}}>
-			<HStack
-				style={{
-					justifyContent: "space-between",
-					alignItems: "flex-start",
-				}}>
-				<VStack style={{ flex: 1, marginRight: 8 }}>
-					<Text size='sm' style={{ color: sT, fontWeight: "600" }}>
-						{title}
-					</Text>
-					{subtitle ? (
-						<Text size='xs' style={{ color: mT, marginTop: 2 }}>
-							{subtitle}
-						</Text>
-					) : null}
-					{expiresAt ? (
-						<Text
-							size='xs'
-							style={{
-								color: isExpired(expiresAt)
-									? isDark
-										? Colors.dark.danger
-										: Colors.light.danger
-									: mT,
-								marginTop: 2,
-							}}>
-							Exp. {formatDate(expiresAt)}
-						</Text>
-					) : null}
-				</VStack>
-				<DocStatusBadge status={status} expiresAt={expiresAt} />
-			</HStack>
-		</Box>
-	);
-
 	return (
-		<Box
-			style={{
-				flex: 1,
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.background,
-			}}>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
 			<Stack.Screen
 				options={{
 					headerShown: true,
-					headerTitle: profile
-						? `${profile.firstname} ${profile.lastname}`
-						: "",
-					headerRight: () => (
-						<HStack
-							space='sm'
-							style={{ alignItems: "center", marginRight: 0 }}>
-							{profile?.profile_status === "verified" && (
-								<Badge
-									size='sm'
-									variant='solid'
-									action='success'>
-									<BadgeIcon as={CheckCircle} />
-									<BadgeText className='ml-1'>
-										Vérifié
-									</BadgeText>
-								</Badge>
-							)}
-						</HStack>
-					),
+					headerTitle: "Profil candidat",
 				}}
 			/>
-			<ScrollView style={{ flex: 1 }}>
-				<VStack
-					space='lg'
-					style={{ padding: 10, paddingBottom: 30, paddingTop: 15 }}>
-					{/* ── Informations personnelles ── */}
-					<Card
-						style={{
-							backgroundColor: cardBg,
-							borderRadius: 16,
-							borderWidth: 1,
-							borderColor: cardBorder,
-							padding: 16,
-						}}>
-						<TouchableOpacity
-							onPress={handleToggle}
-							activeOpacity={0.7}
-							style={{
-								position: "absolute",
-								bottom: 16,
-								right: 16,
-								zIndex: 10,
-								flexDirection: "row",
-								alignItems: "center",
-								gap: 4,
-								paddingHorizontal: 10,
-								paddingVertical: 5,
-								borderRadius: 20,
-								borderWidth: 1,
-								borderColor: isAdded
-									? isDark
-										? Colors.dark.danger
-										: Colors.light.danger
-									: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-							}}>
-							<Icon
-								as={isAdded ? UserMinus : UserPlus}
-								size='xs'
+			{!profile ? (
+				<ProfileSkeleton palette={palette} />
+			) : (
+				<ScrollView
+					style={{ flex: 1 }}
+					contentContainerStyle={{
+						paddingHorizontal: 20,
+						paddingTop: 24,
+						paddingBottom: 40,
+						gap: 24,
+					}}>
+					{/* ── En-tête : photo, nom, métier, étiquettes ── */}
+					<Animated.View
+						entering={
+							reduceMotion ? undefined : FadeIn.duration(300)
+						}
+						style={{ alignItems: "center" }}>
+						{profile.avatar_url && !avatarError ? (
+							<RNImage
+								source={{
+									uri: profile.avatar_url,
+									cache: "reload",
+								}}
+								accessibilityLabel={`Photo de ${fullName}`}
 								style={{
-									color: isAdded
-										? isDark
-											? Colors.dark.danger
-											: Colors.light.danger
-										: mT,
+									width: 96,
+									height: 96,
+									borderRadius: 48,
+								}}
+								resizeMode='cover'
+								onError={() => {
+									console.warn(
+										"Avatar load error:",
+										profile.avatar_url,
+									);
+									setAvatarError(true);
 								}}
 							/>
-							<Text
+						) : (
+							<View
 								style={{
-									fontSize: 11,
-									fontWeight: "600",
-									color: isAdded
-										? isDark
-											? Colors.dark.danger
-											: Colors.light.danger
-										: mT,
+									width: 96,
+									height: 96,
+									borderRadius: 48,
+									backgroundColor: palette.tint20,
+									alignItems: "center",
+									justifyContent: "center",
 								}}>
-								{isAdded ? "Retirer" : "Répertoire"}
-							</Text>
-						</TouchableOpacity>
-						{/* Photo + infos côte à côte */}
-						<HStack space='md' style={{ alignItems: "flex-start" }}>
-							{/* Photo */}
-							{profile?.avatar_url && !avatarError ? (
-								<RNImage
-									source={{
-										uri: profile.avatar_url,
-										cache: "reload",
-									}}
-									style={{
-										width: 90,
-										height: 90,
-										borderRadius: 14,
-									}}
-									resizeMode='cover'
-									onError={() => {
-										console.warn(
-											"Avatar load error:",
-											profile.avatar_url,
-										);
-										setAvatarError(true);
-									}}
-								/>
-							) : (
-								<Box
-									style={{
-										width: 90,
-										height: 90,
-										borderRadius: 14,
-										backgroundColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-										justifyContent: "center",
-										alignItems: "center",
-									}}>
-									<Text
-										style={{
-											fontSize: 26,
-											fontWeight: "700",
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										{profile?.firstname?.[0]}
-										{profile?.lastname?.[0]}
-									</Text>
-								</Box>
-							)}
-
-							{/* Nom + catégorie + pills */}
-							<VStack style={{ flex: 1 }}>
 								<Text
 									style={{
-										fontSize: 16,
-										fontWeight: "700",
-										color: sT,
-										marginBottom: 5,
+										fontSize: 34,
+										lineHeight: 40,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.tint,
 									}}>
-									{profile?.firstname} {profile?.lastname}
+									{profile.firstname?.[0]}
+									{profile.lastname?.[0]}
 								</Text>
-								{profile?.category ? (
-									<Text
-										style={{
-											fontSize: 12,
-											color: mT,
-											marginBottom: 8,
-										}}>
-										{profile.category}
-									</Text>
-								) : null}
+							</View>
+						)}
 
-								{/* Pills compactes */}
-								<HStack style={{ flexWrap: "wrap", gap: 6 }}>
-									{profile?.birthday ? (
-										<HStack
-											style={{
-												alignItems: "center",
-												gap: 4,
-												backgroundColor: isDark
-													? Colors.dark.border
-													: Colors.light.background,
-												borderRadius: 8,
-												paddingHorizontal: 8,
-												paddingVertical: 4,
-											}}>
-											<Icon
-												as={Calendar}
-												size='xs'
-												style={{ color: mT }}
-											/>
-											<Text
-												style={{
-													fontSize: 11,
-													color: mT,
-												}}>
-												{calcAge(profile.birthday)} ans
-											</Text>
-										</HStack>
-									) : null}
-									{profile?.gender ? (
-										<HStack
-											style={{
-												alignItems: "center",
-												gap: 4,
-												backgroundColor: isDark
-													? Colors.dark.border
-													: Colors.light.background,
-												borderRadius: 8,
-												paddingHorizontal: 8,
-												paddingVertical: 4,
-											}}>
-											<Icon
-												as={User}
-												size='xs'
-												style={{ color: mT }}
-											/>
-											<Text
-												style={{
-													fontSize: 11,
-													color: mT,
-												}}>
-												{profile.gender === "male"
-													? "Homme"
-													: profile.gender ===
-														  "female"
-														? "Femme"
-														: profile.gender}
-											</Text>
-										</HStack>
-									) : null}
-									{profile?.height || profile?.weight ? (
-										<HStack
-											style={{
-												alignItems: "center",
-												gap: 4,
-												backgroundColor: isDark
-													? Colors.dark.border
-													: Colors.light.background,
-												borderRadius: 8,
-												paddingHorizontal: 8,
-												paddingVertical: 4,
-											}}>
-											<Icon
-												as={Dumbbell}
-												size='xs'
-												style={{ color: mT }}
-											/>
-											<Text
-												style={{
-													fontSize: 11,
-													color: mT,
-												}}>
-												{[
-													profile?.height &&
-														`${profile.height} cm`,
-													profile?.weight &&
-														`${profile.weight} kg`,
-												]
-													.filter(Boolean)
-													.join(" · ")}
-											</Text>
-										</HStack>
-									) : null}
-									{profile?.former_soldier === true ? (
-										<HStack
-											style={{
-												alignItems: "center",
-												gap: 4,
-												backgroundColor: isDark
-													? "#1c3a2e"
-													: "#dcfce7",
-												borderRadius: 8,
-												paddingHorizontal: 8,
-												paddingVertical: 4,
-											}}>
-											<Icon
-												as={Shield}
-												size='xs'
-												style={{
-													color: isDark
-														? Colors.dark.success
-														: Colors.light.success,
-												}}
-											/>
-											<Text
-												style={{
-													fontSize: 11,
-													color: isDark
-														? Colors.dark.success
-														: Colors.light.success,
-												}}>
-												Ancien militaire
-											</Text>
-										</HStack>
-									) : null}
-								</HStack>
-							</VStack>
-						</HStack>
-
-						{/* Séparateur + infos supplémentaires */}
-						{profile?.languages || profile?.driving_licenses ? (
-							<>
-								<Box
-									style={{
-										height: 1,
-										backgroundColor: cardBorder,
-										marginTop: 14,
-										marginBottom: 8,
-									}}
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 6,
+								marginTop: 14,
+							}}>
+							<Text
+								accessibilityRole='header'
+								style={{
+									fontSize: 26,
+									lineHeight: 31,
+									letterSpacing: -0.5,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
+									textAlign: "center",
+								}}>
+								{fullName}
+							</Text>
+							{profile.profile_status === "verified" && (
+								<CheckCircle
+									size={20}
+									color={palette.success}
+									accessibilityLabel='Profil vérifié'
 								/>
-								<VStack space='xs'>
-									{profile?.languages ? (
-										<InfoRow
-											icon={Globe}
-											label='Langues'
-											value={profile.languages}
-										/>
-									) : null}
-									{profile?.driving_licenses ? (
-										<InfoRow
-											icon={Car}
-											label='Permis de conduire'
-											value={profile.driving_licenses}
-										/>
-									) : null}
-								</VStack>
-							</>
+							)}
+						</View>
+						{profile.category ? (
+							<Text
+								style={{
+									marginTop: 2,
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									textAlign: "center",
+								}}>
+								{profile.category}
+							</Text>
 						) : null}
-					</Card>
+
+						<View
+							style={{
+								flexDirection: "row",
+								flexWrap: "wrap",
+								justifyContent: "center",
+								gap: 6,
+								marginTop: 12,
+							}}>
+							{profile.birthday ? (
+								<Tag
+									palette={palette}
+									icon={Calendar}
+									label={`${calcAge(profile.birthday)} ans`}
+								/>
+							) : null}
+							{genderLabel ? (
+								<Tag
+									palette={palette}
+									icon={User}
+									label={genderLabel}
+								/>
+							) : null}
+							{profile.height || profile.weight ? (
+								<Tag
+									palette={palette}
+									icon={Ruler}
+									label={[
+										profile.height &&
+											`${profile.height} cm`,
+										profile.weight &&
+											`${profile.weight} kg`,
+									]
+										.filter(Boolean)
+										.join(" · ")}
+								/>
+							) : null}
+							{profile.former_soldier === true ? (
+								<Tag
+									palette={palette}
+									icon={Shield}
+									label='Ancien militaire'
+									accent='success'
+								/>
+							) : null}
+						</View>
+					</Animated.View>
+
+					{/* ── Actions rapides ── */}
+					<View style={{ flexDirection: "row", gap: 8 }}>
+						<QuickAction
+							palette={palette}
+							icon={Phone}
+							label='Appeler'
+							onPress={handleCall}
+							disabled={!profile.phone}
+						/>
+						<QuickAction
+							palette={palette}
+							icon={MessageSquare}
+							label='SMS'
+							onPress={handleSMS}
+							disabled={!profile.phone}
+						/>
+						<QuickAction
+							palette={palette}
+							icon={MessageCircle}
+							label='WhatsApp'
+							onPress={handleWhatsApp}
+							disabled={!profile.phone}
+						/>
+						<QuickAction
+							palette={palette}
+							icon={Mail}
+							label='E-mail'
+							onPress={handleEmail}
+							disabled={!profile.email}
+						/>
+					</View>
+
+					{/* ── Coordonnées + répertoire ── */}
+					<View>
+						<View style={groupCard(palette)}>
+							{profile.phone ? (
+								<Row
+									palette={palette}
+									icon={Phone}
+									label='Téléphone'
+									value={formatPhone(profile.phone)}
+									onPress={handleCall}
+								/>
+							) : null}
+							{profile.email ? (
+								<Row
+									palette={palette}
+									icon={Mail}
+									label='E-mail'
+									value={profile.email}
+									onPress={handleEmail}
+								/>
+							) : null}
+							<Row
+								palette={palette}
+								icon={isAdded ? UserCheck : UserPlus}
+								accent={isAdded ? "success" : "tint"}
+								label={
+									isAdded
+										? "Dans votre répertoire"
+										: "Ajouter au répertoire"
+								}
+								value={
+									isAdded
+										? "Touchez pour le retirer"
+										: "Retrouvez ce profil dans votre répertoire"
+								}
+								onPress={handleToggle}
+								last
+							/>
+						</View>
+					</View>
+
+					{/* ── Informations ── */}
+					{hasInfo && (
+						<View>
+							<GroupLabel palette={palette}>
+								Informations
+							</GroupLabel>
+							<View style={groupCard(palette)}>
+								{profile.languages ? (
+									<Row
+										palette={palette}
+										icon={Globe}
+										accent='info'
+										label='Langues'
+										value={profile.languages}
+										multiline
+										last={!profile.driving_licenses}
+									/>
+								) : null}
+								{profile.driving_licenses ? (
+									<Row
+										palette={palette}
+										icon={Car}
+										accent='info'
+										label='Permis de conduire'
+										value={profile.driving_licenses}
+										multiline
+										last
+									/>
+								) : null}
+							</View>
+						</View>
+					)}
 
 					{/* ── Vérifications ── */}
-					<Card
-						style={{
-							backgroundColor: cardBg,
-							borderRadius: 12,
-							borderWidth: 1,
-							borderColor: cardBorder,
-							padding: 16,
-						}}>
-						<SectionHeader
-							icon={ShieldCheck}
-							title='Vérifications'
-							iconColor='#2563eb'
-							iconBg='#dbeafe'
-						/>
-						<HStack
-							style={{
-								justifyContent: "space-between",
-								alignItems: "center",
-								paddingVertical: 8,
-								borderTopWidth: 1,
-								borderTopColor: cardBorder,
-							}}>
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon
-									as={IdCard}
-									size='sm'
-									style={{ color: mT }}
-								/>
-								<Text size='sm' style={{ color: sT }}>
-									Pièce d'identité
-								</Text>
-							</HStack>
-							<DocStatusBadge
-								status={profile?.id_verification_status}
-							/>
-						</HStack>
-						<HStack
-							style={{
-								justifyContent: "space-between",
-								alignItems: "center",
-								paddingVertical: 8,
-								borderTopWidth: 1,
-								borderTopColor: cardBorder,
-							}}>
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon
-									as={FileText}
-									size='sm'
-									style={{ color: mT }}
-								/>
-								<Text size='sm' style={{ color: sT }}>
-									Sécurité sociale
-								</Text>
-							</HStack>
-							<DocStatusBadge
-								status={
-									profile?.social_security_verification_status
+					<View>
+						<GroupLabel palette={palette}>Vérifications</GroupLabel>
+						<View style={groupCard(palette)}>
+							<Row
+								palette={palette}
+								icon={IdCard}
+								accent='info'
+								label="Pièce d'identité"
+								trailing={
+									<StatusChip
+										palette={palette}
+										status={profile.id_verification_status}
+									/>
 								}
 							/>
-						</HStack>
-					</Card>
+							<Row
+								palette={palette}
+								icon={FileText}
+								accent='info'
+								label='Sécurité sociale'
+								trailing={
+									<StatusChip
+										palette={palette}
+										status={
+											profile.social_security_verification_status
+										}
+									/>
+								}
+								last
+							/>
+						</View>
+					</View>
 
 					{/* ── Cartes CNAPS ── */}
-					{cnapsCards.filter((c) => !isExpired(c.expires_at)).length >
-						0 && (
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: cardBorder,
-								padding: 16,
-							}}>
-							<SectionHeader
-								icon={Shield}
-								title='Cartes CNAPS'
-								iconColor='#7c3aed'
-								iconBg='#ede9fe'
-							/>
-							{cnapsCards
-								.filter((c) => !isExpired(c.expires_at))
-								.map((card) => (
-									<DocCard
-										key={card.id}
-										title={
-											CNAPS_LABELS[card.type] ?? card.type
-										}
-										subtitle={
-											card.number
-												? `N° ${card.number}`
-												: null
-										}
-										expiresAt={card.expires_at}
-										status={card.status}
-									/>
-								))}
-						</Card>
+					{activeCnaps.length > 0 && (
+						<View>
+							<GroupLabel palette={palette}>
+								Cartes CNAPS
+							</GroupLabel>
+							<View style={groupCard(palette)}>
+								{activeCnaps.map((card, i) =>
+									renderDoc(
+										card.id,
+										ShieldCheck,
+										"tint",
+										CNAPS_LABELS[card.type] ?? card.type,
+										card.number,
+										card,
+										i === activeCnaps.length - 1,
+									),
+								)}
+							</View>
+						</View>
 					)}
 
 					{/* ── Diplômes ── */}
 					{diplomas.length > 0 && (
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: cardBorder,
-								padding: 16,
-							}}>
-							<SectionHeader
-								icon={GraduationCap}
-								title='Diplômes'
-								iconColor='#0891b2'
-								iconBg='#cffafe'
-							/>
-							{diplomas.map((d) => (
-								<DocCard
-									key={d.id}
-									title={DIPLOMA_LABELS[d.type] ?? d.type}
-									expiresAt={d.expires_at}
-									status={d.status}
-								/>
-							))}
-						</Card>
+						<View>
+							<GroupLabel palette={palette}>Diplômes</GroupLabel>
+							<View style={groupCard(palette)}>
+								{diplomas.map((d, i) =>
+									renderDoc(
+										d.id,
+										GraduationCap,
+										"tint",
+										DIPLOMA_LABELS[d.type] ?? d.type,
+										null,
+										d,
+										i === diplomas.length - 1,
+									),
+								)}
+							</View>
+						</View>
 					)}
 
 					{/* ── Certifications ── */}
 					{certifications.length > 0 && (
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: cardBorder,
-								padding: 16,
-							}}>
-							<SectionHeader
-								icon={Award}
-								title='Certifications'
-								iconColor='#16a34a'
-								iconBg='#dcfce7'
-							/>
-							{certifications.map((c) => (
-								<DocCard
-									key={c.id}
-									title={CERT_LABELS[c.type] ?? c.type}
-									expiresAt={c.expires_at}
-									status={c.status}
-								/>
-							))}
-						</Card>
+						<View>
+							<GroupLabel palette={palette}>
+								Certifications
+							</GroupLabel>
+							<View style={groupCard(palette)}>
+								{certifications.map((c, i) =>
+									renderDoc(
+										c.id,
+										Award,
+										"tint",
+										CERT_LABELS[c.type] ?? c.type,
+										null,
+										c,
+										i === certifications.length - 1,
+									),
+								)}
+							</View>
+						</View>
 					)}
 
-					{/* ── CV / Expériences ── */}
+					{/* ── Expériences ── */}
 					{experiences.length > 0 && (
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: cardBorder,
-								padding: 16,
-							}}>
-							<SectionHeader
-								icon={Briefcase}
-								title='Expériences'
-								iconColor='#d97706'
-								iconBg='#fef3c7'
-							/>
-							{experiences.map((exp) => (
-								<Box
-									key={exp.id}
-									style={{
-										paddingVertical: 10,
-										borderTopWidth: 1,
-										borderTopColor: cardBorder,
-									}}>
-									<VStack space='xs'>
-										<Text
-											size='sm'
+						<View>
+							<GroupLabel palette={palette}>
+								Expériences
+							</GroupLabel>
+							<View style={groupCard(palette)}>
+								{experiences.map((exp, i) => (
+									<View key={exp.id}>
+										<View
 											style={{
-												color: sT,
-												fontWeight: "600",
+												flexDirection: "row",
+												gap: 12,
+												paddingHorizontal: 16,
+												paddingVertical: 12,
 											}}>
-											{exp.title}
-										</Text>
-										{exp.company ? (
-											<HStack
-												space='xs'
-												style={{ alignItems: 'center' }}>
-												<Icon
-													as={Briefcase}
-													size='xs'
-													style={{ color: mT }}
-												/>
-												<Text
-													size='xs'
-													style={{ color: mT }}>
-													{exp.company}
-												</Text>
-											</HStack>
-										) : null}
-										{exp.location ? (
-											<HStack
-												space='xs'
-												style={{ alignItems: 'center' }}>
-												<Icon
-													as={MapPin}
-													size='xs'
-													style={{ color: mT }}
-												/>
-												<Text
-													size='xs'
-													style={{ color: mT }}>
-													{exp.location}
-												</Text>
-											</HStack>
-										) : null}
-										<HStack
-											space='xs'
-											style={{ alignItems: 'center' }}>
-											<Icon
-												as={Calendar}
-												size='xs'
-												style={{ color: mT }}
+											<IconTile
+												palette={palette}
+												icon={Briefcase}
+												accent='warning'
 											/>
-											<Text
-												size='xs'
-												style={{ color: mT }}>
-												{formatDate(exp.start_date)}
-												{exp.end_date
-													? ` → ${formatDate(exp.end_date)}`
-													: " → en cours"}
-											</Text>
-										</HStack>
-										{exp.category ? (
-											<Badge
-												size='sm'
-												variant='outline'
-												style={{ alignSelf: "flex-start" }}>
-												<BadgeText>{exp.category}</BadgeText>
-											</Badge>
-										) : null}
-										{exp.description ? (
-											<Text
-												size='xs'
+											<View style={{ flex: 1, gap: 2 }}>
+												<Text
+													style={{
+														fontSize: 16,
+														lineHeight: 21,
+														fontFamily:
+															"Inter_600SemiBold",
+														color: palette.text,
+													}}>
+													{exp.title}
+												</Text>
+												{exp.company || exp.location ? (
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 4,
+														}}>
+														{exp.location ? (
+															<MapPin
+																size={12}
+																color={
+																	palette.muted
+																}
+															/>
+														) : null}
+														<Text
+															numberOfLines={1}
+															style={{
+																flex: 1,
+																fontSize: 14,
+																lineHeight: 19,
+																color: palette.text,
+															}}>
+															{[
+																exp.company,
+																exp.location,
+															]
+																.filter(Boolean)
+																.join(" · ")}
+														</Text>
+													</View>
+												) : null}
+												<Text
+													style={{
+														fontSize: 13,
+														lineHeight: 18,
+														color: palette.muted,
+													}}>
+													{formatDate(exp.start_date)}
+													{exp.end_date
+														? ` → ${formatDate(exp.end_date)}`
+														: " → en cours"}
+												</Text>
+												{exp.category ? (
+													<View
+														style={{
+															alignSelf:
+																"flex-start",
+															marginTop: 4,
+															paddingHorizontal: 8,
+															paddingVertical: 3,
+															borderRadius: 6,
+															backgroundColor:
+																palette.muted20,
+														}}>
+														<Text
+															style={{
+																fontSize: 12,
+																lineHeight: 16,
+																fontFamily:
+																	"Inter_500Medium",
+																color: palette.text,
+															}}>
+															{exp.category}
+														</Text>
+													</View>
+												) : null}
+												{exp.description ? (
+													<Text
+														style={{
+															marginTop: 4,
+															fontSize: 14,
+															lineHeight: 20,
+															color: palette.muted,
+														}}>
+														{exp.description}
+													</Text>
+												) : null}
+											</View>
+										</View>
+										{i < experiences.length - 1 && (
+											<View
 												style={{
-													color: mT,
-													marginTop: 2,
-													fontStyle: "italic",
-												}}>
-												{exp.description}
-											</Text>
-										) : null}
-									</VStack>
-								</Box>
-							))}
-						</Card>
+													height: 1,
+													marginLeft: 60,
+													backgroundColor:
+														palette.border,
+												}}
+											/>
+										)}
+									</View>
+								))}
+							</View>
+						</View>
 					)}
-				</VStack>
-			</ScrollView>
-
-			{/* Bouton Contacter fixe en bas */}
-			<Box
-				style={{
-					paddingHorizontal: 20,
-					paddingVertical: 14,
-					paddingBottom: 28,
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.background,
-					borderTopWidth: 1,
-					borderTopColor: cardBorder,
-				}}>
-				<TouchableOpacity
-					onPress={() => setShowContactSheet(true)}
-					activeOpacity={0.8}
-					style={{
-						height: 52,
-						borderRadius: 14,
-						backgroundColor: isDark
-							? Colors.dark.tint
-							: Colors.light.tint,
-						flexDirection: "row",
-						alignItems: "center",
-						justifyContent: "center",
-						columnGap: 8,
-					}}>
-					<Icon
-						as={MessageCircle}
-						size='sm'
-						style={{ color: Colors.light.cardBackground }}
-					/>
-					<Text
-						style={{
-							fontSize: 15,
-							fontWeight: "700",
-							color: Colors.light.cardBackground,
-						}}>
-						Contacter
-					</Text>
-				</TouchableOpacity>
-			</Box>
-
-			{/* ActionSheet Contact */}
-			<Actionsheet
-				isOpen={showContactSheet}
-				onClose={() => setShowContactSheet(false)}>
-				<ActionsheetBackdrop />
-				<ActionsheetContent
-					style={{
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.background,
-						borderTopLeftRadius: 20,
-						borderTopRightRadius: 20,
-						paddingBottom: 32,
-					}}>
-					<ActionsheetDragIndicatorWrapper>
-						<ActionsheetDragIndicator
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}
-						/>
-					</ActionsheetDragIndicatorWrapper>
-
-					{/* Label titre */}
-					<Box
-						style={{
-							paddingHorizontal: 20,
-							paddingTop: 12,
-							paddingBottom: 14,
-							width: "100%",
-						}}>
-						<Text
-							style={{
-								fontSize: 11,
-								fontWeight: "600",
-								color: mT,
-								textTransform: "uppercase",
-								letterSpacing: 0.8,
-							}}>
-							Contacter{" "}
-							{profile?.firstname + " " + profile?.lastname}
-						</Text>
-					</Box>
-
-					{/* Liste d'actions groupées */}
-					<Box
-						style={{
-							marginHorizontal: 16,
-							borderRadius: 14,
-							overflow: "hidden",
-							borderWidth: 1,
-							borderColor: cardBorder,
-							width: "100%",
-							alignSelf: "center",
-						}}>
-						{/* Appeler */}
-						<TouchableOpacity
-							activeOpacity={0.6}
-							disabled={!profile?.phone}
-							onPress={handleCall}>
-							<HStack
-								style={{
-									alignItems: "center",
-									padding: 14,
-									backgroundColor: cardBg,
-								}}>
-								<Box
-									style={{
-										width: 34,
-										height: 34,
-										borderRadius: 9,
-										backgroundColor: "#dcfce7",
-										justifyContent: "center",
-										alignItems: "center",
-										marginRight: 12,
-									}}>
-									<Icon
-										as={Phone}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.success
-												: Colors.light.success,
-										}}
-									/>
-								</Box>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 15,
-											fontWeight: "600",
-											color: sT,
-										}}>
-										Appeler
-									</Text>
-									{profile?.phone ? (
-										<Text
-											style={{
-												fontSize: 12,
-												color: mT,
-											}}>
-											{formatPhone(profile.phone)}
-										</Text>
-									) : null}
-								</VStack>
-							</HStack>
-						</TouchableOpacity>
-
-						<Box
-							style={{ height: 1, backgroundColor: cardBorder }}
-						/>
-
-						{/* SMS */}
-						<TouchableOpacity
-							activeOpacity={0.6}
-							disabled={!profile?.phone}
-							onPress={handleSMS}>
-							<HStack
-								style={{
-									alignItems: "center",
-									padding: 14,
-									backgroundColor: cardBg,
-								}}>
-								<Box
-									style={{
-										width: 34,
-										height: 34,
-										borderRadius: 9,
-										backgroundColor: "#dbeafe",
-										justifyContent: "center",
-										alignItems: "center",
-										marginRight: 12,
-									}}>
-									<Icon
-										as={MessageSquare}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.tint
-												: Colors.light.tint,
-										}}
-									/>
-								</Box>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 15,
-											fontWeight: "600",
-											color: sT,
-										}}>
-										Envoyer un SMS
-									</Text>
-									{profile?.phone ? (
-										<Text
-											style={{
-												fontSize: 12,
-												color: mT,
-											}}>
-											{formatPhone(profile.phone)}
-										</Text>
-									) : null}
-								</VStack>
-							</HStack>
-						</TouchableOpacity>
-
-						<Box
-							style={{ height: 1, backgroundColor: cardBorder }}
-						/>
-
-						{/* WhatsApp */}
-						<TouchableOpacity
-							activeOpacity={0.6}
-							disabled={!profile?.phone}
-							onPress={handleWhatsApp}>
-							<HStack
-								style={{
-									alignItems: "center",
-									padding: 14,
-									backgroundColor: cardBg,
-								}}>
-								<Box
-									style={{
-										width: 34,
-										height: 34,
-										borderRadius: 9,
-										backgroundColor: "#dcfce7",
-										justifyContent: "center",
-										alignItems: "center",
-										marginRight: 12,
-									}}>
-									<Icon
-										as={MessageCircle}
-										size='sm'
-										style={{ color: "#25D366" }}
-									/>
-								</Box>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 15,
-											fontWeight: "600",
-											color: sT,
-										}}>
-										WhatsApp
-									</Text>
-									{profile?.phone ? (
-										<Text
-											style={{
-												fontSize: 12,
-												color: mT,
-											}}>
-											{formatPhone(profile.phone)}
-										</Text>
-									) : null}
-								</VStack>
-							</HStack>
-						</TouchableOpacity>
-
-						<Box
-							style={{ height: 1, backgroundColor: cardBorder }}
-						/>
-
-						{/* Email */}
-						<TouchableOpacity
-							activeOpacity={0.6}
-							disabled={!profile?.email}
-							onPress={handleEmail}>
-							<HStack
-								style={{
-									alignItems: "center",
-									padding: 14,
-									backgroundColor: cardBg,
-								}}>
-								<Box
-									style={{
-										width: 34,
-										height: 34,
-										borderRadius: 9,
-										backgroundColor: "#fef3c7",
-										justifyContent: "center",
-										alignItems: "center",
-										marginRight: 12,
-									}}>
-									<Icon
-										as={Mail}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.warning
-												: Colors.light.warning,
-										}}
-									/>
-								</Box>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 15,
-											fontWeight: "600",
-											color: sT,
-										}}>
-										Email
-									</Text>
-									{profile?.email ? (
-										<Text
-											style={{
-												fontSize: 12,
-												color: mT,
-											}}>
-											{profile.email}
-										</Text>
-									) : null}
-								</VStack>
-							</HStack>
-						</TouchableOpacity>
-					</Box>
-
-					{/* Bouton Annuler */}
-					<TouchableOpacity
-						onPress={() => setShowContactSheet(false)}
-						activeOpacity={0.7}
-						style={{
-							marginHorizontal: 16,
-							marginTop: 10,
-							height: 48,
-							borderRadius: 14,
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							borderWidth: 1,
-							borderColor: cardBorder,
-							alignItems: "center",
-							justifyContent: "center",
-							width: "100%",
-							alignSelf: "center",
-						}}>
-						<Text
-							style={{
-								fontSize: 15,
-								fontWeight: "600",
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.text,
-							}}>
-							Annuler
-						</Text>
-					</TouchableOpacity>
-				</ActionsheetContent>
-			</Actionsheet>
-		</Box>
+				</ScrollView>
+			)}
+		</View>
 	);
 };
 
