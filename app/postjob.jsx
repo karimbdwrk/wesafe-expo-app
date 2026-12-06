@@ -371,6 +371,7 @@ const DateSheet = ({
 	onClose,
 	title,
 	value,
+	selected,
 	onChange,
 	minimumDate,
 }) => (
@@ -407,7 +408,12 @@ const DateSheet = ({
 				<PrimaryButton
 					palette={palette}
 					label='Valider'
-					onPress={onClose}
+					onPress={() => {
+						// La roue n'émet onChange que si on la fait tourner : sans
+						// choix préalable, on enregistre la date affichée
+						if (!selected) onChange({ type: "set" }, value);
+						onClose();
+					}}
 				/>
 			</View>
 		</ActionsheetContent>
@@ -5925,6 +5931,7 @@ const PostJob = () => {
 					onClose={() => setShowStartDatePicker(false)}
 					title='Date de début'
 					value={formData.start_date || new Date()}
+					selected={formData.start_date}
 					onChange={handleStartDateChange}
 					minimumDate={new Date()}
 				/>
@@ -5939,6 +5946,7 @@ const PostJob = () => {
 					value={
 						formData.end_date || formData.start_date || new Date()
 					}
+					selected={formData.end_date}
 					onChange={handleEndDateChange}
 					minimumDate={formData.start_date || new Date()}
 				/>
@@ -6368,6 +6376,7 @@ const PostJob = () => {
 					onClose={() => setShowVacationDatePicker(false)}
 					title='Date de la vacation'
 					value={currentVacation.date || new Date()}
+					selected={currentVacation.date}
 					onChange={handleVacationDateChange}
 					minimumDate={new Date()}
 				/>
