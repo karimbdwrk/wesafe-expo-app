@@ -8,17 +8,17 @@ App mobile de recrutement pour le secteur de la **sécurité privée** (agents d
 
 ## Stack
 
-- **Expo SDK 54** / React Native 0.81 / React 19, **expo-router 6** (routing fichier, `typedRoutes`)
+- **Expo SDK 58** / React Native 0.88 / React 19.3, **expo-router 58** (routing fichier, `typedRoutes`) — **Node ≥ 22.13** requis (`nvm use 24`)
 - **Supabase** (projet `hzvbylhdptwgblpdondm`) : Auth, PostgREST, Realtime, Storage, Edge Functions
 - UI : **gluestack-ui v3** (composants copiés dans `components/ui/`) + **NativeWind 4** / Tailwind 3, icônes `lucide-react-native`, police Inter
-- Paiement : `@stripe/stripe-react-native` (PaymentSheet)
-- Autres : expo-camera / react-native-vision-camera (QR, photos), expo-notifications (push), expo-print + expo-sharing (PDF), react-native-signature-canvas, react-native-gifted-charts, sonner-native + toasts gluestack
+- Paiement : **aucun paiement dans l'app** — abonnements et crédits s'achètent sur le dashboard web (Stripe côté site uniquement)
+- Autres : expo-camera (QR, photos), expo-notifications (push), expo-print + expo-sharing (PDF), react-native-signature-canvas, react-native-gifted-charts, sonner-native + toasts gluestack
 - Code applicatif en **JavaScript (`.jsx`/`.js`)** ; seuls quelques fichiers du template Expo sont en TS
 
 ## Commandes
 
 ```bash
-npm start              # expo start (dev client requis : Stripe, vision-camera…)
+npm start              # expo start (dev client requis : modules natifs)
 npm run ios            # expo run:ios  (build natif local)
 npm run android        # expo run:android
 eas build -p ios|android --profile development|preview|production
@@ -38,7 +38,7 @@ context/             AuthContext, DataContext, NotificationsContext, ThemeContex
 constants/           Référentiels métier (catégories, diplômes, certifications, cartes CNAPS, permis,
                      langues, régions, départements, salaires) + Colors.ts (tokens light/dark)
 lib/supabase.js      createSupabaseClient(accessToken) — client supabase-js avec le JWT de l'utilisateur
-services/            stripeApi.js (PaymentSheet + post last-minute), twilioApi.js (OTP SMS)
+services/            twilioApi.js (OTP SMS)
 utils/               Push notifications, emails transactionnels, tracking d'activité
 ACTIONS_UTILISATEUR.md  Inventaire détaillé des actions par écran et par rôle (à consulter pour le détail UI)
 ```
@@ -63,7 +63,7 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Il n'y a *
 
 **Tables utilisées** : `profiles`, `companies`, `jobs`, `applications`, `application_status_events`, `contracts`, `wishlists`, `experiences`, `procards`, `user_diplomas`, `user_certifications`, `user_cnaps_cards`, `profilelist`, `messages`, `user_presence`, `notifications`, `support_conversations`, `support_messages`, `subscriptions`, `transactions`, `cities`, `contact_messages`, `user_activity`. RPC : `mark_all_notifications_as_read`.
 
-**Edge Functions appelées** : auth/onboarding (`check-email-exists`, `send-signup-otp`, `verify-signup-otp`, `send-password-reset`, `send-candidate-welcome-email`, `send-company-validation-email`, `delete-account-notification`), téléphone (`send-phone-otp`, `verify-phone-otp` — Twilio Verify), QR (`generate-qr-token`, `verify-qr-token`), contrat (`send-contract-otp`, `verify-contract-otp`), emails (`send-application-email`, `send-application-selected-email`, `send-recruitment-status-email`, `send-job-confirmation-email`, `send-contact-email`, `send-subscription-confirmation-email`), paiement (`create-stripe-payment`, `create-subscription`, `cancel-subscription`, `post-last-minute-job`), push (`store-push-token`, `send-notification`).
+**Edge Functions appelées** : auth/onboarding (`check-email-exists`, `send-signup-otp`, `verify-signup-otp`, `send-password-reset`, `send-candidate-welcome-email`, `send-company-validation-email`, `delete-account-notification`), téléphone (`send-phone-otp`, `verify-phone-otp` — Twilio Verify), QR (`generate-qr-token`, `verify-qr-token`), contrat (`send-contract-otp`, `verify-contract-otp`), emails (`send-application-email`, `send-application-selected-email`, `send-recruitment-status-email`, `send-job-confirmation-email`, `send-contact-email`, `send-subscription-confirmation-email`), abonnement (`cancel-subscription`), push (`store-push-token`, `send-notification`).
 
 **Services externes** : `geo.api.gouv.fr` (communes par code postal), `api-adresse.data.gouv.fr` (adresses), `restcountries.com` (nationalités), dashboard web Vercel (`WEBSITE_URL`) pour l'achat d'abonnements/crédits.
 
@@ -95,7 +95,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 ### Pro (entreprise)
 - Onboarding `createcompany` (nom, description, SIRET, KBIS) → entreprise validée par l'admin (`company_status` : `pending` → `active`/`verified`, ou `rejected`/`suspended`). Bouton flottant « + » de publication actif seulement si `active`.
 - Dashboard `dashboard` + accueil `HomePro` (stats et graphiques par période)
-- Publication d'offre **`postjob.jsx`** (formulaire multi-étapes, ~11 600 lignes : catégorie, lieu, contrat, horaires, diplômes/certifs/permis requis, salaire, avantages, brouillon). Option **Last Minute** : consomme 1 crédit (`companies.last_minute_credits`) ou paiement one-shot Stripe (`last_minute_oneshot`).
+- Publication d'offre **`postjob.jsx`** (formulaire multi-étapes, ~11 600 lignes : catégorie, lieu, contrat, horaires, diplômes/certifs/permis requis, salaire, avantages, brouillon). Option **Last Minute** : consomme 1 crédit (`companies.last_minute_credits`) ; sans crédit, la publication est bloquée et renvoie vers l'achat de crédits (site web). Plus de sponsoring payant dans l'app.
 - Gestion des offres (`offers`, archivage), des candidatures (`applicationspro` → `application` : sélectionner / refuser / messagerie)
 - Génération de contrat (`contractgeneration`) puis signature des deux côtés (`contract`)
 - Scanner QR candidat (`scanner` → `verify-qr-token` → `profile`), répertoire de profils (`profilelist`) avec contact appel/SMS/WhatsApp/email
@@ -134,6 +134,5 @@ Crédits Last Minute : pack 10 crédits = 30 €.
 
 ## Attention
 - Config Supabase (URL + clé **anon**), `SUPERADMIN_ID` et `WEBSITE_URL` sont dans `app.json > extra` (lus via `Constants.expoConfig.extra`). L'URL Supabase et la clé anon sont aussi **dupliquées en dur** dans `services/*.js`.
-- La clé Stripe publishable dans `app/_layout.jsx` est une clé **de test** (`pk_test_…`) — à vérifier avant toute release prod.
 - Ne jamais committer les keystores (`*.jks`), certificats (`*.pem`) ni clés (`*.p8`, `*.p12`) — déjà dans `.gitignore`, présents en local à la racine.
 - Les dossiers natifs `ios/` (`WeSafeRecruitment`) et `android/` sont versionnés (prebuild) : un changement de config `app.json` touchant au natif nécessite un `npx expo prebuild` ou une modif manuelle cohérente.

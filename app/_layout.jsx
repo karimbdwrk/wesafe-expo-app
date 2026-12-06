@@ -5,11 +5,6 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import {
-	DarkTheme,
-	DefaultTheme,
-	ThemeProvider,
-} from "@react-navigation/native";
-import {
 	useFonts,
 	Inter_400Regular,
 	Inter_500Medium,
@@ -20,7 +15,15 @@ import {
 } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState, useRef } from "react";
-import { Slot, Stack, usePathname, router } from "expo-router";
+import {
+	Slot,
+	Stack,
+	usePathname,
+	router,
+	DarkTheme,
+	DefaultTheme,
+	ThemeProvider,
+} from "expo-router";
 import { AppState } from "react-native";
 import { Fab, FabIcon } from "@/components/ui/fab";
 import { MoonIcon, SunIcon } from "@/components/ui/icon";
@@ -30,7 +33,6 @@ import { Zap } from "lucide-react-native";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Toaster } from "sonner-native";
-import { StripeProvider } from "@stripe/stripe-react-native"; // Commenté temporairement - nécessite dev build
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -76,19 +78,17 @@ export default function RootLayout() {
 
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
-			<StripeProvider publishableKey='pk_test_51RhCWfRs36t2SzSl20E1w8vTi97kdamUZ36cUp6tI7uBjzYWm3hXiNs8evBcViZpsYCHnnK7MYFl6I52jC9xS4Su000R6gOuhW'>
-				<AppThemeProvider>
-					<AuthProvider>
-						<DataProvider>
-							<NotificationsProvider>
-								<ImageProvider>
-									<RootLayoutNav />
-								</ImageProvider>
-							</NotificationsProvider>
-						</DataProvider>
-					</AuthProvider>
-				</AppThemeProvider>
-			</StripeProvider>
+			<AppThemeProvider>
+				<AuthProvider>
+					<DataProvider>
+						<NotificationsProvider>
+							<ImageProvider>
+								<RootLayoutNav />
+							</ImageProvider>
+						</NotificationsProvider>
+					</DataProvider>
+				</AuthProvider>
+			</AppThemeProvider>
 		</GestureHandlerRootView>
 	);
 }
