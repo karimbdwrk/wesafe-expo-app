@@ -651,25 +651,44 @@ export default function Tab1() {
 							}}>
 							{todayLabel} · {getGreetingTitle()}
 						</Text>
-						<View
-							style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-							<Text
-								accessibilityRole='header'
-								numberOfLines={2}
+						<Text
+							accessibilityRole='header'
+							numberOfLines={2}
+							style={{
+								fontSize: 32,
+								lineHeight: 38,
+								letterSpacing: -0.6,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
+							}}>
+							{userCompany?.name || "Tableau de bord"}
+						</Text>
+						{/* Badge sous le nom : reste lisible même si le nom passe sur 2 lignes */}
+						{isVerifiedCompany && (
+							<View
 								style={{
-									flexShrink: 1,
-									fontSize: 32,
-									lineHeight: 38,
-									letterSpacing: -0.6,
-									fontFamily: "Inter_700Bold",
-									color: palette.text,
+									flexDirection: "row",
+									alignItems: "center",
+									alignSelf: "flex-start",
+									gap: 4,
+									marginTop: 4,
+									paddingHorizontal: 8,
+									paddingVertical: 4,
+									borderRadius: 999,
+									backgroundColor: palette.success20,
 								}}>
-								{userCompany?.name || "Tableau de bord"}
-							</Text>
-							{isVerifiedCompany && (
-								<ShieldCheck size={22} color={palette.success} />
-							)}
-						</View>
+								<ShieldCheck size={13} color={palette.success} />
+								<Text
+									style={{
+										fontSize: 13,
+										lineHeight: 16,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.success,
+									}}>
+									Entreprise vérifiée
+								</Text>
+							</View>
+						)}
 					</View>
 					<PressableScale
 						onPress={toggleColorMode}
