@@ -110,6 +110,8 @@ import { languages as LANGUAGES } from "@/constants/languages";
 import { departements } from "@/constants/departements";
 import { regions } from "@/constants/regions";
 import { createSupabaseClient } from "@/lib/supabase";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import PressableScale from "@/components/PressableScale";
 
 const CONTRACT_TYPES = ["CDI", "CDD"];
 const WORK_TIME = ["Temps plein", "Temps partiel"];
@@ -1555,54 +1557,46 @@ const PostJob = () => {
 		).then(({ totalCount }) => setJobCount(totalCount ?? 0));
 	}, [userCompany?.subscription_status]);
 
-	// Animation de la barre de progression
-	const progressAnim = useRef(
-		new Animated.Value(((currentStep - 1) / (STEPS.length - 1)) * 100),
-	).current;
-
-	useEffect(() => {
-		Animated.timing(progressAnim, {
-			toValue: ((currentStep - 1) / (STEPS.length - 1)) * 100,
-			duration: 500,
-			easing: Easing.inOut(Easing.ease),
-			useNativeDriver: false,
-		}).start();
-	}, [currentStep, STEPS.length]);
+	// Tokens de couleur + marges de sécurité (barre d'actions du bas)
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const quotaMax =
+		userCompany?.subscription_status === "standard_plus" ? 10 : 3;
 
 	return (
 		<>
 			<Stack.Screen
 				options={{
 					headerRight: () => (
-						<TouchableOpacity
+						<PressableScale
 							onPress={() => router.push("/buycredits")}
-							activeOpacity={0.7}
+							hitSlop={8}
+							accessibilityRole='button'
+							accessibilityLabel={`${userCompany?.last_minute_credits ?? 0} crédits Last Minute, en acheter`}
 							style={{
 								flexDirection: "row",
 								alignItems: "center",
 								gap: 4,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: "#fef9c3",
-								borderRadius: 20,
+								height: 30,
 								paddingHorizontal: 10,
-								paddingVertical: 5,
+								borderRadius: 15,
+								backgroundColor: palette.warning20,
 								marginRight: 4,
 							}}>
-							<Icon
-								as={Zap}
-								size='sm'
-								style={{ color: Colors.light.warning }}
+							<Zap
+								size={14}
+								color={palette.warning}
+								fill={palette.warning}
 							/>
 							<Text
-								size='sm'
 								style={{
-									fontWeight: "700",
-									color: Colors.light.warning,
+									fontSize: 14,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.warning,
 								}}>
 								{userCompany?.last_minute_credits ?? 0}
 							</Text>
-						</TouchableOpacity>
+						</PressableScale>
 					),
 				}}
 			/>
@@ -1613,83 +1607,72 @@ const PostJob = () => {
 						? Colors.dark.background
 						: Colors.light.background,
 				}}>
-				{/* Progress Bar */}
-				<Box
+				{/* Progression : étape courante + segments */}
+				<View
 					style={{
-						paddingTop: 15,
+						paddingTop: 12,
 						paddingHorizontal: 20,
-						paddingBottom: 15,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
+						paddingBottom: 14,
+						gap: 10,
+						backgroundColor: palette.background,
 						borderBottomWidth: 1,
-						borderBottomColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
+						borderBottomColor: palette.border,
 					}}>
-					<VStack space='sm'>
-						<HStack
-							space='sm'
+					<View style={{ gap: 2 }}>
+						<Text
 							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
+								fontSize: 13,
+								lineHeight: 18,
+								letterSpacing: 0.1,
+								fontFamily: "Inter_500Medium",
+								color: palette.muted,
 							}}>
-							<Text
-								size='sm'
-								style={{
-									fontWeight: "600",
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								{STEPS[currentStep - 1].title}
-							</Text>
-							<Text
-								size='xs'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-								}}>
-								Étape {currentStep}/{STEPS.length}
-							</Text>
-						</HStack>
-						{/* Barre de progression animée */}
-						<Box
+							Étape {currentStep} sur {STEPS.length}
+						</Text>
+						<Text
+							accessibilityRole='header'
 							style={{
-								width: "100%",
-								height: 8,
-								backgroundColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-								borderRadius: 4,
-								overflow: "hidden",
+								fontSize: 22,
+								lineHeight: 28,
+								letterSpacing: -0.4,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
 							}}>
-							<Animated.View
+							{STEPS[currentStep - 1].title}
+						</Text>
+					</View>
+					<View
+						accessibilityRole='progressbar'
+						accessibilityValue={{
+							min: 1,
+							max: STEPS.length,
+							now: currentStep,
+						}}
+						style={{ flexDirection: "row", gap: 6 }}>
+						{STEPS.map((step) => (
+							<View
+								key={step.id}
 								style={{
-									width: progressAnim.interpolate({
-										inputRange: [0, 100],
-										outputRange: ["0%", "100%"],
-									}),
-									height: "100%",
-									backgroundColor: Colors.light.tint,
-									borderRadius: 4,
+									flex: 1,
+									height: 4,
+									borderRadius: 2,
+									backgroundColor:
+										step.id <= currentStep
+											? palette.tint
+											: palette.muted20,
 								}}
 							/>
-						</Box>
-					</VStack>
-				</Box>
+						))}
+					</View>
+				</View>
 
 				{/* Steps Container - Conditional Rendering pour fix scroll Android */}
 				{/* Overlay quota épuisé — plans standard et standard_plus */}
 				{(userCompany?.subscription_status === "standard" ||
 					userCompany?.subscription_status === "standard_plus") &&
 					jobCount !== null &&
-					jobCount >=
-						(userCompany?.subscription_status === "standard_plus"
-							? 10
-							: 3) && (
-						<Box
+					jobCount >= quotaMax && (
+						<View
 							style={{
 								position: "absolute",
 								top: 0,
@@ -1699,64 +1682,65 @@ const PostJob = () => {
 								zIndex: 10,
 								justifyContent: "center",
 								alignItems: "center",
-								paddingHorizontal: 24,
+								paddingHorizontal: 20,
 								backgroundColor: isDark
-									? "rgba(17,24,39,0.6)"
-									: "rgba(249,250,251,0.6)",
+									? "rgba(0,0,0,0.55)"
+									: "rgba(0,0,0,0.25)",
 							}}>
-							<Card
+							<View
 								style={{
-									padding: 24,
-									borderRadius: 16,
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.cardBackground,
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
 									width: "100%",
 									alignItems: "center",
 									gap: 12,
+									padding: 24,
+									borderRadius: 20,
+									backgroundColor: palette.cardBackground,
+									borderWidth: 1,
+									borderColor: palette.border,
 								}}>
-								<Icon
-									as={FileText}
-									size='xl'
-									style={{ color: Colors.dark.danger }}
-								/>
-								<Heading
-									size='md'
+								<View
 									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										textAlign: "center",
+										width: 56,
+										height: 56,
+										borderRadius: 28,
+										backgroundColor: palette.warning20,
+										alignItems: "center",
+										justifyContent: "center",
 									}}>
-									Quota atteint
-								</Heading>
+									<FileText
+										size={26}
+										color={palette.warning}
+									/>
+								</View>
 								<Text
-									size='sm'
 									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
+										fontSize: 20,
+										lineHeight: 25,
+										letterSpacing: -0.2,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 										textAlign: "center",
 									}}>
-									Vous avez utilisé vos{" "}
-									{userCompany?.subscription_status ===
-									"standard_plus"
-										? 10
-										: 3}{" "}
-									annonces sur les 30 derniers jours.{" "}
+									Quota d'annonces atteint
+								</Text>
+								<Text
+									style={{
+										fontSize: 15,
+										lineHeight: 21,
+										color: palette.muted,
+										textAlign: "center",
+									}}>
+									Vous avez publié vos {quotaMax} annonces des
+									30 derniers jours.{" "}
 									{userCompany?.subscription_status ===
 									"standard_plus" ? (
 										<>
 											Passez à{" "}
 											<Text
-												size='sm'
 												style={{
-													fontWeight: "700",
-													color: "#8b5cf6",
+													fontFamily:
+														"Inter_600SemiBold",
+													color: palette.tint,
 												}}>
 												Premium
 											</Text>{" "}
@@ -1766,45 +1750,67 @@ const PostJob = () => {
 										<>
 											Passez à{" "}
 											<Text
-												size='sm'
 												style={{
-													fontWeight: "700",
-													color: "#7c3aed",
+													fontFamily:
+														"Inter_600SemiBold",
+													color: palette.tint,
 												}}>
 												Standard+
 											</Text>{" "}
-											(10/mois) ou{" "}
+											(10 par mois) ou{" "}
 											<Text
-												size='sm'
 												style={{
-													fontWeight: "700",
-													color: "#8b5cf6",
+													fontFamily:
+														"Inter_600SemiBold",
+													color: palette.tint,
 												}}>
 												Premium
 											</Text>{" "}
-											pour plus d'annonces.
+											pour publier davantage.
 										</>
 									)}
 								</Text>
-								<Button
+								<PressableScale
+									onPress={() => router.push("/subscription")}
+									accessibilityRole='button'
 									style={{
-										backgroundColor: Colors.light.tint,
-										borderRadius: 12,
-										marginTop: 4,
+										marginTop: 8,
 										width: "100%",
-									}}
-									onPress={() =>
-										router.push("/subscription")
-									}>
-									<ButtonText
+										height: 50,
+										borderRadius: 12,
+										backgroundColor: palette.tint,
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<Text
 										style={{
-											color: Colors.light.cardBackground,
+											fontSize: 17,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
 										Voir les abonnements
-									</ButtonText>
-								</Button>
-							</Card>
-						</Box>
+									</Text>
+								</PressableScale>
+								<PressableScale
+									onPress={() => router.back()}
+									accessibilityRole='button'
+									style={{
+										height: 44,
+										alignSelf: "stretch",
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<Text
+										style={{
+											fontSize: 17,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										Retour
+									</Text>
+								</PressableScale>
+							</View>
+						</View>
 					)}
 				<Box
 					style={{
@@ -1861,75 +1867,64 @@ const PostJob = () => {
 												"standard_plus") &&
 											jobCount !== null &&
 											(() => {
-												const max =
-													userCompany.subscription_status ===
-													"standard_plus"
-														? 10
-														: 3;
+												const max = quotaMax;
 												const remaining = Math.max(
 													0,
 													max - jobCount,
 												);
 												const isEmpty = remaining === 0;
-												const color = isEmpty
-													? isDark
-														? Colors.dark.danger
-														: Colors.light.danger
+												const accent = isEmpty
+													? "danger"
 													: remaining <= 2
-														? isDark
-															? Colors.dark
-																	.warning
-															: Colors.light
-																	.warning
-														: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted;
-												const bgColor = isEmpty
-													? isDark
-														? Colors.dark.danger20
-														: Colors.light.danger20
-													: remaining <= 2
-														? isDark
-															? Colors.dark
-																	.warning20
-															: Colors.light
-																	.warning20
-														: isDark
-															? Colors.dark
-																	.elevated
-															: Colors.light
-																	.elevated;
+														? "warning"
+														: "muted";
 												return (
-													<HStack
-														space='sm'
+													<View
 														style={{
+															flexDirection:
+																"row",
 															alignItems:
 																"center",
-															backgroundColor:
-																bgColor,
-															borderRadius: 10,
+															gap: 10,
 															paddingHorizontal: 14,
-															paddingVertical: 10,
+															paddingVertical: 12,
+															borderRadius: 12,
+															backgroundColor:
+																palette[
+																	`${accent}20`
+																],
 														}}>
-														<Icon
-															as={FileText}
-															size='sm'
-															style={{ color }}
+														<FileText
+															size={16}
+															color={
+																accent ===
+																"muted"
+																	? palette.muted
+																	: palette[
+																			accent
+																		]
+															}
 														/>
 														<Text
-															size='sm'
 															style={{
-																color,
 																flex: 1,
-																fontWeight:
-																	"500",
+																fontSize: 14,
+																lineHeight: 19,
+																fontFamily:
+																	"Inter_500Medium",
+																color:
+																	accent ===
+																	"muted"
+																		? palette.text
+																		: palette[
+																				accent
+																			],
 															}}>
 															{isEmpty
 																? `Quota atteint — ${max} offre${max > 1 ? "s" : ""} publiée${max > 1 ? "s" : ""} sur ${max}`
 																: `${remaining} offre${remaining > 1 ? "s" : ""} restante${remaining > 1 ? "s" : ""} sur ${max} (30 jours)`}
 														</Text>
-													</HStack>
+													</View>
 												);
 											})()}
 										<Card
@@ -1948,46 +1943,61 @@ const PostJob = () => {
 											}}>
 											<VStack space='md'>
 												{/* Dernière minute */}
-												<HStack
-													space='md'
+												<View
 													style={{
-														justifyContent:
-															"space-between",
+														flexDirection: "row",
 														alignItems: "center",
+														gap: 12,
 													}}>
-													<Zap color='orange' />
-													<VStack style={{ flex: 1 }}>
+													<View
+														style={{
+															width: 32,
+															height: 32,
+															borderRadius: 8,
+															backgroundColor:
+																palette.warning20,
+															alignItems:
+																"center",
+															justifyContent:
+																"center",
+														}}>
+														<Zap
+															size={17}
+															color={
+																palette.warning
+															}
+															fill={
+																formData.isLastMinute
+																	? palette.warning
+																	: "transparent"
+															}
+														/>
+													</View>
+													<View
+														style={{
+															flex: 1,
+															gap: 2,
+														}}>
 														<Text
-															size='sm'
 															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
+																fontSize: 16,
+																lineHeight: 21,
+																fontFamily:
+																	"Inter_600SemiBold",
+																color: palette.text,
 															}}>
-															Offre dernière
-															minute
+															Offre Last Minute
 														</Text>
 														<Text
-															size='xs'
 															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
+																fontSize: 13,
+																lineHeight: 18,
+																color: palette.muted,
 															}}>
-															Visible avec un
-															badge urgence
+															Mise en avant avec
+															un badge urgence
 														</Text>
-													</VStack>
+													</View>
 													<Switch
 														value={
 															formData.isLastMinute
@@ -2006,12 +2016,10 @@ const PostJob = () => {
 																		.border
 																: Colors.light
 																		.border,
-															true: Colors.light
-																.tint,
+															true: palette.tint,
 														}}
 													/>
-												</HStack>
-
+												</View>
 												{/* Avertissement crédits LM */}
 												{formData.isLastMinute && (
 													<Card
@@ -9732,98 +9740,72 @@ const PostJob = () => {
 					)}
 				</Box>
 
-				<Box
+				{/* Barre d'actions : Retour / Continuer / Publier */}
+				<View
 					style={{
 						position: "absolute",
 						bottom: 0,
 						left: 0,
 						right: 0,
+						flexDirection: "row",
+						gap: 12,
 						paddingHorizontal: 20,
-						paddingVertical: 16,
-						paddingBottom: 40,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16) + 8,
+						backgroundColor: palette.background,
 						borderTopWidth: 1,
-						borderTopColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
+						borderTopColor: palette.border,
 					}}>
-					<HStack space='md'>
-						{currentStep > 1 && (
-							<Button
-								variant='outline'
-								size='lg'
-								onPress={goToPreviousStep}
-								style={{
-									flex: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-								}}>
-								<ButtonIcon
-									as={ChevronLeft}
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}
-								/>
-								<ButtonText
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Précédent
-								</ButtonText>
-							</Button>
-						)}
-						<Button
-							size='lg'
-							onPress={handleNextStep}
-							isDisabled={loading}
+					{currentStep > 1 && (
+						<PressableScale
+							onPress={goToPreviousStep}
+							accessibilityRole='button'
+							accessibilityLabel='Étape précédente'
 							style={{
-								flex: 1,
-								backgroundColor:
-									currentStep === STEPS.length
-										? Colors.light.success
-										: Colors.light.tint,
+								width: 50,
+								height: 50,
+								borderRadius: 12,
+								backgroundColor: palette.muted20,
+								alignItems: "center",
+								justifyContent: "center",
 							}}>
-							{currentStep === STEPS.length ? (
-								<>
-									<ButtonIcon
-										as={Save}
-										style={{
-											color: Colors.light.cardBackground,
-										}}
-									/>
-									<ButtonText
-										style={{
-											color: Colors.light.cardBackground,
-										}}>
-										{loading ? "Publication..." : "Publier"}
-									</ButtonText>
-								</>
-							) : (
-								<>
-									<ButtonText
-										style={{
-											color: Colors.light.cardBackground,
-										}}>
-										Suivant
-									</ButtonText>
-									<ButtonIcon
-										as={ChevronRight}
-										style={{
-											color: Colors.light.cardBackground,
-										}}
-									/>
-								</>
-							)}
-						</Button>
-					</HStack>
-				</Box>
+							<ChevronLeft size={22} color={palette.text} />
+						</PressableScale>
+					)}
+					<PressableScale
+						onPress={handleNextStep}
+						disabled={loading}
+						accessibilityRole='button'
+						accessibilityState={{
+							disabled: loading,
+							busy: loading,
+						}}
+						style={{
+							flex: 1,
+							height: 50,
+							borderRadius: 12,
+							flexDirection: "row",
+							alignItems: "center",
+							justifyContent: "center",
+							gap: 6,
+							backgroundColor: palette.tint,
+							opacity: loading ? 0.6 : 1,
+						}}>
+						{loading ? <ActivityIndicator color='#FFFFFF' /> : null}
+						<Text
+							style={{
+								fontSize: 17,
+								fontFamily: "Inter_600SemiBold",
+								color: "#FFFFFF",
+							}}>
+							{currentStep === STEPS.length
+								? loading
+									? "Publication…"
+									: "Publier l’offre"
+								: "Continuer"}
+						</Text>
+					</PressableScale>
+				</View>
 
 				{/* Modal de confirmation publication */}
 				<AlertDialog
@@ -9832,110 +9814,112 @@ const PostJob = () => {
 					<AlertDialogBackdrop />
 					<AlertDialogContent
 						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							borderRadius: 16,
+							backgroundColor: palette.cardBackground,
+							borderRadius: 20,
+							borderWidth: 1,
+							borderColor: palette.border,
+							padding: 24,
 							margin: 20,
 						}}>
-						<AlertDialogHeader style={{ paddingBottom: 8 }}>
-							<VStack
-								space='xs'
-								style={{ alignItems: "center", width: "100%" }}>
-								<Box
+						<AlertDialogHeader style={{ paddingBottom: 0 }}>
+							<View
+								style={{
+									alignItems: "center",
+									width: "100%",
+									gap: 12,
+								}}>
+								<View
 									style={{
 										width: 56,
 										height: 56,
 										borderRadius: 28,
-										backgroundColor: isDark
-											? "#064e3b"
-											: "#d1fae5",
+										backgroundColor: palette.tint20,
 										alignItems: "center",
 										justifyContent: "center",
-										marginBottom: 8,
 									}}>
-									<Icon
-										as={FileText}
-										size='xl'
-										style={{ color: Colors.light.success }}
-									/>
-								</Box>
-								<Heading
-									size='md'
+									<FileText size={26} color={palette.tint} />
+								</View>
+								<Text
 									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
+										fontSize: 20,
+										lineHeight: 25,
+										letterSpacing: -0.2,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 										textAlign: "center",
 									}}>
-									Publier l'annonce ?
-								</Heading>
-							</VStack>
+									Publier l’offre ?
+								</Text>
+							</View>
 						</AlertDialogHeader>
-						<AlertDialogBody style={{ paddingVertical: 12 }}>
+						<AlertDialogBody
+							style={{ marginTop: 8, marginBottom: 20 }}>
 							<Text
-								size='sm'
 								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
 									textAlign: "center",
-									lineHeight: 20,
 								}}>
-								Votre annonce
-								{formData.title
-									? ` "${formData.title}"`
-									: ""}{" "}
-								sera visible par tous les candidats.
-								Confirmez-vous la publication ?
+								{formData.title ? (
+									<Text
+										style={{
+											fontFamily: "Inter_600SemiBold",
+											color: palette.text,
+										}}>
+										« {formData.title} »{" "}
+									</Text>
+								) : (
+									"Votre offre "
+								)}
+								sera visible immédiatement par tous les
+								candidats.
 							</Text>
 						</AlertDialogBody>
-						<AlertDialogFooter style={{ paddingTop: 8 }}>
-							<HStack space='md' style={{ width: "100%" }}>
-								<Button
-									variant='outline'
-									size='lg'
-									style={{
-										flex: 1,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-									}}
-									onPress={() => setShowConfirmModal(false)}>
-									<ButtonText
-										style={{
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.muted,
-										}}>
-										Annuler
-									</ButtonText>
-								</Button>
-								<Button
-									size='lg'
-									style={{
-										flex: 1,
-										backgroundColor: Colors.light.success,
-									}}
-									isDisabled={loading}
+						<AlertDialogFooter style={{ paddingTop: 0 }}>
+							<View style={{ width: "100%", gap: 4 }}>
+								<PressableScale
+									disabled={loading}
 									onPress={() => {
 										setShowConfirmModal(false);
 										handleSubmit();
+									}}
+									accessibilityRole='button'
+									style={{
+										height: 50,
+										borderRadius: 12,
+										backgroundColor: palette.tint,
+										alignItems: "center",
+										justifyContent: "center",
+										opacity: loading ? 0.6 : 1,
 									}}>
-									<ButtonIcon
-										as={Save}
+									<Text
 										style={{
-											color: Colors.light.cardBackground,
-										}}
-									/>
-									<ButtonText
-										style={{
-											color: Colors.light.cardBackground,
+											fontSize: 17,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
-										{loading ? "Publication..." : "Publier"}
-									</ButtonText>
-								</Button>
-							</HStack>
+										{loading ? "Publication…" : "Publier"}
+									</Text>
+								</PressableScale>
+								<PressableScale
+									onPress={() => setShowConfirmModal(false)}
+									accessibilityRole='button'
+									style={{
+										height: 44,
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<Text
+										style={{
+											fontSize: 17,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										Continuer à modifier
+									</Text>
+								</PressableScale>
+							</View>
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
