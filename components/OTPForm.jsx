@@ -47,36 +47,34 @@ export default function OTPForm({ onSubmit, status, onReset }) {
 		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
 	const borderColor =
 		status === "success"
-			? "#22c55e"
+			? palette.success
 			: status === "error"
-				? "#ef4444"
-				: isDark
-					? Colors.dark.border
-					: Colors.light.border;
+				? palette.danger
+				: palette.border;
 
 	return (
-		<View style={{ padding: 15 }}>
-			<HStack style={{ gap: 12 }} justifyContent='center'>
+		<View style={{ paddingVertical: 20 }}>
+			<HStack style={{ gap: 8 }} justifyContent='center'>
 				{otp.map((digit, index) => (
 					<TextInput
 						key={index}
 						ref={(ref) => (inputs.current[index] = ref)}
+						accessibilityLabel={`Chiffre ${index + 1} sur 6`}
 						style={{
-							width: 40,
-							height: 50,
-							borderWidth: status ? 2 : 1,
-							borderColor,
-							borderRadius: 5,
-							fontSize: 18,
+							width: 44,
+							height: 54,
+							borderWidth: status || digit ? 2 : 1,
+							borderColor:
+								!status && digit ? palette.tint : borderColor,
+							borderRadius: 10,
+							fontSize: 22,
+							fontFamily: "Inter_600SemiBold",
 							textAlign: "center",
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-							backgroundColor: isDark
-								? Colors.dark.elevated
-								: Colors.light.elevated,
+							color: palette.text,
+							backgroundColor: palette.background,
 						}}
 						keyboardType='number-pad'
 						maxLength={1}
