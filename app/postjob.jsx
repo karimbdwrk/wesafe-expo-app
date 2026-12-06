@@ -254,6 +254,12 @@ const DIPLOMA_GROUP_LABELS = {
 	videoprotection: "Vidéoprotection",
 	securite_incendie: "Sécurité Incendie",
 };
+const DL_GROUP_LABELS = {
+	moto: "Moto",
+	vehicule_leger: "Véhicule léger",
+	poids_lourd: "Poids lourd",
+	transport_personnes: "Transport de personnes",
+};
 const CERTIF_GROUP_LABELS = {
 	secourisme: "Secourisme",
 	habilitation: "Habilitation",
@@ -4888,758 +4894,249 @@ const PostJob = () => {
 											padding: 20,
 											paddingBottom: 100,
 										}}>
-										{/* Permis de conduire */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={FileText}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Permis de conduire
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowDrivingLicenseSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.driving_licenses
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.driving_licenses
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.driving_licenses
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.driving_licenses
-																.length > 0
-																? `${formData.driving_licenses.length} permis sélectionné${
-																		formData
-																			.driving_licenses
-																			.length >
-																		1
-																			? "s"
-																			: ""
-																	}`
-																: "Sélectionnez les permis requis"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.driving_licenses
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.driving_licenses
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.driving_licenses.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
+										{/* Exigences : permis et langues */}
+										<FormSection
+											palette={palette}
+											title='Exigences'
+											footer={
+												<FieldNote palette={palette}>
+													Facultatif.
+												</FieldNote>
+											}>
+											<PickerRow
+												palette={palette}
+												label='Permis'
+												value={formData.driving_licenses.join(
+													", ",
 												)}
-											</VStack>
-										</Card>
-
-										{/* Langues demandées */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Users}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Langues demandées
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowLanguageSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.languages
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.languages
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.languages
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData.languages
-																.length > 0
-																? `${formData.languages.length} langue${formData.languages.length > 1 ? "s" : ""} sélectionnée${formData.languages.length > 1 ? "s" : ""}`
-																: "Sélectionnez les langues demandées"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.languages
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.languages.length >
-													0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.languages.map(
-															(code) => (
-																<Box
-																	key={code}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{code}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
-												)}
-											</VStack>
-										</Card>
+												placeholder='Aucun'
+												onPress={() =>
+													setShowDrivingLicenseSheet(
+														true,
+													)
+												}
+											/>
+											<PickerRow
+												palette={palette}
+												label='Langues'
+												value={formData.languages
+													.map(
+														(code) =>
+															LANGUAGES.find(
+																(l) =>
+																	l.code ===
+																	code,
+															)?.name || code,
+													)
+													.join(", ")}
+												placeholder='Aucune'
+												onPress={() =>
+													setShowLanguageSheet(true)
+												}
+												last
+											/>
+										</FormSection>
 
 										{/* Remboursements */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={BadgeEuro}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Remboursements
-													</Text>
-												</HStack>
-												<HStack space='sm'>
-													<VStack
-														ref={
-															reimbursementInputRef
-														}
-														style={{ flex: 1 }}>
-														<Input
-															variant='outline'
-															size='md'
+										<FormSection
+											palette={palette}
+											title='Remboursements de frais'
+											footer={
+												<FieldNote palette={palette}>
+													Transport, tenue, nuitée…
+													Ajoutez une ligne par frais
+													remboursé.
+												</FieldNote>
+											}>
+											{formData.reimbursements.map(
+												(reimbursement, index) => (
+													<View key={index}>
+														<View
 															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
+																flexDirection:
+																	"row",
+																alignItems:
+																	"center",
+																gap: 12,
+																minHeight: 48,
+																paddingHorizontal: 16,
 															}}>
-															<InputField
-																placeholder='Ex: Frais de transport'
-																value={
-																	currentReimbursement
+															<BadgeEuro
+																size={18}
+																color={
+																	palette.tint
 																}
-																onChangeText={
-																	setCurrentReimbursement
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		reimbursementInputRef,
-																		2,
+															/>
+															<Text
+																style={{
+																	flex: 1,
+																	fontSize: 16,
+																	lineHeight: 21,
+																	color: palette.text,
+																}}>
+																{reimbursement}
+															</Text>
+															<PressableScale
+																onPress={() =>
+																	removeReimbursement(
+																		index,
 																	)
 																}
+																hitSlop={10}
+																accessibilityRole='button'
+																accessibilityLabel={`Retirer ${reimbursement}`}
 																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-													</VStack>
-													<Button
-														size='md'
-														onPress={
-															addReimbursement
-														}
-														style={{
-															backgroundColor:
-																Colors.light
-																	.tint,
-														}}>
-														<ButtonIcon
-															as={Plus}
+																	width: 32,
+																	height: 32,
+																	alignItems:
+																		"center",
+																	justifyContent:
+																		"center",
+																}}>
+																<Trash2
+																	size={18}
+																	color={
+																		palette.danger
+																	}
+																/>
+															</PressableScale>
+														</View>
+														<View
 															style={{
-																color: Colors
-																	.light
-																	.cardBackground,
+																height: 1,
+																marginLeft: 46,
+																backgroundColor:
+																	palette.border,
 															}}
 														/>
-													</Button>
-												</HStack>
-												{/* Liste des remboursements */}
-												{formData.reimbursements
-													.length > 0 && (
-													<VStack
-														space='xs'
-														style={{
-															marginTop: 8,
-														}}>
-														{formData.reimbursements.map(
-															(
-																reimbursement,
-																index,
-															) => (
-																<HStack
-																	key={index}
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"center",
-																		padding: 8,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.background,
-																		borderRadius: 8,
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}>
-																		{
-																			reimbursement
-																		}
-																	</Text>
-																	<Button
-																		size='xs'
-																		variant='link'
-																		onPress={() =>
-																			removeReimbursement(
-																				index,
-																			)
-																		}>
-																		<ButtonIcon
-																			as={
-																				Trash2
-																			}
-																			size='sm'
-																			style={{
-																				color: Colors
-																					.dark
-																					.danger,
-																			}}
-																		/>
-																	</Button>
-																</HStack>
-															),
-														)}
-													</VStack>
-												)}
-											</VStack>
-										</Card>
-
-										{/* Options */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Timer}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Options
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
+													</View>
+												),
+											)}
+											<View
+												ref={reimbursementInputRef}
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 8,
+													paddingHorizontal: 16,
+												}}>
+												<RowInput
+													palette={palette}
+													placeholder='Ajouter un frais (ex. transport)'
+													value={currentReimbursement}
+													onChangeText={
+														setCurrentReimbursement
+													}
+													onFocus={() =>
+														scrollToInput(
+															reimbursementInputRef,
+															2,
+														)
+													}
+													returnKeyType='done'
+													onSubmitEditing={
+														addReimbursement
+													}
 												/>
-
-												{/* Panier repas */}
-												<HStack
-													space='md'
+												<PressableScale
+													onPress={addReimbursement}
+													disabled={
+														!currentReimbursement.trim()
+													}
+													accessibilityRole='button'
+													accessibilityLabel='Ajouter ce frais'
 													style={{
-														justifyContent:
-															"space-between",
+														width: 32,
+														height: 32,
+														borderRadius: 16,
 														alignItems: "center",
+														justifyContent:
+															"center",
+														backgroundColor:
+															currentReimbursement.trim()
+																? palette.tint
+																: palette.muted20,
 													}}>
-													<VStack style={{ flex: 1 }}>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Panier repas
-														</Text>
-														<Text
-															size='xs'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-															}}>
-															Panier repas fourni
-														</Text>
-													</VStack>
-													<Switch
-														value={
-															formData.packed_lunch
+													<Plus
+														size={18}
+														strokeWidth={2.5}
+														color={
+															currentReimbursement.trim()
+																? "#FFFFFF"
+																: palette.muted
 														}
-														onValueChange={(
-															value,
-														) =>
-															updateField(
-																"packed_lunch",
-																value,
-															)
-														}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.tint,
-														}}
 													/>
-												</HStack>
+												</PressableScale>
+											</View>
+										</FormSection>
 
-												{/* Hébergement */}
-												<HStack
-													space='md'
-													style={{
-														justifyContent:
-															"space-between",
-														alignItems: "center",
-													}}>
-													<VStack style={{ flex: 1 }}>
+										{/* Avantages */}
+										<FormSection
+											palette={palette}
+											title='Avantages'>
+											{[
+												{
+													field: "packed_lunch",
+													label: "Panier repas fourni",
+												},
+												{
+													field: "accommodations",
+													label: "Hébergement fourni",
+												},
+											].map((opt, idx) => (
+												<View key={opt.field}>
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 12,
+															minHeight: 52,
+															paddingHorizontal: 16,
+														}}>
 														<Text
-															size='sm'
 															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
+																flex: 1,
+																fontSize: 16,
+																lineHeight: 21,
+																color: palette.text,
 															}}>
-															Hébergement
+															{opt.label}
 														</Text>
-														<Text
-															size='xs'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-															}}>
-															Hébergement fourni
-														</Text>
-													</VStack>
-													<Switch
-														value={
-															formData.accommodations
-														}
-														onValueChange={(
-															value,
-														) =>
-															updateField(
-																"accommodations",
+														<Switch
+															value={
+																formData[
+																	opt.field
+																]
+															}
+															onValueChange={(
 																value,
-															)
-														}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.tint,
-														}}
-													/>
-												</HStack>
-											</VStack>
-										</Card>
+															) =>
+																updateField(
+																	opt.field,
+																	value,
+																)
+															}
+															trackColor={{
+																false: palette.border,
+																true: palette.tint,
+															}}
+														/>
+													</View>
+													{idx === 0 && (
+														<View
+															style={{
+																height: 1,
+																marginLeft: 16,
+																backgroundColor:
+																	palette.border,
+															}}
+														/>
+													)}
+												</View>
+											))}
+										</FormSection>
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
@@ -7536,264 +7033,52 @@ const PostJob = () => {
 				/>
 
 				{/* Actionsheet — Permis de conduire */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showDrivingLicenseSheet}
-					onClose={() => setShowDrivingLicenseSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Permis de conduire
-								</Text>
-								{formData.driving_licenses.length > 0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												driving_licenses: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 16 }}>
-									{(() => {
-										const DL_GROUP_LABELS = {
-											moto: "Moto",
-											vehicule_leger: "Véhicule léger",
-											poids_lourd: "Poids lourd",
-											transport_personnes:
-												"Transport de personnes",
-										};
-										const grouped = Object.entries(
-											DRIVING_LICENSES,
-										).reduce((acc, [key, dl]) => {
-											if (!acc[dl.category])
-												acc[dl.category] = [];
-											acc[dl.category].push({
-												key,
-												...dl,
-											});
-											return acc;
-										}, {});
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{DL_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((dl) => {
-															const isSel =
-																formData.driving_licenses.includes(
-																	dl.acronym,
-																);
-															return (
-																<Pressable
-																	key={dl.key}
-																	onPress={() =>
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				driving_licenses:
-																					isSel
-																						? prev.driving_licenses.filter(
-																								(
-																									v,
-																								) =>
-																									v !==
-																									dl.acronym,
-																							)
-																						: [
-																								...prev.driving_licenses,
-																								dl.acronym,
-																							],
-																			}),
-																		)
-																	}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSel
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSel
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSel
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						dl.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSel
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSel
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					dl.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() =>
-									setShowDrivingLicenseSheet(false)
-								}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Valider
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowDrivingLicenseSheet(false)}
+					title='Permis de conduire'
+					groups={groupBy(
+						Object.entries(DRIVING_LICENSES).map(([key, dl]) => ({
+							...dl,
+							key,
+							badge: dl.acronym,
+							label: dl.name,
+						})),
+						DL_GROUP_LABELS,
+					)}
+					isSelected={(dl) =>
+						formData.driving_licenses.includes(dl.acronym)
+					}
+					onToggle={(dl) => {
+						const isSel = formData.driving_licenses.includes(
+							dl.acronym,
+						);
+						setFormData((prev) => ({
+							...prev,
+							driving_licenses: isSel
+								? prev.driving_licenses.filter(
+										(v) => v !== dl.acronym,
+									)
+								: [...prev.driving_licenses, dl.acronym],
+						}));
+					}}
+					onClear={
+						formData.driving_licenses.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										driving_licenses: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.driving_licenses.length > 0
+							? `Valider (${formData.driving_licenses.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowDrivingLicenseSheet(false)}
+				/>
 
 				{/* Actionsheet — Diplômes requis */}
 				<ChoiceSheet
@@ -8096,195 +7381,51 @@ const PostJob = () => {
 				</Actionsheet>
 
 				{/* Actionsheet — Langues demandées */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showLanguageSheet}
-					onClose={() => setShowLanguageSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Langues demandées
-								</Text>
-								{formData.languages.length > 0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												languages: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='xs'
-									style={{ paddingBottom: 16 }}>
-									{LANGUAGES.map((lang) => {
-										const isSel =
-											formData.languages.includes(
-												lang.code,
-											);
-										return (
-											<Pressable
-												key={lang.code}
-												onPress={() =>
-													setFormData((prev) => ({
-														...prev,
-														languages: isSel
-															? prev.languages.filter(
-																	(v) =>
-																		v !==
-																		lang.code,
-																)
-															: [
-																	...prev.languages,
-																	lang.code,
-																],
-													}))
-												}>
-												<Box
-													style={{
-														padding: 14,
-														borderRadius: 10,
-														borderWidth: 2,
-														borderColor: isSel
-															? Colors.light.tint
-															: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-														backgroundColor: isDark
-															? Colors.dark
-																	.cardBackground
-															: Colors.light
-																	.background,
-													}}>
-													<HStack
-														space='sm'
-														style={{
-															alignItems:
-																"center",
-														}}>
-														<Box
-															style={{
-																paddingHorizontal: 8,
-																paddingVertical: 3,
-																borderRadius: 6,
-																backgroundColor:
-																	isSel
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-															}}>
-															<Text
-																style={{
-																	fontSize: 11,
-																	fontWeight:
-																		"800",
-																	color: isSel
-																		? Colors
-																				.light
-																				.cardBackground
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																}}>
-																{lang.code}
-															</Text>
-														</Box>
-														<Text
-															style={{
-																flex: 1,
-																fontSize: 14,
-																color: isSel
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																fontWeight:
-																	isSel
-																		? "600"
-																		: "400",
-															}}>
-															{lang.name}
-														</Text>
-													</HStack>
-												</Box>
-											</Pressable>
-										);
-									})}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() => setShowLanguageSheet(false)}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Valider
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowLanguageSheet(false)}
+					title='Langues demandées'
+					groups={[
+						{
+							key: "langues",
+							label: null,
+							items: LANGUAGES.map((lang) => ({
+								...lang,
+								key: lang.code,
+								badge: lang.code,
+								label: lang.name,
+							})),
+						},
+					]}
+					isSelected={(lang) =>
+						formData.languages.includes(lang.code)
+					}
+					onToggle={(lang) => {
+						const isSel = formData.languages.includes(lang.code);
+						setFormData((prev) => ({
+							...prev,
+							languages: isSel
+								? prev.languages.filter((v) => v !== lang.code)
+								: [...prev.languages, lang.code],
+						}));
+					}}
+					onClear={
+						formData.languages.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										languages: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.languages.length > 0
+							? `Valider (${formData.languages.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowLanguageSheet(false)}
+				/>
 
 				{/* Actionsheet — Date vacation */}
 				<DateSheet
