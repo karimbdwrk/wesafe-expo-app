@@ -95,7 +95,6 @@ import {
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
-import { useStripePaymentHandler } from "@/services/stripeApi";
 import { POST_JOB } from "@/utils/activityEvents";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -137,12 +136,6 @@ const WORK_TIME = ["Temps plein", "Temps partiel"];
 const WORK_SCHEDULE = ["Jour", "Nuit", "Variable"];
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-
-const SPONSORSHIP_PRICES = {
-	"1w": { amountInCents: 999, amountDecimal: 9.99, label: "1 semaine" },
-	"2w": { amountInCents: 1799, amountDecimal: 17.99, label: "2 semaines" },
-	"1m": { amountInCents: 2999, amountDecimal: 29.99, label: "1 mois" },
-};
 
 const STEPS = [
 	{ id: 1, title: "Informations principales" },
@@ -470,7 +463,6 @@ const PostJob = () => {
 	const { user, accessToken, userCompany } = useAuth();
 	const { isDark } = useTheme();
 	const { create, getAll, update, trackActivity } = useDataContext();
-	const { initiateAndPresentPayment } = useStripePaymentHandler();
 	const router = useRouter();
 	const toast = useToast();
 
@@ -478,8 +470,6 @@ const PostJob = () => {
 	const [showConfirmModal, setShowConfirmModal] = useState(false);
 	const [currentStep, setCurrentStep] = useState(1);
 	const [jobCount, setJobCount] = useState(null);
-	const [isSponsored, setIsSponsored] = useState(false);
-	const [sponsorshipDuration, setSponsorshipDuration] = useState(null); // "1w" | "2w" | "1m"
 	const scrollX = useRef(new Animated.Value(0)).current;
 	const scrollViewRefs = useRef([null, null, null, null]);
 	const titleInputRef = useRef(null);
@@ -662,8 +652,6 @@ const PostJob = () => {
 		} else {
 			if (field === "isLastMinute") {
 				if (value === true) {
-					setIsSponsored(false);
-					setSponsorshipDuration(null);
 					// Calculer les vacations hors délai 7j
 					const today = new Date();
 					today.setHours(0, 0, 0, 0);
@@ -1407,9 +1395,33 @@ const PostJob = () => {
 		return true;
 	};
 
+	// Last Minute sans crédit : l'achat se fait sur le site, la publication est bloquée
+	const lacksLastMinuteCredit =
+		formData.isLastMinute && (userCompany?.last_minute_credits ?? 0) === 0;
+
+	const showNoCreditToast = () => {
+		toast.show({
+			placement: "top",
+			duration: 5000,
+			render: ({ id }) => (
+				<CustomToast
+					id={id}
+					icon={Zap}
+					color={isDark ? Colors.dark.warning : Colors.light.warning}
+					title='Aucun crédit Last Minute'
+					description='Achetez des crédits pour publier cette annonce en Last Minute.'
+				/>
+			),
+		});
+	};
+
 	const handleNextStep = () => {
 		if (validateStep()) {
 			if (currentStep === STEPS.length) {
+				if (lacksLastMinuteCredit) {
+					showNoCreditToast();
+					return;
+				}
 				setShowConfirmModal(true);
 			} else {
 				goToNextStep();
@@ -1418,6 +1430,11 @@ const PostJob = () => {
 	};
 
 	const handleSubmit = async () => {
+		if (lacksLastMinuteCredit) {
+			setShowConfirmModal(false);
+			showNoCreditToast();
+			return;
+		}
 		trackActivity(POST_JOB);
 		console.log("form data to submit:", formData);
 		setLoading(true);
@@ -1546,45 +1563,6 @@ const PostJob = () => {
 				return value;
 			};
 
-			// Paiement Stripe pour annonce sponsorisée
-			let sponsoredCustomerId = null;
-			if (
-				isSponsored &&
-				sponsorshipDuration &&
-				SPONSORSHIP_PRICES[sponsorshipDuration]
-			) {
-				const { amountInCents } =
-					SPONSORSHIP_PRICES[sponsorshipDuration];
-				const paymentResult = await initiateAndPresentPayment(
-					userCompany.id,
-					amountInCents,
-					"sponsored_job",
-				);
-				if (!paymentResult.success) {
-					setLoading(false);
-					return;
-				}
-				sponsoredCustomerId = paymentResult.customerId;
-			}
-
-			// Paiement Stripe one-shot pour annonce Last Minute sans crédits
-			let lastMinuteOneshotCustomerId = null;
-			if (
-				formData.isLastMinute &&
-				(userCompany?.last_minute_credits ?? 0) === 0
-			) {
-				const paymentResult = await initiateAndPresentPayment(
-					userCompany.id,
-					600,
-					"last_minute_oneshot",
-				);
-				if (!paymentResult.success) {
-					setLoading(false);
-					return;
-				}
-				lastMinuteOneshotCustomerId = paymentResult.customerId;
-			}
-
 			await create("jobs", {
 				title: formData.title,
 				category: formData.category,
@@ -1657,35 +1635,7 @@ const PostJob = () => {
 				is_archived: false,
 				start_date_asap: formData.start_date_asap,
 				status: "published",
-				sponsorship_date: (() => {
-					if (!isSponsored || !sponsorshipDuration) return null;
-					const d = new Date();
-					if (sponsorshipDuration === "1w")
-						d.setDate(d.getDate() + 7);
-					else if (sponsorshipDuration === "2w")
-						d.setDate(d.getDate() + 14);
-					else if (sponsorshipDuration === "1m")
-						d.setMonth(d.getMonth() + 1);
-					return d.toISOString().split("T")[0];
-				})(),
 			});
-
-			// Transaction pour annonce sponsorisée
-			if (isSponsored && sponsorshipDuration && sponsoredCustomerId) {
-				const { amountDecimal, label } =
-					SPONSORSHIP_PRICES[sponsorshipDuration];
-				await create("transactions", {
-					company_id: userCompany.id,
-					amount: amountDecimal,
-					currency: "EUR",
-					transaction_type: "payment",
-					credits_added: 0,
-					credits_deducted: 0,
-					description: `Sponsoring de l'annonce "${formData.title}" (${label})`,
-					event_type: "sponsored_job_payment",
-					stripe_customer_id: sponsoredCustomerId,
-				});
-			}
 
 			toast.show({
 				placement: "top",
@@ -1729,19 +1679,6 @@ const PostJob = () => {
 				});
 				// Mise à jour locale immédiate
 				userCompany.last_minute_credits = newCredits;
-			} else if (formData.isLastMinute && lastMinuteOneshotCustomerId) {
-				// Enregistrer la transaction de paiement one-shot Last Minute
-				await create("transactions", {
-					company_id: userCompany.id,
-					amount: 6.0,
-					currency: "EUR",
-					transaction_type: "payment",
-					credits_added: 0,
-					credits_deducted: 0,
-					description: `Paiement one-shot pour l'annonce Last Minute "${formData.title}"`,
-					event_type: "last_minute_oneshot_payment",
-					stripe_customer_id: lastMinuteOneshotCustomerId,
-				});
 			}
 
 			// Email de confirmation de publication
@@ -1767,27 +1704,9 @@ const PostJob = () => {
 							isLastMinute: formData.isLastMinute,
 						},
 						lastMinuteMode: formData.isLastMinute
-							? lastMinuteOneshotCustomerId
-								? "oneshot"
-								: "credit"
+							? "credit"
 							: undefined,
-						isSponsored,
-						sponsorshipDuration: isSponsored
-							? sponsorshipDuration
-							: undefined,
-						sponsorshipDate:
-							isSponsored && sponsorshipDuration
-								? (() => {
-										const d = new Date();
-										if (sponsorshipDuration === "1w")
-											d.setDate(d.getDate() + 7);
-										else if (sponsorshipDuration === "2w")
-											d.setDate(d.getDate() + 14);
-										else if (sponsorshipDuration === "1m")
-											d.setMonth(d.getMonth() + 1);
-										return d.toISOString().split("T")[0];
-									})()
-								: undefined,
+						isSponsored: false,
 					},
 				});
 			} catch (e) {
@@ -1929,8 +1848,8 @@ const PostJob = () => {
 								palette={palette}
 								tone='danger'
 								icon={Zap}>
-								Aucun crédit disponible : cette annonce sera
-								facturée 5 € avant publication.
+								Aucun crédit disponible : achetez des crédits
+								pour publier en Last Minute.
 							</FieldNote>
 							<PressableScale
 								onPress={() => router.push("/buycredits")}
@@ -5599,185 +5518,6 @@ const PostJob = () => {
 														.join(", "),
 												},
 											])}
-										</FormSection>
-									)}
-									{/* Sponsoring */}
-									{!formData.isLastMinute && (
-										<FormSection
-											palette={palette}
-											title='Visibilité'
-											footer={
-												<FieldNote palette={palette}>
-													{isSponsored
-														? "Paiement à la publication. L’offre apparaît en tête de liste pendant la durée choisie."
-														: "Option payante : votre offre apparaît en tête de liste."}
-												</FieldNote>
-											}>
-											<View
-												style={{
-													flexDirection: "row",
-													alignItems: "center",
-													gap: 12,
-													paddingHorizontal: 16,
-													paddingVertical: 12,
-												}}>
-												<View
-													style={{
-														width: 32,
-														height: 32,
-														borderRadius: 8,
-														backgroundColor:
-															palette.warning20,
-														alignItems: "center",
-														justifyContent:
-															"center",
-													}}>
-													<Sparkles
-														size={17}
-														color={palette.warning}
-													/>
-												</View>
-												<Text
-													style={{
-														flex: 1,
-														fontSize: 16,
-														lineHeight: 21,
-														fontFamily:
-															"Inter_500Medium",
-														color: palette.text,
-													}}>
-													Sponsoriser l’offre
-												</Text>
-												<Switch
-													value={isSponsored}
-													onValueChange={(val) => {
-														setIsSponsored(val);
-														if (!val) {
-															setSponsorshipDuration(
-																null,
-															);
-														} else {
-															setSponsorshipDuration(
-																"1w",
-															);
-															setTimeout(() => {
-																scrollViewRefs.current[3]?.scrollToEnd(
-																	{
-																		animated: true,
-																	},
-																);
-															}, 150);
-														}
-													}}
-													trackColor={{
-														false: palette.border,
-														true: palette.warning,
-													}}
-													thumbColor='#ffffff'
-												/>
-											</View>
-											{isSponsored &&
-												Object.entries(
-													SPONSORSHIP_PRICES,
-												).map(([key, price]) => {
-													const active =
-														sponsorshipDuration ===
-														key;
-													return (
-														<View key={key}>
-															<View
-																style={{
-																	height: 1,
-																	marginLeft: 16,
-																	backgroundColor:
-																		palette.border,
-																}}
-															/>
-															<RNPressable
-																onPress={() =>
-																	setSponsorshipDuration(
-																		key,
-																	)
-																}
-																accessibilityRole='radio'
-																accessibilityState={{
-																	selected:
-																		active,
-																}}
-																style={({
-																	pressed,
-																}) => ({
-																	backgroundColor:
-																		pressed
-																			? palette.muted20
-																			: "transparent",
-																})}>
-																<View
-																	style={{
-																		flexDirection:
-																			"row",
-																		alignItems:
-																			"center",
-																		gap: 12,
-																		minHeight: 52,
-																		paddingHorizontal: 16,
-																	}}>
-																	<Text
-																		style={{
-																			flex: 1,
-																			fontSize: 16,
-																			lineHeight: 21,
-																			fontFamily:
-																				active
-																					? "Inter_500Medium"
-																					: "Inter_400Regular",
-																			color: palette.text,
-																		}}>
-																		{
-																			price.label
-																		}
-																	</Text>
-																	<Text
-																		style={{
-																			fontSize: 16,
-																			fontFamily:
-																				"Inter_600SemiBold",
-																			color: active
-																				? palette.warning
-																				: palette.muted,
-																		}}>
-																		{price.amountDecimal
-																			.toFixed(
-																				2,
-																			)
-																			.replace(
-																				".",
-																				",",
-																			)}{" "}
-																		€
-																	</Text>
-																	<View
-																		style={{
-																			width: 20,
-																			alignItems:
-																				"center",
-																		}}>
-																		{active && (
-																			<CheckCircle
-																				size={
-																					20
-																				}
-																				color={
-																					palette.warning
-																				}
-																			/>
-																		)}
-																	</View>
-																</View>
-															</RNPressable>
-														</View>
-													);
-												})}
 										</FormSection>
 									)}
 								</VStack>
