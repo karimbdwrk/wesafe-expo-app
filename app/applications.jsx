@@ -1,27 +1,19 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { ScrollView, RefreshControl } from "react-native";
+import { ScrollView, RefreshControl, View } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { createSupabaseClient } from "@/lib/supabase";
-import { Text } from "@/components/ui/text";
-import { Heading } from "@/components/ui/heading";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Card } from "@/components/ui/card";
-import { Box } from "@/components/ui/box";
-import { Icon } from "@/components/ui/icon";
-import { Spinner } from "@/components/ui/spinner";
+import Reanimated, { FadeIn } from "react-native-reanimated";
+import { useRouter } from "expo-router";
 
-import ApplyCard from "@/components/ApplyCard";
-
+import ApplyCard, { ApplyCardSkeleton } from "@/components/ApplyCard";
 import {
-	ChevronLeft,
-	ChevronRight,
-	Info,
-	Briefcase,
-	Inbox,
-} from "lucide-react-native";
+	ListEmpty,
+	ListSummary,
+	PaginationBar,
+	PAGINATION_SPACE,
+} from "@/components/ApplicationsListUI";
+
+import { Inbox } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
@@ -37,7 +29,9 @@ const ApplicationsScreen = () => {
 	const { getAll, isLoading } = useDataContext();
 	const { isDark } = useTheme();
 
+	const router = useRouter();
 	const [refreshing, setRefreshing] = useState(false);
+	const [hasLoaded, setHasLoaded] = useState(false);
 
 	const [page, setPage] = useState(1);
 	const [applications, setApplications] = useState([]);
@@ -65,6 +59,7 @@ const ApplicationsScreen = () => {
 				scrollRef.current?.scrollTo({ y: 0, animated: true });
 			}
 			setRefreshing(false);
+			setHasLoaded(true);
 		}
 	};
 
@@ -234,166 +229,98 @@ const ApplicationsScreen = () => {
 		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
+
 	return (
-		<Box style={{ flex: 1 }}>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
 			<ScrollView
 				ref={scrollRef}
-				style={{
-					flex: 1,
-					backgroundColor: isDark ? Colors.dark.background : Colors.light.background,
-				}}
+				style={{ flex: 1 }}
 				contentContainerStyle={{
-					paddingBottom: totalPages > 1 ? 80 : 0,
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					paddingBottom: totalPages > 1 ? PAGINATION_SPACE : 32,
 				}}
 				onScroll={(event) =>
 					setCurrentScrollY(event.nativeEvent.contentOffset.y)
 				}
+				scrollEventThrottle={64}
 				refreshControl={
 					<RefreshControl
-						refreshing={refreshing}
+						refreshing={refreshing && hasLoaded}
 						onRefresh={onRefresh}
+						tintColor={palette.muted}
 					/>
 				}>
-				<VStack space='sm' style={{ padding: 16 }}>
-					{/* Header Card */}
-					{/* ...existing code... */}
-					{/* Applications List */}
-					{!applications.length && (
-						<Card
-							style={{
-								backgroundColor: isDark ? Colors.dark.cardBackground : Colors.light.cardBackground,
-								borderRadius: 12,
-								padding: 40,
-								alignItems: "center",
-							}}>
-							<Box
-								style={{
-									width: 80,
-									height: 80,
-									borderRadius: 40,
-									backgroundColor: isDark ? Colors.dark.background : Colors.light.background,
-									justifyContent: "center",
-									alignItems: "center",
-									marginBottom: 16,
-								}}>
-								<Icon
-									as={Inbox}
-									size={40}
-									color={isDark ? Colors.dark.muted : Colors.light.muted}
-								/>
-							</Box>
-							<Heading
-								size='md'
-								style={{
-									color: isDark ? Colors.dark.text : Colors.light.text,
-									marginBottom: 8,
-								}}>
-								Aucune candidature
-							</Heading>
-							<Text
-								size='sm'
-								style={{
-									color: isDark ? Colors.dark.muted : Colors.light.muted,
-									textAlign: "center",
-								}}>
-								Vous n'avez pas encore postulé à une offre
-							</Text>
-						</Card>
-					)}
-					{applications.map((app) => (
-						<ApplyCard
-							key={`${app.id}-${app.candidate_notification}-${app.company_notification}-${app.current_status}`}
-							id={app.job_id}
-							title={app.jobs.title}
-							category={app.jobs.category}
-							company_id={app.company_id}
-							isRefused={app.isRefused}
-							apply_id={app.id}
-							status={app.current_status}
-							application={app}
-							contract_type={app?.jobs?.contract_type}
-							working_time={app?.jobs?.work_time}
-							salary_hourly={app?.jobs?.salary_hourly}
-							salary_amount={app?.jobs?.salary_amount}
-							salary_min={app?.jobs?.salary_min}
-							salary_max={app?.jobs?.salary_max}
-							salary_type={app?.jobs?.salary_type}
-							salary_monthly_fixed={
-								app?.jobs?.salary_monthly_fixed
-							}
-							salary_monthly_min={app?.jobs?.salary_monthly_min}
-							salary_monthly_max={app?.jobs?.salary_monthly_max}
-							salary_annual_fixed={app?.jobs?.salary_annual_fixed}
-							salary_annual_min={app?.jobs?.salary_annual_min}
-							salary_annual_max={app?.jobs?.salary_annual_max}
-						/>
-					))}
-				</VStack>
+				{!hasLoaded ? (
+					<View style={{ gap: 12 }}>
+						{[0, 1, 2].map((i) => (
+							<ApplyCardSkeleton key={i} />
+						))}
+					</View>
+				) : !applications.length ? (
+					<ListEmpty
+						icon={Inbox}
+						title='Aucune candidature'
+						actionLabel='Voir les offres'
+						onAction={() => router.push("/tabs/(tabs)/tab2")}>
+						Vos candidatures et leur avancement apparaîtront ici.
+					</ListEmpty>
+				) : (
+					<Reanimated.View
+						key={page}
+						entering={FadeIn.duration(200)}
+						style={{ gap: 12 }}>
+						<ListSummary>
+							{totalCount} candidature{totalCount > 1 ? "s" : ""}
+						</ListSummary>
+						{applications.map((app) => (
+							<ApplyCard
+								key={`${app.id}-${app.candidate_notification}-${app.company_notification}-${app.current_status}`}
+								id={app.job_id}
+								title={app.jobs.title}
+								category={app.jobs.category}
+								company_id={app.company_id}
+								isRefused={app.isRefused}
+								apply_id={app.id}
+								status={app.current_status}
+								application={app}
+								contract_type={app?.jobs?.contract_type}
+								working_time={app?.jobs?.work_time}
+								salary_hourly={app?.jobs?.salary_hourly}
+								salary_amount={app?.jobs?.salary_amount}
+								salary_min={app?.jobs?.salary_min}
+								salary_max={app?.jobs?.salary_max}
+								salary_type={app?.jobs?.salary_type}
+								salary_monthly_fixed={
+									app?.jobs?.salary_monthly_fixed
+								}
+								salary_monthly_min={
+									app?.jobs?.salary_monthly_min
+								}
+								salary_monthly_max={
+									app?.jobs?.salary_monthly_max
+								}
+								salary_annual_fixed={
+									app?.jobs?.salary_annual_fixed
+								}
+								salary_annual_min={app?.jobs?.salary_annual_min}
+								salary_annual_max={app?.jobs?.salary_annual_max}
+							/>
+						))}
+					</Reanimated.View>
+				)}
 			</ScrollView>
-			{/* Pagination (fixed bottom) */}
 			{totalPages > 1 && (
-				<Box
-					style={{
-						position: "absolute",
-						left: 0,
-						right: 0,
-						bottom: 0,
-						backgroundColor: isDark ? Colors.dark.cardBackground : Colors.light.cardBackground,
-						shadowColor: "#000",
-						shadowOffset: { width: 0, height: -2 },
-						shadowOpacity: 0.08,
-						shadowRadius: 8,
-						elevation: 8,
-						borderTopLeftRadius: 16,
-						borderTopRightRadius: 16,
-						paddingVertical: 12,
-						paddingHorizontal: 24,
-						paddingBottom: 40,
-						alignItems: "center",
-					}}>
-					<HStack
-						space='md'
-						className='w-full justify-between items-center'>
-						<Button
-							isDisabled={page === 1}
-							onPress={handlePrev}
-							variant='outline'
-							style={{
-								borderColor: isDark ? Colors.dark.border : Colors.light.border,
-								borderRadius: 12,
-							}}>
-							<ButtonIcon
-								as={ChevronLeft}
-								color={isDark ? Colors.dark.text : Colors.light.text}
-							/>
-						</Button>
-						<Text
-							style={{
-								color: isDark ? Colors.dark.text : Colors.light.text,
-								fontWeight: "600",
-								fontSize: 16,
-							}}>
-							Page {page} / {totalPages}
-						</Text>
-						<Button
-							isDisabled={page >= totalPages}
-							onPress={handleNext}
-							variant='outline'
-							style={{
-								borderColor: isDark ? Colors.dark.border : Colors.light.border,
-								borderRadius: 12,
-							}}>
-							<ButtonIcon
-								as={ChevronRight}
-								color={isDark ? Colors.dark.text : Colors.light.text}
-							/>
-						</Button>
-					</HStack>
-				</Box>
+				<PaginationBar
+					page={page}
+					totalPages={totalPages}
+					onPrev={handlePrev}
+					onNext={handleNext}
+				/>
 			)}
-		</Box>
+		</View>
 	);
-	// ...existing code...
 };
 
 export default ApplicationsScreen;

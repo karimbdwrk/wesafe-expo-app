@@ -1,45 +1,37 @@
 import React, { useState, useEffect } from "react";
-import { TouchableOpacity } from "react-native";
+import { View } from "react-native";
 import { useRouter } from "expo-router";
 import { createSupabaseClient } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { VIEW_APPLICATION } from "@/utils/activityEvents";
 
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Box } from "@/components/ui/box";
-import { Icon } from "@/components/ui/icon";
+import PressableScale from "@/components/PressableScale";
+import { Skeleton } from "@/components/HomeSection";
 import { Text } from "@/components/ui/text";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
 import {
 	Avatar,
 	AvatarImage,
 	AvatarFallbackText,
 } from "@/components/ui/avatar";
-import { Divider } from "@/components/ui/divider";
 
 import {
-	Briefcase,
 	Clock,
 	MessageCircle,
 	CheckCircle,
 	XCircle,
 	FileText,
-	IdCard,
-	ChevronRight,
 	MapPin,
-	BadgeEuro,
+	Send,
+	UserCheck,
+	PenLine,
 } from "lucide-react-native";
-import { View } from "react-native";
 
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
 // Tableau des catégories
-import { getCategoryLabel } from "@/constants/categories";
+import { CATEGORY, getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
 
 const STATUS_ORDER = [
@@ -53,36 +45,103 @@ const STATUS_ORDER = [
 const STATUS_CONFIG = {
 	applied: {
 		title: "Candidature envoyée",
-		action: "success",
-		icon: CheckCircle,
+		accent: "tint",
+		icon: Send,
 	},
 	selected: {
 		title: "Profil sélectionné",
-		action: "info",
-		icon: CheckCircle,
+		accent: "info",
+		icon: UserCheck,
 	},
 	contract_sent: {
 		title: "Contrat envoyé",
-		action: "warning",
+		accent: "warning",
 		icon: FileText,
 	},
 	contract_signed_candidate: {
 		title: "Contrat signé",
-		action: "success",
-		icon: CheckCircle,
+		accent: "success",
+		icon: PenLine,
 	},
 	contract_signed_pro: {
 		title: "Contrat finalisé",
-		action: "success",
+		accent: "success",
 		icon: CheckCircle,
 		isFinal: true,
 	},
 	rejected: {
 		title: "Candidature refusée",
-		action: "error",
+		accent: "danger",
 		icon: XCircle,
 		isFinal: true,
 	},
+};
+
+/** Progression dans le cycle de candidature : 5 segments, colorés jusqu'à l'étape en cours. */
+const StatusProgress = ({ palette, status, accent }) => {
+	const step = STATUS_ORDER.indexOf(status);
+	if (step < 0) return null;
+	return (
+		<View
+			accessible={false}
+			style={{ flexDirection: "row", gap: 3, width: 64 }}>
+			{STATUS_ORDER.map((s, i) => (
+				<View
+					key={s}
+					style={{
+						flex: 1,
+						height: 4,
+						borderRadius: 2,
+						backgroundColor:
+							i <= step ? palette[accent] : palette.muted20,
+					}}
+				/>
+			))}
+		</View>
+	);
+};
+
+/** Squelette au format d'une carte de candidature. */
+export const ApplyCardSkeleton = () => {
+	const { isDark } = useTheme();
+	const palette = isDark ? Colors.dark : Colors.light;
+	return (
+		<View
+			style={{
+				backgroundColor: palette.cardBackground,
+				borderRadius: 16,
+				borderWidth: 1,
+				borderColor: palette.border,
+				padding: 16,
+				gap: 14,
+			}}>
+			<Skeleton width='75%' height={18} />
+			<View
+				style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+				<Skeleton width={32} height={32} radius={16} />
+				<View style={{ flex: 1, gap: 6 }}>
+					<Skeleton width='45%' height={14} />
+					<Skeleton width='30%' height={12} />
+				</View>
+			</View>
+			<View style={{ flexDirection: "row", gap: 6 }}>
+				<Skeleton width={56} height={24} />
+				<Skeleton width={48} height={24} />
+				<Skeleton width={88} height={24} />
+			</View>
+			<View
+				style={{
+					flexDirection: "row",
+					justifyContent: "space-between",
+					paddingTop: 12,
+					borderTopWidth: 1,
+					borderTopColor: palette.border,
+				}}>
+				<Skeleton width={140} height={22} radius={11} />
+				<Skeleton width={64} height={16} />
+			</View>
+		</View>
+	);
 };
 
 const ApplyCard = ({
@@ -196,8 +255,65 @@ const ApplyCard = ({
 		(role === "candidat" && candidateNotification) ||
 		(role === "pro" && companyNotification);
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const accent = statusConfig.accent || "muted";
+	const StatusIcon = statusConfig.icon;
+
+	// Interlocuteur : l'entreprise côté candidat, le candidat côté pro
+	const partyName =
+		role === "candidat"
+			? application?.companies?.name
+			: [
+					application?.profiles?.firstname,
+					application?.profiles?.lastname,
+				]
+					.filter(Boolean)
+					.join(" ");
+	const partyAvatar =
+		role === "candidat"
+			? application?.companies?.logo_url
+			: application?.profiles?.avatar_url;
+	const city = application?.jobs?.city;
+	const postcode = application?.jobs?.postcode;
+
+	const categoryShort =
+		CATEGORY.find(
+			(c) =>
+				c.id === category ||
+				c.acronym === category ||
+				c.name === category,
+		)?.acronym ?? getCategoryLabel(category);
+	const contractLabel = contract_type
+		? contract_type.length <= 4
+			? contract_type.toUpperCase()
+			: contract_type.charAt(0).toUpperCase() + contract_type.slice(1)
+		: null;
+	const metaTags = [
+		categoryShort,
+		contractLabel,
+		working_time
+			? working_time.toLowerCase().includes("part")
+				? "Temps partiel"
+				: "Temps plein"
+			: null,
+	].filter(Boolean);
+
+	const salaryLabel = salary_type
+		? formatSalary({
+				salary_type,
+				salary_hourly,
+				salary_monthly_fixed,
+				salary_annual_fixed,
+				salary_monthly_min,
+				salary_monthly_max,
+				salary_annual_min,
+				salary_annual_max,
+			})
+		: null;
+	const hasSalary = !!salaryLabel && salaryLabel !== "Non spécifié";
+
 	return (
-		<TouchableOpacity
+		<PressableScale
 			onPress={() => {
 				trackActivity(VIEW_APPLICATION, { apply_id });
 				router.push({
@@ -212,294 +328,216 @@ const ApplyCard = ({
 					},
 				});
 			}}
-			activeOpacity={0.7}>
-			<Card
+			pressedScale={0.98}
+			accessibilityRole='button'
+			accessibilityLabel={[
+				hasNotification ? "Nouveau" : null,
+				title,
+				partyName,
+				statusConfig.title,
+				unreadMessagesCount > 0
+					? `${unreadMessagesCount} message${unreadMessagesCount > 1 ? "s" : ""} non lu${unreadMessagesCount > 1 ? "s" : ""}`
+					: null,
+			]
+				.filter(Boolean)
+				.join(", ")}
+			style={{
+				backgroundColor: palette.cardBackground,
+				borderRadius: 16,
+				borderWidth: 1,
+				borderColor: hasNotification ? palette.tint50 : palette.border,
+				padding: 16,
+				gap: 12,
+			}}>
+			{/* Titre + messages non lus */}
+			<View
 				style={{
-					backgroundColor: isDark
-						? Colors.dark.cardBackground
-						: Colors.light.cardBackground,
-					borderRadius: 8,
-					padding: 16,
-					marginBottom: 5,
-					borderWidth: 1,
-					borderColor: hasNotification
-						? isDark
-							? Colors.dark.tint
-							: Colors.light.tint
-						: isDark
-							? Colors.dark.border
-							: Colors.light.border,
+					flexDirection: "row",
+					alignItems: "flex-start",
+					gap: 10,
 				}}>
-				<VStack
+				{hasNotification && (
+					<View
+						style={{
+							width: 8,
+							height: 8,
+							borderRadius: 4,
+							marginTop: 7,
+							backgroundColor: palette.tint,
+						}}
+					/>
+				)}
+				<Text
+					numberOfLines={2}
 					style={{
-						position: "absolute",
-						top: 16,
-						right: 16,
-						zIndex: 10,
+						flex: 1,
+						fontSize: 17,
+						lineHeight: 22,
+						letterSpacing: -0.2,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
 					}}>
-					{/* Unread Messages */}
-					{unreadMessagesCount > 0 && (
+					{title}
+				</Text>
+				{unreadMessagesCount > 0 && (
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 4,
+							height: 22,
+							paddingHorizontal: 8,
+							borderRadius: 11,
+							backgroundColor: palette.danger,
+						}}>
+						<MessageCircle size={12} color='#FFFFFF' />
+						<Text
+							style={{
+								fontSize: 12,
+								lineHeight: 16,
+								fontFamily: "Inter_700Bold",
+								color: "#FFFFFF",
+							}}>
+							{unreadMessagesCount > 99
+								? "99+"
+								: unreadMessagesCount}
+						</Text>
+					</View>
+				)}
+			</View>
+
+			{/* Interlocuteur + lieu */}
+			<View
+				style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+				<Avatar size='sm'>
+					<AvatarFallbackText>{partyName || "?"}</AvatarFallbackText>
+					{partyAvatar ? (
+						<AvatarImage source={{ uri: partyAvatar }} />
+					) : null}
+				</Avatar>
+				<View style={{ flex: 1 }}>
+					<Text
+						numberOfLines={1}
+						style={{
+							fontSize: 15,
+							lineHeight: 20,
+							fontFamily: "Inter_500Medium",
+							color: palette.text,
+						}}>
+						{partyName ||
+							(role === "candidat" ? "Entreprise" : "Candidat")}
+					</Text>
+					{city ? (
 						<View
 							style={{
 								flexDirection: "row",
 								alignItems: "center",
 								gap: 4,
-								backgroundColor: "#ef4444",
-								borderRadius: 20,
-								paddingHorizontal: 8,
-								paddingVertical: 4,
-								shadowColor: "#ef4444",
-								shadowOffset: { width: 0, height: 2 },
-								shadowOpacity: 0.45,
-								shadowRadius: 4,
-								elevation: 4,
 							}}>
-							<MessageCircle size={12} color='#fff' />
+							<MapPin size={12} color={palette.muted} />
 							<Text
+								numberOfLines={1}
 								style={{
-									color: "#fff",
-									fontSize: 11,
-									fontWeight: "700",
-									lineHeight: 14,
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
 								}}>
-								{unreadMessagesCount}
+								{city}
+								{postcode ? ` (${postcode})` : ""}
 							</Text>
 						</View>
-					)}
-				</VStack>
-				<HStack
-					space='md'
-					className='items-center justify-between mb-2'>
-					<VStack space='md' style={{ width: "90%" }}>
-						{/* Header with title and company */}
-						<VStack space='xs'>
-							<Heading
-								size='lg'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									lineHeight: 24,
-								}}>
-								{title}
-							</Heading>
-							{role === "pro" && (
-								<HStack space='xs' className='items-center'>
-									<MapPin
-										size={12}
-										color={
-											isDark
-												? Colors.dark.text
-												: Colors.light.text
-										}
-									/>
-									<Text size='sm'>
-										{application?.jobs?.city +
-											" (" +
-											application?.jobs?.postcode +
-											")"}
-									</Text>
-								</HStack>
-							)}
-							{/* {name && (
-								<Text
-									size='sm'
-									style={{
-										color: isDark ? "#9ca3af" : "#6b7280",
-									}}>
-									{name}
-								</Text>
-							)} */}
-						</VStack>
+					) : null}
+				</View>
+			</View>
 
-						{/* {role === "candidat" ? (
-							<HStack space='md' className='items-center'>
-								<Avatar size='md'>
-									<AvatarFallbackText>
-										{application?.companies?.name}
-									</AvatarFallbackText>
-									<AvatarImage
-										source={{
-											uri: application?.companies
-												?.logo_url,
-										}}
-									/>
-								</Avatar>
-								<VStack>
-									<Heading
-										size='md'
-										style={{
-											color: isDark
-												? "#f3f4f6"
-												: "#111827",
-										}}>
-										{application?.companies?.name}
-									</Heading>
-									<HStack space='xs' className='items-center'>
-										<MapPin size={12} />
-										<Text size='sm'>
-											{application?.jobs?.city}
-										</Text>
-									</HStack>
-								</VStack>
-							</HStack>
-						) : (
-							<HStack space='xs' className='items-center'>
-								<MapPin size={12} />
-								<Text size='sm'>{application?.jobs?.city}</Text>
-							</HStack>
-						)} */}
-
-						<HStack space='md' className='items-center'>
-							<Avatar size='md'>
-								<AvatarFallbackText>
-									{role === "candidat"
-										? application?.companies?.name
-										: application?.profiles?.firstname +
-											" " +
-											application?.profiles?.lastname}
-								</AvatarFallbackText>
-								<AvatarImage
-									source={{
-										uri:
-											role === "candidat"
-												? application?.companies
-														?.logo_url
-												: application?.profiles
-														?.avatar_url,
-									}}
-								/>
-							</Avatar>
-							<VStack>
-								<Heading
-									size='md'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									{role === "candidat"
-										? application?.companies?.name
-										: application?.profiles?.firstname +
-											" " +
-											application?.profiles?.lastname}
-								</Heading>
-								{/* <HStack space='xs' className='items-center'>
-									<MapPin size={12} />
-									<Text size='sm'>
-										{application?.jobs?.city}
-									</Text>
-								</HStack> */}
-							</VStack>
-						</HStack>
-
-						<VStack>
-							{/* Category */}
-							<HStack>
-								<Badge size='sm' variant='solid' action='info'>
-									<BadgeIcon as={IdCard} className='mr-2' />
-									<BadgeText>
-										{getCategoryLabel(category)}
-									</BadgeText>
-								</Badge>
-							</HStack>
-							{/* Info row with badges */}
-							<HStack
-								space='sm'
-								style={{
-									alignItems: "center",
-									flexWrap: "wrap",
-								}}
-								className='mt-2'>
-								{contract_type && (
-									<Badge
-										size='sm'
-										variant='solid'
-										action='success'>
-										<BadgeIcon
-											as={Briefcase}
-											className='mr-2'
-										/>
-										<BadgeText>{contract_type}</BadgeText>
-									</Badge>
-								)}
-								{working_time && (
-									<Badge
-										size='sm'
-										variant='solid'
-										action='muted'>
-										<BadgeIcon
-											as={Clock}
-											className='mr-2'
-										/>
-										<BadgeText>
-											{working_time
-												.toLowerCase()
-												.includes("part")
-												? "Temps partiel"
-												: "Temps plein"}
-										</BadgeText>
-									</Badge>
-								)}
-								{salary_type && (
-									<Badge
-										size='sm'
-										variant='solid'
-										action='warning'>
-										<BadgeIcon
-											as={BadgeEuro}
-											className='mr-2'
-										/>
-										<BadgeText>
-											{formatSalary({
-												salary_type,
-												salary_hourly,
-												salary_monthly_fixed,
-												salary_annual_fixed,
-												salary_monthly_min,
-												salary_monthly_max,
-												salary_annual_min,
-												salary_annual_max,
-											})}
-										</BadgeText>
-									</Badge>
-								)}
-							</HStack>
-						</VStack>
-						<Divider />
-						<HStack>
-							{/* Status */}
-							<Badge
-								size='sm'
-								variant='solid'
-								action={statusConfig.action}>
-								<BadgeIcon
-									as={statusConfig.icon}
-									className='mr-2'
-								/>
-								<BadgeText>{statusConfig.title}</BadgeText>
-							</Badge>
-						</HStack>
-					</VStack>
-					<VStack
-						style={{
-							alignItems: "center",
-							width: "10%",
-							justifyContent: "center",
-						}}>
-						<Icon
-							as={ChevronRight}
-							size='lg'
+			{/* Infos du poste : un seul style neutre */}
+			{metaTags.length > 0 && (
+				<View
+					style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+					{metaTags.map((tag) => (
+						<View
+							key={tag}
 							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}
-						/>
-					</VStack>
-				</HStack>
-			</Card>
-		</TouchableOpacity>
+								paddingHorizontal: 8,
+								paddingVertical: 4,
+								borderRadius: 6,
+								backgroundColor: palette.muted20,
+							}}>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 16,
+									fontFamily: "Inter_500Medium",
+									color: palette.text,
+								}}>
+								{tag}
+							</Text>
+						</View>
+					))}
+				</View>
+			)}
+
+			{/* Pied : statut + progression, salaire */}
+			<View
+				style={{
+					paddingTop: 12,
+					borderTopWidth: 1,
+					borderTopColor: palette.border,
+					gap: 10,
+				}}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						justifyContent: "space-between",
+						gap: 12,
+					}}>
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 5,
+							flexShrink: 1,
+							paddingHorizontal: 8,
+							paddingVertical: 4,
+							borderRadius: 999,
+							backgroundColor: palette[`${accent}20`],
+						}}>
+						{StatusIcon && (
+							<StatusIcon size={13} color={palette[accent]} />
+						)}
+						<Text
+							numberOfLines={1}
+							style={{
+								flexShrink: 1,
+								fontSize: 13,
+								lineHeight: 16,
+								fontFamily: "Inter_600SemiBold",
+								color: palette[accent],
+							}}>
+							{statusConfig.title}
+						</Text>
+					</View>
+					<StatusProgress
+						palette={palette}
+						status={currentStatus}
+						accent={accent}
+					/>
+				</View>
+				{hasSalary && (
+					<Text
+						numberOfLines={1}
+						style={{
+							fontSize: 15,
+							lineHeight: 20,
+							fontFamily: "Inter_600SemiBold",
+							color: palette.text,
+						}}>
+						{salaryLabel}
+					</Text>
+				)}
+			</View>
+		</PressableScale>
 	);
 };
 
