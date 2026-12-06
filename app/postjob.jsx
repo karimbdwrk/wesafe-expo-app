@@ -3885,122 +3885,41 @@ const PostJob = () => {
 											formData.contract_type === "CDD" &&
 											formData.date_mode === "vacations"
 										) && (
-											<Card
-												style={{
-													padding: 20,
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
-													borderRadius: 12,
-													borderWidth: 1,
-													borderColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}>
-												<VStack space='md'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step2Errors.work_time
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Temps de travail *
-													</Text>
-													<HStack
-														space='sm'
-														style={{
-															flexWrap: "wrap",
-														}}>
-														{WORK_TIME.map(
-															(time) => (
-																<Pressable
-																	key={time}
-																	onPress={() =>
-																		updateField(
-																			"work_time",
-																			time,
-																		)
-																	}
-																	style={{
-																		flex: 1,
-																		minWidth:
-																			"45%",
-																		marginBottom: 8,
-																	}}>
-																	<Box
-																		style={{
-																			padding: 16,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				formData.work_time ===
-																				time
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																			alignItems:
-																				"center",
-																			justifyContent:
-																				"center",
-																		}}>
-																		<Text
-																			style={{
-																				fontWeight:
-																					"600",
-																				fontSize: 15,
-																				color:
-																					formData.work_time ===
-																					time
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																			}}>
-																			{
-																				time
-																			}
-																		</Text>
-																	</Box>
-																</Pressable>
-															),
+											<FormSection
+												palette={palette}
+												title='Temps de travail'
+												footer={
+													step2Errors.work_time ? (
+														<FieldNote
+															palette={palette}
+															tone='danger'
+															icon={AlertCircle}>
+															Choisissez le temps
+															de travail.
+														</FieldNote>
+													) : null
+												}>
+												<View style={{ padding: 12 }}>
+													<Segmented
+														palette={palette}
+														options={WORK_TIME.map(
+															(time) => ({
+																value: time,
+																label: time,
+															}),
 														)}
-													</HStack>
-												</VStack>
-											</Card>
+														value={
+															formData.work_time
+														}
+														onChange={(time) =>
+															updateField(
+																"work_time",
+																time,
+															)
+														}
+													/>
+												</View>
+											</FormSection>
 										)}
 
 										{/* Horaires de travail — masqué en mode vacations */}
@@ -4008,1881 +3927,941 @@ const PostJob = () => {
 											formData.contract_type === "CDD" &&
 											formData.date_mode === "vacations"
 										) && (
-											<Card
-												style={{
-													padding: 20,
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
-													borderRadius: 12,
-													borderWidth: 1,
-													borderColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}>
-												<VStack space='md'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Horaires de travail
-													</Text>
-													<HStack
-														space='sm'
-														style={{
-															flexWrap: "wrap",
-														}}>
-														{WORK_SCHEDULE.map(
-															(schedule) => (
-																<Pressable
+											<FormSection
+												palette={palette}
+												title='Horaires'
+												footer={
+													<FieldNote
+														palette={palette}>
+														Facultatif. Touchez à
+														nouveau l’option choisie
+														pour la retirer.
+													</FieldNote>
+												}>
+												<View style={{ padding: 12 }}>
+													<Segmented
+														palette={palette}
+														options={WORK_SCHEDULE.map(
+															(schedule) => ({
+																value: schedule,
+																label: schedule,
+															}),
+														)}
+														value={
+															formData.work_schedule
+														}
+														onChange={(schedule) =>
+															updateField(
+																"work_schedule",
+																formData.work_schedule ===
+																	schedule
+																	? ""
+																	: schedule,
+															)
+														}
+													/>
+												</View>
+												{(formData.work_schedule ===
+													"Jour" ||
+													formData.work_schedule ===
+														"Nuit") && (
+													<>
+														<View
+															style={{
+																height: 1,
+																marginLeft: 16,
+																backgroundColor:
+																	palette.border,
+															}}
+														/>
+														<FormRow
+															palette={palette}
+															label='Début'
+															rowRef={
+																startTimeInputRef
+															}>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='HH:MM'
+																value={
+																	formData.start_time
+																}
+																onChangeText={(
+																	value,
+																) =>
+																	formatTimeInput(
+																		value,
+																		"start_time",
+																	)
+																}
+																onFocus={() =>
+																	scrollToInput(
+																		startTimeInputRef,
+																	)
+																}
+																keyboardType='numeric'
+																maxLength={5}
+															/>
+														</FormRow>
+														<FormRow
+															palette={palette}
+															label='Fin'
+															rowRef={
+																endTimeInputRef
+															}
+															last>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='HH:MM'
+																value={
+																	formData.end_time
+																}
+																onChangeText={(
+																	value,
+																) =>
+																	formatTimeInput(
+																		value,
+																		"end_time",
+																	)
+																}
+																onFocus={() =>
+																	scrollToInput(
+																		endTimeInputRef,
+																	)
+																}
+																keyboardType='numeric'
+																maxLength={5}
+															/>
+														</FormRow>
+													</>
+												)}
+											</FormSection>
+										)}
+
+										{/* Rémunération : type */}
+										{(() => {
+											const isVacMode =
+												formData.contract_type ===
+													"CDD" &&
+												formData.date_mode ===
+													"vacations";
+											const salaryOptions = [
+												{
+													label: "Selon profil",
+													value: "selon_profil",
+												},
+												{
+													label: "Taux horaire",
+													value: "hourly",
+												},
+												{
+													label: "Salaire mensuel fixe",
+													value: "monthly_fixed",
+												},
+												{
+													label: "Salaire annuel fixe",
+													value: "annual_fixed",
+												},
+												{
+													label: "Fourchette mensuelle",
+													value: "monthly_range",
+												},
+												{
+													label: "Fourchette annuelle",
+													value: "annual_range",
+												},
+											];
+											return (
+												<FormSection
+													palette={palette}
+													title='Rémunération'
+													footer={
+														isVacMode ? (
+															<FieldNote
+																palette={
+																	palette
+																}>
+																En mode
+																vacations, seule
+																la rémunération
+																au taux horaire
+																est possible.
+															</FieldNote>
+														) : null
+													}>
+													{salaryOptions.map(
+														(opt, idx) => {
+															const isSelected =
+																formData.salary_type ===
+																opt.value;
+															const isDisabled =
+																isVacMode &&
+																opt.value !==
+																	"hourly";
+															return (
+																<RNPressable
 																	key={
-																		schedule
+																		opt.value
+																	}
+																	disabled={
+																		isDisabled
 																	}
 																	onPress={() =>
-																		updateField(
-																			"work_schedule",
-																			formData.work_schedule ===
-																				schedule
-																				? ""
-																				: schedule,
+																		!isDisabled &&
+																		setFormData(
+																			(
+																				prev,
+																			) => ({
+																				...prev,
+																				salary_type:
+																					opt.value,
+																				salary_hourly:
+																					"",
+																				salary_amount:
+																					"",
+																				salary_min:
+																					"",
+																				salary_max:
+																					"",
+																				weekly_hours:
+																					"",
+																				daily_hours:
+																					"",
+																			}),
 																		)
 																	}
-																	style={{
-																		flex: 1,
-																		minWidth:
-																			"30%",
-																		marginBottom: 8,
-																	}}>
-																	<Box
+																	accessibilityRole='radio'
+																	accessibilityState={{
+																		selected:
+																			isSelected,
+																		disabled:
+																			isDisabled,
+																	}}
+																	style={({
+																		pressed,
+																	}) => ({
+																		backgroundColor:
+																			pressed
+																				? palette.muted20
+																				: "transparent",
+																	})}>
+																	<View
 																		style={{
-																			padding: 16,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				formData.work_schedule ===
-																				schedule
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
+																			flexDirection:
+																				"row",
 																			alignItems:
 																				"center",
-																			justifyContent:
-																				"center",
+																			gap: 12,
+																			minHeight: 48,
+																			paddingHorizontal: 16,
+																			opacity:
+																				isDisabled
+																					? 0.4
+																					: 1,
 																		}}>
 																		<Text
 																			style={{
-																				fontWeight:
-																					"600",
-																				fontSize: 15,
-																				color:
-																					formData.work_schedule ===
-																					schedule
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
+																				flex: 1,
+																				fontSize: 16,
+																				lineHeight: 21,
+																				fontFamily:
+																					isSelected
+																						? "Inter_500Medium"
+																						: "Inter_400Regular",
+																				color: palette.text,
 																			}}>
 																			{
-																				schedule
+																				opt.label
 																			}
 																		</Text>
-																	</Box>
-																</Pressable>
-															),
-														)}
-													</HStack>
-
-													{/* Horaires */}
-													{(formData.work_schedule ===
-														"Jour" ||
-														formData.work_schedule ===
-															"Nuit") && (
-														<HStack space='md'>
-															{/* Heure de début */}
-															<VStack
-																ref={
-																	startTimeInputRef
-																}
-																space='xs'
-																style={{
-																	flex: 1,
-																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	Heure de
-																	début
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	isDisabled={
-																		false
-																	}
-																	isInvalid={
-																		false
-																	}
-																	isReadOnly={
-																		false
-																	}>
-																	<InputField
-																		placeholder='HH:MM'
-																		value={
-																			formData.start_time
-																		}
-																		onChangeText={(
-																			value,
-																		) =>
-																			formatTimeInput(
-																				value,
-																				"start_time",
-																			)
-																		}
-																		onFocus={() =>
-																			scrollToInput(
-																				startTimeInputRef,
-																			)
-																		}
-																		keyboardType='numeric'
-																		maxLength={
-																			5
-																		}
-																	/>
-																</Input>
-															</VStack>
-
-															{/* Heure de fin */}
-															<VStack
-																ref={
-																	endTimeInputRef
-																}
-																space='xs'
-																style={{
-																	flex: 1,
-																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	Heure de fin
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	isDisabled={
-																		false
-																	}
-																	isInvalid={
-																		false
-																	}
-																	isReadOnly={
-																		false
-																	}>
-																	<InputField
-																		placeholder='HH:MM'
-																		value={
-																			formData.end_time
-																		}
-																		onChangeText={(
-																			value,
-																		) =>
-																			formatTimeInput(
-																				value,
-																				"end_time",
-																			)
-																		}
-																		onFocus={() =>
-																			scrollToInput(
-																				endTimeInputRef,
-																			)
-																		}
-																		keyboardType='numeric'
-																		maxLength={
-																			5
-																		}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
-													)}
-												</VStack>
-											</Card>
-										)}
-
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={BadgeEuro}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Rémunération
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-
-												{/* Sélection du type de salaire */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Type de rémunération *
-													</Text>
-													{(() => {
-														const isVacMode =
-															formData.contract_type ===
-																"CDD" &&
-															formData.date_mode ===
-																"vacations";
-														const salaryOptions = [
-															{
-																label: "Selon profil",
-																value: "selon_profil",
-															},
-															{
-																label: "Taux horaire",
-																value: "hourly",
-															},
-															{
-																label: "Salaire mensuel fixe",
-																value: "monthly_fixed",
-															},
-															{
-																label: "Salaire annuel fixe",
-																value: "annual_fixed",
-															},
-															{
-																label: "Fourchette mensuelle",
-																value: "monthly_range",
-															},
-															{
-																label: "Fourchette annuelle",
-																value: "annual_range",
-															},
-														];
-														return (
-															<VStack space='xs'>
-																{salaryOptions.map(
-																	(opt) => {
-																		const isSelected =
-																			formData.salary_type ===
-																			opt.value;
-																		const isDisabled =
-																			isVacMode &&
-																			opt.value !==
-																				"hourly";
-																		return (
-																			<Pressable
-																				key={
-																					opt.value
+																		{isSelected && (
+																			<CheckCircle
+																				size={
+																					20
 																				}
-																				onPress={() =>
-																					!isDisabled &&
-																					setFormData(
-																						(
-																							prev,
-																						) => ({
-																							...prev,
-																							salary_type:
-																								opt.value,
-																							salary_hourly:
-																								"",
-																							salary_amount:
-																								"",
-																							salary_min:
-																								"",
-																							salary_max:
-																								"",
-																							weekly_hours:
-																								"",
-																							daily_hours:
-																								"",
-																						}),
-																					)
-																				}>
-																				<Box
-																					style={{
-																						paddingHorizontal: 14,
-																						paddingVertical: 12,
-																						borderRadius: 10,
-																						borderWidth: 2,
-																						borderColor:
-																							isDisabled
-																								? isDark
-																									? Colors
-																											.dark
-																											.border
-																									: Colors
-																											.light
-																											.border
-																								: isSelected
-																									? Colors
-																											.light
-																											.tint
-																									: isDark
-																										? Colors
-																												.dark
-																												.border
-																										: Colors
-																												.light
-																												.border,
-																						backgroundColor:
-																							isDisabled
-																								? isDark
-																									? Colors
-																											.dark
-																											.background
-																									: Colors
-																											.light
-																											.background
-																								: isDark
-																									? Colors
-																											.dark
-																											.cardBackground
-																									: Colors
-																											.light
-																											.background,
-																						opacity:
-																							isDisabled
-																								? 0.45
-																								: 1,
-																						flexDirection:
-																							"row",
-																						alignItems:
-																							"center",
-																						justifyContent:
-																							"space-between",
-																					}}>
-																					<Text
-																						style={{
-																							fontWeight:
-																								"600",
-																							fontSize: 14,
-																							color: isDisabled
-																								? isDark
-																									? Colors
-																											.dark
-																											.muted
-																									: Colors
-																											.light
-																											.muted
-																								: isSelected
-																									? Colors
-																											.light
-																											.tint
-																									: isDark
-																										? Colors
-																												.dark
-																												.text
-																										: Colors
-																												.light
-																												.text,
-																						}}>
-																						{
-																							opt.label
-																						}
-																					</Text>
-																					{isDisabled && (
-																						<Text
-																							size='xs'
-																							style={{
-																								color: isDark
-																									? Colors
-																											.dark
-																											.muted
-																									: Colors
-																											.light
-																											.muted,
-																								fontStyle:
-																									"italic",
-																							}}>
-																							Non
-																							disponible
-																							en
-																							vacations
-																						</Text>
-																					)}
-																				</Box>
-																			</Pressable>
-																		);
-																	},
-																)}
-															</VStack>
-														);
-													})()}
-												</VStack>
+																				color={
+																					palette.tint
+																				}
+																			/>
+																		)}
+																	</View>
+																	{idx <
+																		salaryOptions.length -
+																			1 && (
+																		<View
+																			style={{
+																				height: 1,
+																				marginLeft: 16,
+																				backgroundColor:
+																					palette.border,
+																			}}
+																		/>
+																	)}
+																</RNPressable>
+															);
+														},
+													)}
+												</FormSection>
+											);
+										})()}
 
+										{/* Rémunération : montant selon le type choisi */}
+										{formData.salary_type ? (
+											<FormSection
+												palette={palette}
+												title={
+													formData.salary_type ===
+													"selon_profil"
+														? "Montant"
+														: "Montant brut"
+												}
+												footer={
+													step2Errors.salary_hourly ||
+													step2Errors.weekly_hours ||
+													step2Errors.daily_hours ||
+													step2Errors.salary_monthly_fixed ||
+													step2Errors.salary_annual_fixed ||
+													step2Errors.salary_monthly_min ||
+													step2Errors.salary_monthly_max ||
+													step2Errors.salary_annual_min ||
+													step2Errors.salary_annual_max ? (
+														<FieldNote
+															palette={palette}
+															tone='danger'
+															icon={AlertCircle}>
+															Renseignez les
+															montants signalés en
+															rouge.
+														</FieldNote>
+													) : null
+												}>
 												{/* Taux horaire */}
 												{formData.salary_type ===
 													"hourly" && (
 													<>
-														<HStack space='md'>
-															<VStack
-																ref={
-																	salaryInputRef
+														<FormRow
+															palette={palette}
+															label='Taux horaire'
+															required
+															error={
+																step2Errors.salary_hourly
+															}
+															rowRef={
+																salaryInputRef
+															}
+															last={
+																formData.contract_type ===
+																	"CDD" &&
+																formData.date_mode ===
+																	"vacations"
+															}>
+															<RowInput
+																palette={
+																	palette
 																}
-																space='xs'
+																placeholder='15,50'
+																value={
+																	formData.salary_hourly
+																}
+																onChangeText={(
+																	value,
+																) =>
+																	updateField(
+																		"salary_hourly",
+																		value,
+																	)
+																}
+																onFocus={() => {
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	);
+																	setNumericKeyboardVisible(
+																		true,
+																	);
+																}}
+																keyboardType='decimal-pad'
+																onBlur={() =>
+																	setNumericKeyboardVisible(
+																		false,
+																	)
+																}
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_hourly
-																			? isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger
-																			: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																	}}>
-																	Taux horaire
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_hourly
-																				? isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		borderWidth:
-																			step2Errors.salary_hourly
-																				? 1.5
-																				: 1,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 15.50'
-																		value={
-																			formData.salary_hourly
-																		}
-																		onChangeText={(
-																			value,
-																		) =>
-																			updateField(
-																				"salary_hourly",
-																				value,
-																			)
-																		}
-																		onFocus={() => {
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																			setNumericKeyboardVisible(true);
-																		}}
-																		keyboardType='decimal-pad'
-																		onBlur={() =>
-																			setNumericKeyboardVisible(false)
-																		}
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
+																€/h
+															</Text>
+														</FormRow>
 
-														{/* Sélecteur semaine/jour — masqué en mode vacations */}
+														{/* Période + heures — masqués en mode vacations */}
 														{!(
 															formData.contract_type ===
 																"CDD" &&
 															formData.date_mode ===
 																"vacations"
 														) && (
-															<VStack space='xs'>
-																<Text
-																	size='sm'
+															<>
+																<View
 																	style={{
-																		fontWeight:
-																			"600",
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
+																		padding: 12,
 																	}}>
-																	Période de
-																	travail *
-																</Text>
-																<HStack space='sm'>
-																	<Pressable
-																		onPress={() =>
+																	<Segmented
+																		palette={
+																			palette
+																		}
+																		options={[
+																			{
+																				value: "semaine",
+																				label: "Par semaine",
+																			},
+																			{
+																				value: "jour",
+																				label: "Par jour",
+																			},
+																		]}
+																		value={
+																			formData.work_hours_type
+																		}
+																		onChange={(
+																			type,
+																		) =>
 																			updateField(
 																				"work_hours_type",
-																				"semaine",
+																				type,
 																			)
 																		}
-																		style={{
-																			flex: 1,
-																		}}>
-																		<Box
+																	/>
+																</View>
+																{formData.work_hours_type ===
+																	"semaine" && (
+																	<>
+																		<View
 																			style={{
-																				padding: 12,
-																				borderRadius: 10,
-																				borderWidth: 2,
-																				borderColor:
-																					formData.work_hours_type ===
-																					"semaine"
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
+																				height: 1,
+																				marginLeft: 16,
 																				backgroundColor:
-																					isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.background,
-																				alignItems:
-																					"center",
-																			}}>
-																			<Text
-																				style={{
-																					fontWeight:
-																						"600",
-																					color:
-																						formData.work_hours_type ===
-																						"semaine"
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.text
-																								: Colors
-																										.light
-																										.text,
-																				}}>
-																				Par
-																				semaine
-																			</Text>
-																		</Box>
-																	</Pressable>
-																	<Pressable
-																		onPress={() =>
-																			updateField(
-																				"work_hours_type",
-																				"jour",
-																			)
-																		}
-																		style={{
-																			flex: 1,
-																		}}>
-																		<Box
-																			style={{
-																				padding: 12,
-																				borderRadius: 10,
-																				borderWidth: 2,
-																				borderColor:
-																					formData.work_hours_type ===
-																					"jour"
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				backgroundColor:
-																					isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.background,
-																				alignItems:
-																					"center",
-																			}}>
-																			<Text
-																				style={{
-																					fontWeight:
-																						"600",
-																					color:
-																						formData.work_hours_type ===
-																						"jour"
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.text
-																								: Colors
-																										.light
-																										.text,
-																				}}>
-																				Par
-																				jour
-																			</Text>
-																		</Box>
-																	</Pressable>
-																</HStack>
-															</VStack>
-														)}
-
-														{/* Input heures par semaine — masqué en mode vacations */}
-														{!(
-															formData.contract_type ===
-																"CDD" &&
-															formData.date_mode ===
-																"vacations"
-														) &&
-															formData.work_hours_type ===
-																"semaine" && (
-																<VStack
-																	space='xs'
-																	ref={
-																		hoursInputRef
-																	}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: step2Errors.weekly_hours
-																				? isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																		}}>
-																		Heures/semaine
-																		*
-																	</Text>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		style={{
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.weekly_hours
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.weekly_hours
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			placeholder='Ex: 35'
-																			value={
-																				formData.weekly_hours
-																			}
-																			onChangeText={(
-																				value,
-																			) =>
-																				updateField(
-																					"weekly_hours",
-																					value,
-																				)
-																			}
-																			onFocus={() => {
-																				scrollToInput(
-																					hoursInputRef,
-																					1,
-																					100,
-																				)
-																				setNumericKeyboardVisible(true);
-																			}}
-																			keyboardType='decimal-pad'
-																			onBlur={() =>
-																				setNumericKeyboardVisible(false)
-																			}
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
+																					palette.border,
 																			}}
 																		/>
-																	</Input>
-																</VStack>
-															)}
-
-														{/* Input heures par jour — masqué en mode vacations */}
-														{formData.work_hours_type ===
-															"jour" &&
-															!(
-																formData.contract_type ===
-																	"CDD" &&
-																formData.date_mode ===
-																	"vacations"
-															) && (
-																<VStack
-																	space='xs'
-																	ref={
-																		hoursInputRef
-																	}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: step2Errors.daily_hours
-																				? isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																		}}>
-																		{!(
-																			formData.contract_type ===
-																				"CDD" &&
-																			formData.date_mode ===
-																				"vacations"
-																		)
-																			? "Heures/jour *"
-																			: "Heures/jour"}
-																	</Text>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		style={{
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.daily_hours
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.daily_hours
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			placeholder='Ex: 7'
-																			value={
-																				formData.daily_hours
+																		<FormRow
+																			palette={
+																				palette
 																			}
-																			onChangeText={(
-																				value,
-																			) =>
-																				updateField(
-																					"daily_hours",
+																			label='Heures'
+																			required
+																			error={
+																				step2Errors.weekly_hours
+																			}
+																			rowRef={
+																				hoursInputRef
+																			}
+																			last>
+																			<RowInput
+																				palette={
+																					palette
+																				}
+																				placeholder='35'
+																				value={
+																					formData.weekly_hours
+																				}
+																				onChangeText={(
 																					value,
-																				)
-																			}
-																			onFocus={() => {
-																				scrollToInput(
-																					hoursInputRef,
-																					1,
-																					100,
-																				)
-																				setNumericKeyboardVisible(true);
-																			}}
-																			keyboardType='decimal-pad'
-																			onBlur={() =>
-																				setNumericKeyboardVisible(false)
-																			}
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																			}}
-																		/>
-																	</Input>
-																</VStack>
-															)}
-														{/* Calcul du salaire mensuel */}
-														{false &&
-															formData.salary_hourly &&
-															((formData.work_hours_type ===
-																"jour" &&
-																formData.daily_hours) ||
-																(formData.work_hours_type ===
-																	"semaine" &&
-																	formData.weekly_hours)) && (
-																<Box
-																	style={{
-																		padding: 16,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderRadius: 10,
-																		borderWidth: 1,
-																		borderColor:
-																			Colors
-																				.light
-																				.tint,
-																	}}>
-																	<VStack space='xs'>
-																		<Text
-																			size='sm'
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.tint
-																					: Colors
-																							.light
-																							.tint,
-																				fontWeight:
-																					"500",
-																			}}>
-																			Salaire
-																			mensuel
-																			estimé
-																		</Text>
-																		<Text
-																			style={{
-																				fontSize: 24,
-																				fontWeight:
-																					"700",
-																				color: Colors
-																					.light
-																					.tint,
-																			}}>
-																			{formData.work_hours_type ===
-																			"jour"
-																				? (
-																						(parseFloat(
-																							formData.salary_hourly,
-																						) *
-																							parseFloat(
-																								formData.daily_hours,
-																							) *
-																							22) /
-																						1
-																					).toFixed(
-																						2,
+																				) =>
+																					updateField(
+																						"weekly_hours",
+																						value,
 																					)
-																				: (
-																						(parseFloat(
-																							formData.salary_hourly,
-																						) *
-																							parseFloat(
-																								formData.weekly_hours,
-																							) *
-																							52) /
-																						12
-																					).toFixed(
-																						2,
-																					)}{" "}
-																			€
-																		</Text>
-																		<Text
-																			size='xs'
+																				}
+																				onFocus={() => {
+																					scrollToInput(
+																						hoursInputRef,
+																						1,
+																						100,
+																					);
+																					setNumericKeyboardVisible(
+																						true,
+																					);
+																				}}
+																				keyboardType='decimal-pad'
+																				onBlur={() =>
+																					setNumericKeyboardVisible(
+																						false,
+																					)
+																				}
+																			/>
+																			<Text
+																				style={{
+																					fontSize: 16,
+																					color: palette.muted,
+																				}}>
+																				h/semaine
+																			</Text>
+																		</FormRow>
+																	</>
+																)}
+																{formData.work_hours_type ===
+																	"jour" && (
+																	<>
+																		<View
 																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.tint
-																					: Colors
-																							.light
-																							.tint,
-																			}}>
-																			{formData.work_hours_type ===
-																			"jour"
-																				? `Calcul : ${formData.salary_hourly}€/h × ${formData.daily_hours}h/jour × 22 jours`
-																				: `Calcul : ${formData.salary_hourly}€/h × ${formData.weekly_hours}h/sem × 52 sem ÷ 12 mois`}
-																		</Text>
-																	</VStack>
-																</Box>
-															)}
+																				height: 1,
+																				marginLeft: 16,
+																				backgroundColor:
+																					palette.border,
+																			}}
+																		/>
+																		<FormRow
+																			palette={
+																				palette
+																			}
+																			label='Heures'
+																			required
+																			error={
+																				step2Errors.daily_hours
+																			}
+																			rowRef={
+																				hoursInputRef
+																			}
+																			last>
+																			<RowInput
+																				palette={
+																					palette
+																				}
+																				placeholder='7'
+																				value={
+																					formData.daily_hours
+																				}
+																				onChangeText={(
+																					value,
+																				) =>
+																					updateField(
+																						"daily_hours",
+																						value,
+																					)
+																				}
+																				onFocus={() => {
+																					scrollToInput(
+																						hoursInputRef,
+																						1,
+																						100,
+																					);
+																					setNumericKeyboardVisible(
+																						true,
+																					);
+																				}}
+																				keyboardType='decimal-pad'
+																				onBlur={() =>
+																					setNumericKeyboardVisible(
+																						false,
+																					)
+																				}
+																			/>
+																			<Text
+																				style={{
+																					fontSize: 16,
+																					color: palette.muted,
+																				}}>
+																				h/jour
+																			</Text>
+																		</FormRow>
+																	</>
+																)}
+															</>
+														)}
 													</>
 												)}
 
 												{/* Salaire mensuel fixe */}
 												{formData.salary_type ===
 													"monthly_fixed" && (
-													<>
-														<VStack
-															ref={salaryInputRef}
-															space='xs'>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: step2Errors.salary_monthly_fixed
-																		? isDark
-																			? Colors
-																				.dark
-																				.danger
-																			: Colors
-																				.light
-																				.danger
-																	: isDark
-																		? Colors
-																			.dark
-																			.text
-																	: Colors
-																		.light
-																		.text,
-																}}>
-																Salaire mensuel
-																brut (€) *
-															</Text>
-															<Input
-																variant='outline'
-																size='md'
-																style={{
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderColor:
-																		step2Errors.salary_monthly_fixed
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																			: isDark
-																				? Colors
-																					.dark
-																					.border
-																			: Colors
-																				.light
-																				.border,
-																	borderWidth:
-																		step2Errors.salary_monthly_fixed
-																			? 1.5
-																			: 1,
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																<InputField
-																	placeholder='Ex: 2500'
-																	value={
-																		formData.salary_monthly_fixed ||
-																		""
-																	}
-																	onChangeText={(
+													<FormRow
+														palette={palette}
+														label='Par mois'
+														required
+														error={
+															step2Errors.salary_monthly_fixed
+														}
+														rowRef={salaryInputRef}
+														last>
+														<RowInput
+															palette={palette}
+															placeholder='2 500'
+															value={
+																formData.salary_monthly_fixed ||
+																""
+															}
+															onChangeText={(
+																text,
+															) => {
+																setFormData({
+																	...formData,
+																	salary_monthly_fixed:
 																		text,
-																	) => {
-																		setFormData(
-																			{
-																				...formData,
-																				salary_monthly_fixed:
-																					text,
-																			},
-																		);
-																		setStep2Errors(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				salary_monthly_fixed: false,
-																			}),
-																		);
-																	}}
-																	onFocus={() =>
-																		scrollToInput(
-																			salaryInputRef,
-																			1,
-																			100,
-																		)
-																	}
-																	keyboardType='numeric'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}
-																/>
-															</Input>
-														</VStack>
-													</>
+																});
+																setStep2Errors(
+																	(prev) => ({
+																		...prev,
+																		salary_monthly_fixed: false,
+																	}),
+																);
+															}}
+															onFocus={() =>
+																scrollToInput(
+																	salaryInputRef,
+																	1,
+																	100,
+																)
+															}
+															keyboardType='numeric'
+														/>
+														<Text
+															style={{
+																fontSize: 16,
+																color: palette.muted,
+															}}>
+															€
+														</Text>
+													</FormRow>
 												)}
 
 												{/* Salaire annuel fixe */}
 												{formData.salary_type ===
 													"annual_fixed" && (
-													<>
-														<VStack
-															ref={salaryInputRef}
-															space='xs'>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: step2Errors.salary_annual_fixed
-																		? isDark
-																			? Colors
-																				.dark
-																				.danger
-																			: Colors
-																				.light
-																				.danger
-																	: isDark
-																		? Colors
-																			.dark
-																			.text
-																	: Colors
-																		.light
-																		.text,
-																}}>
-																Salaire annuel
-																brut (€) *
-															</Text>
-															<Input
-																variant='outline'
-																size='md'
-																style={{
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderColor:
-																		step2Errors.salary_annual_fixed
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																			: isDark
-																				? Colors
-																					.dark
-																					.border
-																			: Colors
-																				.light
-																				.border,
-																	borderWidth:
-																		step2Errors.salary_annual_fixed
-																			? 1.5
-																			: 1,
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																<InputField
-																	placeholder='Ex: 35000'
-																	value={
-																		formData.salary_annual_fixed ||
-																		""
-																	}
-																	onChangeText={(
+													<FormRow
+														palette={palette}
+														label='Par an'
+														required
+														error={
+															step2Errors.salary_annual_fixed
+														}
+														rowRef={salaryInputRef}
+														last>
+														<RowInput
+															palette={palette}
+															placeholder='35 000'
+															value={
+																formData.salary_annual_fixed ||
+																""
+															}
+															onChangeText={(
+																text,
+															) => {
+																setFormData({
+																	...formData,
+																	salary_annual_fixed:
 																		text,
-																	) => {
-																		setFormData(
-																			{
-																				...formData,
-																				salary_annual_fixed:
-																					text,
-																			},
-																		);
-																		setStep2Errors(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				salary_annual_fixed: false,
-																			}),
-																		);
-																	}}
-																	onFocus={() =>
-																		scrollToInput(
-																			salaryInputRef,
-																			1,
-																			100,
-																		)
-																	}
-																	keyboardType='numeric'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}
-																/>
-															</Input>
-														</VStack>
-													</>
+																});
+																setStep2Errors(
+																	(prev) => ({
+																		...prev,
+																		salary_annual_fixed: false,
+																	}),
+																);
+															}}
+															onFocus={() =>
+																scrollToInput(
+																	salaryInputRef,
+																	1,
+																	100,
+																)
+															}
+															keyboardType='numeric'
+														/>
+														<Text
+															style={{
+																fontSize: 16,
+																color: palette.muted,
+															}}>
+															€
+														</Text>
+													</FormRow>
 												)}
 
 												{/* Fourchette mensuelle */}
 												{formData.salary_type ===
 													"monthly_range" && (
-													<>
-														<HStack
-															ref={salaryInputRef}
-															space='md'>
-															<VStack
-																space='xs'
+													<View ref={salaryInputRef}>
+														<FormRow
+															palette={palette}
+															label='Minimum'
+															required
+															error={
+																step2Errors.salary_monthly_min
+															}>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='2 000'
+																value={
+																	formData.salary_monthly_min ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_monthly_min:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_monthly_min: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_monthly_min
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire min.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_monthly_min
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_monthly_min
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 2000'
-																		value={
-																			formData.salary_monthly_min ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_monthly_min:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_monthly_min: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-
-															<VStack
-																space='xs'
+																€/mois
+															</Text>
+														</FormRow>
+														<FormRow
+															palette={palette}
+															label='Maximum'
+															required
+															error={
+																step2Errors.salary_monthly_max
+															}
+															last>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='2 800'
+																value={
+																	formData.salary_monthly_max ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_monthly_max:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_monthly_max: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_monthly_max
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire max.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_monthly_max
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_monthly_max
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 2800'
-																		value={
-																			formData.salary_monthly_max ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_monthly_max:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_monthly_max: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
-													</>
+																€/mois
+															</Text>
+														</FormRow>
+													</View>
 												)}
 
 												{/* Fourchette annuelle */}
 												{formData.salary_type ===
 													"annual_range" && (
-													<>
-														<HStack
-															ref={salaryInputRef}
-															space='md'>
-															<VStack
-																space='xs'
+													<View ref={salaryInputRef}>
+														<FormRow
+															palette={palette}
+															label='Minimum'
+															required
+															error={
+																step2Errors.salary_annual_min
+															}>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='30 000'
+																value={
+																	formData.salary_annual_min ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_annual_min:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_annual_min: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_annual_min
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire min.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_annual_min
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_annual_min
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 30000'
-																		value={
-																			formData.salary_annual_min ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_annual_min:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_annual_min: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-
-															<VStack
-																space='xs'
+																€/an
+															</Text>
+														</FormRow>
+														<FormRow
+															palette={palette}
+															label='Maximum'
+															required
+															error={
+																step2Errors.salary_annual_max
+															}
+															last>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='40 000'
+																value={
+																	formData.salary_annual_max ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_annual_max:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_annual_max: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_annual_max
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire max.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_annual_max
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_annual_max
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 40000'
-																		value={
-																			formData.salary_annual_max ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_annual_max:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_annual_max: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
-													</>
+																€/an
+															</Text>
+														</FormRow>
+													</View>
 												)}
 
 												{/* Selon profil / À négocier */}
 												{formData.salary_type ===
 													"selon_profil" && (
-													<>
-														<Box
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"flex-start",
+															gap: 12,
+															padding: 16,
+														}}>
+														<Sparkles
+															size={18}
+															color={palette.tint}
 															style={{
-																padding: 16,
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.cardBackground
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderRadius: 10,
-																borderWidth: 1,
-																borderColor:
-																	Colors.light
-																		.tint,
+																marginTop: 2,
+															}}
+														/>
+														<View
+															style={{
+																flex: 1,
+																gap: 2,
 															}}>
-															<VStack
-																space='xs'
+															<Text
 																style={{
-																	alignItems:
-																		"center",
+																	fontSize: 16,
+																	lineHeight: 21,
+																	fontFamily:
+																		"Inter_500Medium",
+																	color: palette.text,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.tint
-																			: Colors
-																					.light
-																					.tint,
-																		fontWeight:
-																			"500",
-																		textAlign:
-																			"center",
-																	}}>
-																	💡 Le
-																	salaire sera
-																	déterminé
-																	selon le
-																	profil du
-																	candidat
-																</Text>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.tint
-																			: Colors
-																					.light
-																					.tint,
-																		textAlign:
-																			"center",
-																	}}>
-																	Cette option
-																	permet plus
-																	de
-																	flexibilité
-																	dans les
-																	négociations
-																</Text>
-															</VStack>
-														</Box>
-													</>
+																Selon le profil
+																du candidat
+															</Text>
+															<Text
+																style={{
+																	fontSize: 13,
+																	lineHeight: 18,
+																	color: palette.muted,
+																}}>
+																Le salaire sera
+																fixé avec le
+																candidat, ce qui
+																laisse plus de
+																souplesse dans
+																la négociation.
+															</Text>
+														</View>
+													</View>
 												)}
-											</VStack>
-										</Card>
+											</FormSection>
+										) : null}
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
