@@ -218,6 +218,7 @@ export default function JobsList({
 	pageNbr = 1,
 	itemsPerPage = ITEMS_PER_PAGE,
 	isLastMinute = false,
+	header = null,
 }) {
 	const scrollRef = useRef(null);
 	const keywordsInputRef = useRef(null);
@@ -1131,6 +1132,7 @@ export default function JobsList({
 							tintColor={palette.tint}
 						/>
 					}>
+					{header}
 					{isLoading ? (
 						<View style={{ gap: 12 }}>
 							{[1, 2, 3, 4].map((i) => (
