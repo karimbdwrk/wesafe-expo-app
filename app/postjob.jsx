@@ -270,6 +270,52 @@ const CERTIF_GROUP_LABELS = {
 	cynophile: "Cynophile",
 };
 
+/** Ligne de récapitulatif : libellé à gauche, valeur à droite (ou en dessous si stacked). */
+const InfoRow = ({ palette, label, value, tone, stacked, last }) => (
+	<View>
+		<View
+			style={{
+				flexDirection: stacked ? "column" : "row",
+				alignItems: stacked ? "stretch" : "flex-start",
+				gap: stacked ? 4 : 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			<Text
+				style={{
+					width: stacked ? undefined : 120,
+					fontSize: stacked ? 13 : 16,
+					lineHeight: stacked ? 18 : 21,
+					color: palette.muted,
+				}}>
+				{label}
+			</Text>
+			<Text
+				style={{
+					flex: stacked ? undefined : 1,
+					textAlign: stacked ? "left" : "right",
+					fontSize: stacked ? 15 : 16,
+					lineHeight: stacked ? 22 : 21,
+					fontFamily: stacked
+						? "Inter_400Regular"
+						: "Inter_500Medium",
+					color: tone ? palette[tone] : palette.text,
+				}}>
+				{value}
+			</Text>
+		</View>
+		{!last && (
+			<View
+				style={{
+					height: 1,
+					marginLeft: 16,
+					backgroundColor: palette.border,
+				}}
+			/>
+		)}
+	</View>
+);
+
 /** Contrôle segmenté iOS (choix exclusif court : CDI/CDD, mode de dates…). */
 const Segmented = ({ palette, options, value, onChange }) => (
 	<View
@@ -1797,6 +1843,19 @@ const PostJob = () => {
 	const insets = useSafeAreaInsets();
 	const quotaMax =
 		userCompany?.subscription_status === "standard_plus" ? 10 : 3;
+
+	// Lignes du récapitulatif (les entrées falsy sont ignorées)
+	const renderInfoRows = (rows) =>
+		rows
+			.filter(Boolean)
+			.map((row, idx, arr) => (
+				<InfoRow
+					key={row.label}
+					palette={palette}
+					{...row}
+					last={idx === arr.length - 1}
+				/>
+			));
 
 	// Section « Mise en avant » (Last Minute), affichée aux étapes 1 et 2
 	const renderLastMinuteSection = () => (
@@ -5152,972 +5211,275 @@ const PostJob = () => {
 								<VStack
 									space='lg'
 									style={{ padding: 20, paddingBottom: 120 }}>
-									{/* Bannière récap */}
-									<Card
+									{/* Aperçu de l'offre */}
+									<View
 										style={{
 											padding: 16,
+											gap: 10,
 											borderRadius: 12,
 											borderWidth: 1,
-											borderColor: isDark
-												? Colors.light.tint
-												: "#bfdbfe",
+											borderColor: palette.border,
+											backgroundColor:
+												palette.cardBackground,
 										}}>
-										<HStack
-											space='sm'
-											style={{ alignItems: "center" }}>
-											<Icon
-												as={FileText}
-												size='lg'
-												style={{
-													color: Colors.light.tint,
-												}}
-											/>
-											<VStack style={{ flex: 1 }}>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-													}}>
-													Vérifiez votre annonce
-												</Text>
-												<Text
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-													}}>
-													Relisez les informations
-													avant de publier
-												</Text>
-											</VStack>
-										</HStack>
-									</Card>
+										<Text
+											style={{
+												fontSize: 13,
+												lineHeight: 18,
+												letterSpacing: 0.1,
+												fontFamily: "Inter_500Medium",
+												color: palette.muted,
+											}}>
+											Relisez votre offre avant de la
+											publier
+										</Text>
+										<Text
+											style={{
+												fontSize: 22,
+												lineHeight: 28,
+												letterSpacing: -0.4,
+												fontFamily: "Inter_700Bold",
+												color: palette.text,
+											}}>
+											{formData.title ||
+												"Offre sans titre"}
+										</Text>
+										<View
+											style={{
+												flexDirection: "row",
+												flexWrap: "wrap",
+												gap: 6,
+											}}>
+											{[
+												formData.isLastMinute && {
+													label: "Last Minute",
+													accent: "warning",
+													icon: Zap,
+												},
+												formData.contract_type && {
+													label: formData.contract_type,
+													accent: "tint",
+												},
+												formData.city && {
+													label: formData.city,
+													accent: "muted",
+													icon: MapPin,
+												},
+												formData.category && {
+													label: getCategoryLabel(
+														formData.category,
+													),
+													accent: "muted",
+												},
+											]
+												.filter(Boolean)
+												.map((chip) => (
+													<View
+														key={chip.label}
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 4,
+															height: 26,
+															paddingHorizontal: 10,
+															borderRadius: 13,
+															backgroundColor:
+																palette[
+																	`${chip.accent}20`
+																],
+														}}>
+														{chip.icon && (
+															<chip.icon
+																size={12}
+																color={
+																	chip.accent ===
+																	"muted"
+																		? palette.muted
+																		: palette[
+																				chip
+																					.accent
+																			]
+																}
+															/>
+														)}
+														<Text
+															numberOfLines={1}
+															style={{
+																fontSize: 13,
+																fontFamily:
+																	"Inter_500Medium",
+																color:
+																	chip.accent ===
+																	"muted"
+																		? palette.text
+																		: palette[
+																				chip
+																					.accent
+																			],
+															}}>
+															{chip.label}
+														</Text>
+													</View>
+												))}
+										</View>
+									</View>
 
 									{/* Infos principales */}
-									<Card
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={Briefcase}
-													size='md'
-													style={{
-														color: Colors.light
-															.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Informations principales
-												</Text>
-											</HStack>
-											<Divider
-												style={{
-													backgroundColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}
-											/>
-											<VStack space='sm'>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Titre
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.title || "—"}
-													</Text>
-												</HStack>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Catégorie
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{(() => {
-															const cat =
-																CATEGORIES.find(
-																	(c) =>
-																		c.id ===
-																		formData.category,
-																);
-															return cat
-																? `${cat.acronym} - ${cat.name}`
-																: formData.category ||
-																		"—";
-														})()}
-													</Text>
-												</HStack>
-												{formData.isLastMinute && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Type
-														</Text>
-														<HStack
-															space='xs'
-															style={{
-																justifyContent:
-																	"flex-end",
-																alignItems:
-																	"center",
-															}}>
-															<Zap
-																color='#f59e0b'
-																size={12}
-															/>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: Colors
-																		.light
-																		.warning,
-																	textAlign:
-																		"right",
-																}}>
-																Last Minute
-															</Text>
-														</HStack>
-													</HStack>
-												)}
-											</VStack>
-											{formData.description ? (
-												<>
-													<Divider
-														style={{
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Description
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														{formData.description}
-													</Text>
-												</>
-											) : null}
-											{formData.missions.length > 0 && (
-												<>
-													<Divider
-														style={{
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Missions
-													</Text>
-													<VStack space='xs'>
-														{formData.missions.map(
-															(m, i) => (
-																<HStack
-																	key={i}
-																	space='xs'
-																	style={{
-																		alignItems:
-																			"flex-start",
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
-																			marginTop: 6,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.muted
-																				: Colors
-																						.light
-																						.muted,
-																		}}>
-																		{m}
-																	</Text>
-																</HStack>
-															),
-														)}
-													</VStack>
-												</>
-											)}
-											{formData.searched_profile.length >
-												0 && (
-												<>
-													<Divider
-														style={{
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Profil recherché
-													</Text>
-													<VStack space='xs'>
-														{formData.searched_profile.map(
-															(p, i) => (
-																<HStack
-																	key={i}
-																	space='xs'
-																	style={{
-																		alignItems:
-																			"flex-start",
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.success,
-																			marginTop: 6,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.muted
-																				: Colors
-																						.light
-																						.muted,
-																		}}>
-																		{p}
-																	</Text>
-																</HStack>
-															),
-														)}
-													</VStack>
-												</>
-											)}
-										</VStack>
-									</Card>
+									<FormSection
+										palette={palette}
+										title='L’offre'>
+										{renderInfoRows([
+											{
+												label: "Titre",
+												value: formData.title || "—",
+											},
+											{
+												label: "Catégorie",
+												value: (() => {
+													const cat = CATEGORIES.find(
+														(c) =>
+															c.id ===
+															formData.category,
+													);
+													return cat
+														? `${cat.acronym} - ${cat.name}`
+														: formData.category ||
+																"—";
+												})(),
+											},
+											formData.isLastMinute && {
+												label: "Type",
+												value: "Last Minute",
+												tone: "warning",
+											},
+											formData.description && {
+												label: "Description",
+												value: formData.description,
+												stacked: true,
+											},
+											formData.missions.length > 0 && {
+												label: "Missions",
+												value: formData.missions
+													.map((m) => `• ${m}`)
+													.join("\n"),
+												stacked: true,
+											},
+											formData.searched_profile.length >
+												0 && {
+												label: "Profil recherché",
+												value: formData.searched_profile
+													.map((p) => `• ${p}`)
+													.join("\n"),
+												stacked: true,
+											},
+										])}
+									</FormSection>
 
 									{/* Localisation et contrat */}
-									<Card
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={MapPin}
-													size='md'
-													style={{
-														color: Colors.light
-															.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Localisation & Contrat
-												</Text>
-											</HStack>
-											<Divider
-												style={{
-													backgroundColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}
-											/>
-											<VStack space='sm'>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Ville
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.city
-															? `${formData.postcode} ${formData.city}`
-															: "—"}
-													</Text>
-												</HStack>
-												{formData.department && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Département
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{
-																formData.department
-															}
-														</Text>
-													</HStack>
-												)}
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Contrat
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.contract_type ||
-															"—"}
-													</Text>
-												</HStack>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Temps de travail
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.work_time ||
-															"—"}
-													</Text>
-												</HStack>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Horaires
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.work_schedule ||
-															"—"}
-													</Text>
-												</HStack>
-												{!(
-													formData.contract_type ===
-														"CDD" &&
-													formData.date_mode ===
-														"vacations"
-												) && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Date de début
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{formData.start_date_asap
-																? "Dès que possible"
-																: formatDate(
-																		formData.start_date,
-																	)}
-														</Text>
-													</HStack>
-												)}
-												{formData.end_date && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Date de fin
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{formatDate(
-																formData.end_date,
-															)}
-														</Text>
-													</HStack>
-												)}
-												{(formData.start_time ||
-													formData.end_time) && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Horaire
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{[
-																formData.start_time
-																	? `Début : ${formData.start_time}`
-																	: null,
-																formData.end_time
-																	? `Fin : ${formData.end_time}`
-																	: null,
-															]
-																.filter(Boolean)
-																.join("  •  ")}
-														</Text>
-													</HStack>
-												)}
-												{/* Vacations — mode CDD vacations */}
-												{formData.contract_type ===
+									<FormSection
+										palette={palette}
+										title='Lieu et contrat'>
+										{renderInfoRows([
+											{
+												label: "Ville",
+												value: formData.city
+													? `${formData.postcode} ${formData.city}`
+													: "—",
+											},
+											formData.department && {
+												label: "Département",
+												value: formData.department,
+											},
+											{
+												label: "Contrat",
+												value:
+													formData.contract_type ||
+													"—",
+											},
+											{
+												label: "Temps de travail",
+												value:
+													formData.work_time || "—",
+											},
+											{
+												label: "Horaires",
+												value:
+													formData.work_schedule ||
+													"—",
+											},
+											!(
+												formData.contract_type ===
 													"CDD" &&
-													formData.date_mode ===
-														"vacations" &&
-													formData.vacations.length >
-														0 && (
-														<>
-															<Divider
-																style={{
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																}}
-															/>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																}}>
-																Vacations
-															</Text>
-															<VStack space='xs'>
-																{formData.vacations.map(
-																	(v, i) => (
-																		<HStack
-																			key={
-																				i
-																			}
-																			style={{
-																				justifyContent:
-																					"space-between",
-																				alignItems:
-																					"flex-start",
-																			}}>
-																			<Text
-																				size='sm'
-																				style={{
-																					color: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																					flex: 0.4,
-																				}}>
-																				{`${i + 1}.`}
-																			</Text>
-																			<Text
-																				size='sm'
-																				style={{
-																					fontWeight:
-																						"600",
-																					color: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																					flex: 2.6,
-																					textAlign:
-																						"right",
-																				}}>
-																				{`${formatDate(v.date)}  ${v.start_time} → ${v.end_time}`}
-																			</Text>
-																		</HStack>
-																	),
-																)}
-															</VStack>
-														</>
-													)}
-											</VStack>
-										</VStack>
-									</Card>
+												formData.date_mode ===
+													"vacations"
+											) && {
+												label: "Début",
+												value: formData.start_date_asap
+													? "Dès que possible"
+													: formatDate(
+															formData.start_date,
+														),
+											},
+											formData.end_date && {
+												label: "Fin",
+												value: formatDate(
+													formData.end_date,
+												),
+											},
+											(formData.start_time ||
+												formData.end_time) && {
+												label: "Horaire",
+												value: [
+													formData.start_time
+														? `Début : ${formData.start_time}`
+														: null,
+													formData.end_time
+														? `Fin : ${formData.end_time}`
+														: null,
+												]
+													.filter(Boolean)
+													.join(" • "),
+											},
+											/* Vacations — mode CDD vacations */
+											formData.contract_type === "CDD" &&
+												formData.date_mode ===
+													"vacations" &&
+												formData.vacations.length >
+													0 && {
+													label: `Vacations (${formData.vacations.length})`,
+													value: formData.vacations
+														.map(
+															(v) =>
+																`${formatDate(v.date)}   ${v.start_time} → ${v.end_time}`,
+														)
+														.join("\n"),
+													stacked: true,
+												},
+										])}
+									</FormSection>
 
 									{/* Rémunération */}
-									<Card
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={BadgeEuro}
-													size='md'
-													style={{
-														color: Colors.light
-															.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Rémunération
-												</Text>
-											</HStack>
-											<Divider
-												style={{
-													backgroundColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}
-											/>
-											<VStack space='sm'>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Salaire
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formatSalary(formData)}
-													</Text>
-												</HStack>
-												{(formData.weekly_hours ||
-													formData.daily_hours) && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Heures
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{formData.work_hours_type ===
-															"jour"
-																? `${formData.daily_hours}h/jour`
-																: `${formData.weekly_hours}h/semaine`}
-														</Text>
-													</HStack>
-												)}
-											</VStack>
-										</VStack>
-									</Card>
+									<FormSection
+										palette={palette}
+										title='Rémunération'>
+										{renderInfoRows([
+											{
+												label: "Salaire",
+												value: formatSalary(formData),
+											},
+											(formData.weekly_hours ||
+												formData.daily_hours) && {
+												label: "Heures",
+												value:
+													formData.work_hours_type ===
+													"jour"
+														? `${formData.daily_hours}h/jour`
+														: `${formData.weekly_hours}h/semaine`,
+											},
+										])}
+									</FormSection>
 
 									{/* Compétences & Avantages */}
 									{(formData.cnaps_required.length > 0 ||
@@ -6129,670 +5491,241 @@ const PostJob = () => {
 										formData.reimbursements.length > 0 ||
 										formData.packed_lunch ||
 										formData.accommodations) && (
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={GraduationCap}
-														size='md'
-														style={{
-															color: Colors.light
-																.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "700",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Compétences & Avantages
-													</Text>
-												</HStack>
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-												<VStack space='sm'>
-													{formData.cnaps_required
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Cartes CNAPS
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.cnaps_required.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.diplomas_required
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Diplômes requis
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.diplomas_required.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData
-														.certifications_required
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Certifications
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.certifications_required.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.driving_licenses
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Permis
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.driving_licenses.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.languages.length >
-														0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Langues
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.languages.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.reimbursements
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Remboursements
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.reimbursements.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{(formData.packed_lunch ||
-														formData.accommodations) && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Avantages
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{[
-																	formData.packed_lunch &&
-																		"Panier repas",
-																	formData.accommodations &&
-																		"Hébergement",
-																]
-																	.filter(
-																		Boolean,
-																	)
-																	.join(", ")}
-															</Text>
-														</HStack>
-													)}
-												</VStack>
-											</VStack>
-										</Card>
+										<FormSection
+											palette={palette}
+											title='Exigences et avantages'>
+											{renderInfoRows([
+												formData.cnaps_required.length >
+													0 && {
+													label: "Cartes CNAPS",
+													value: formData.cnaps_required.join(
+														", ",
+													),
+												},
+												formData.diplomas_required
+													.length > 0 && {
+													label: "Diplômes",
+													value: formData.diplomas_required.join(
+														", ",
+													),
+												},
+												formData.certifications_required
+													.length > 0 && {
+													label: "Certifications",
+													value: formData.certifications_required.join(
+														", ",
+													),
+												},
+												formData.driving_licenses
+													.length > 0 && {
+													label: "Permis",
+													value: formData.driving_licenses.join(
+														", ",
+													),
+												},
+												formData.languages.length >
+													0 && {
+													label: "Langues",
+													value: formData.languages.join(
+														", ",
+													),
+												},
+												formData.reimbursements.length >
+													0 && {
+													label: "Remboursements",
+													value: formData.reimbursements.join(
+														", ",
+													),
+												},
+												(formData.packed_lunch ||
+													formData.accommodations) && {
+													label: "Avantages",
+													value: [
+														formData.packed_lunch &&
+															"Panier repas",
+														formData.accommodations &&
+															"Hébergement",
+													]
+														.filter(Boolean)
+														.join(", "),
+												},
+											])}
+										</FormSection>
 									)}
 									{/* Sponsoring */}
 									{!formData.isLastMinute && (
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isSponsored
-													? isDark
-														? "#92400e"
-														: "#fde68a"
-													: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
+										<FormSection
+											palette={palette}
+											title='Visibilité'
+											footer={
+												<FieldNote palette={palette}>
+													{isSponsored
+														? "Paiement à la publication. L’offre apparaît en tête de liste pendant la durée choisie."
+														: "Option payante : votre offre apparaît en tête de liste."}
+												</FieldNote>
+											}>
+											<View
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 12,
+													paddingHorizontal: 16,
+													paddingVertical: 12,
+												}}>
+												<View
 													style={{
+														width: 32,
+														height: 32,
+														borderRadius: 8,
+														backgroundColor:
+															palette.warning20,
 														alignItems: "center",
 														justifyContent:
-															"space-between",
+															"center",
 													}}>
-													<HStack
-														space='sm'
-														style={{
-															alignItems:
-																"center",
-															flex: 1,
-														}}>
-														<Box
-															style={{
-																width: 32,
-																height: 32,
-																borderRadius: 8,
-																backgroundColor:
-																	isDark
-																		? "#451a03"
-																		: "#fefce8",
-																justifyContent:
-																	"center",
-																alignItems:
-																	"center",
-															}}>
-															<Sparkles
-																size={16}
-																color={
-																	isDark
-																		? Colors
-																				.dark
-																				.warning
-																		: Colors
-																				.light
-																				.warning
-																}
-															/>
-														</Box>
-														<VStack
-															style={{ flex: 1 }}>
-															<Text
-																size='md'
-																style={{
-																	fontWeight:
-																		"700",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																Sponsoriser
-																l'annonce
-															</Text>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																}}>
-																Votre annonce
-																apparaîtra en
-																tête de liste
-															</Text>
-														</VStack>
-													</HStack>
-													<Switch
-														value={isSponsored}
-														onValueChange={(
-															val,
-														) => {
-															setIsSponsored(val);
-															if (!val) {
-																setSponsorshipDuration(
-																	null,
-																);
-															} else {
-																setSponsorshipDuration(
-																	"1w",
-																);
-																setTimeout(
-																	() => {
-																		scrollViewRefs.current[3]?.scrollToEnd(
-																			{
-																				animated: true,
-																			},
-																		);
-																	},
-																	150,
-																);
-															}
-														}}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.warning,
-														}}
-														thumbColor='#ffffff'
+													<Sparkles
+														size={17}
+														color={palette.warning}
 													/>
-												</HStack>
-
-												{isSponsored && (
-													<>
-														<Divider
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															}}
-														/>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																fontWeight:
-																	"600",
-															}}>
-															Durée du sponsoring
-														</Text>
-														<HStack space='sm'>
-															{[
-																{
-																	key: "1w",
-																	label: "1 semaine",
-																	price: "7,99 €",
-																},
-																{
-																	key: "2w",
-																	label: "2 semaines",
-																	price: "13,99 €",
-																},
-																{
-																	key: "1m",
-																	label: "1 mois",
-																	price: "24,99 €",
-																},
-															].map((opt) => {
-																const active =
-																	sponsorshipDuration ===
-																	opt.key;
-																return (
-																	<TouchableOpacity
-																		key={
-																			opt.key
-																		}
-																		onPress={() =>
-																			setSponsorshipDuration(
-																				opt.key,
-																			)
-																		}
-																		activeOpacity={
-																			0.7
-																		}
-																		style={{
-																			flex: 1,
-																			paddingVertical: 10,
-																			alignItems:
-																				"center",
-																			borderRadius: 10,
-																			borderWidth: 1.5,
-																			borderColor:
-																				active
-																					? Colors
-																							.light
-																							.warning
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				active
-																					? isDark
-																						? "#451a03"
-																						: "#fefce8"
-																					: isDark
-																						? Colors
-																								.dark
-																								.background
-																						: Colors
-																								.light
-																								.background,
-																		}}>
-																		<Text
-																			size='sm'
-																			style={{
-																				fontWeight:
-																					active
-																						? "700"
-																						: "500",
-																				color: active
-																					? isDark
-																						? Colors
-																								.dark
-																								.warning
-																						: Colors
-																								.light
-																								.warning
-																					: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																			}}>
-																			{
-																				opt.label
-																			}
-																		</Text>
-																		<Text
-																			size='xs'
-																			style={{
-																				fontWeight:
-																					"700",
-																				color: active
-																					? isDark
-																						? Colors
-																								.dark
-																								.warning
-																						: Colors
-																								.light
-																								.warning
-																					: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																				marginTop: 2,
-																			}}>
-																			{
-																				opt.price
-																			}
-																		</Text>
-																	</TouchableOpacity>
+												</View>
+												<Text
+													style={{
+														flex: 1,
+														fontSize: 16,
+														lineHeight: 21,
+														fontFamily:
+															"Inter_500Medium",
+														color: palette.text,
+													}}>
+													Sponsoriser l’offre
+												</Text>
+												<Switch
+													value={isSponsored}
+													onValueChange={(val) => {
+														setIsSponsored(val);
+														if (!val) {
+															setSponsorshipDuration(
+																null,
+															);
+														} else {
+															setSponsorshipDuration(
+																"1w",
+															);
+															setTimeout(() => {
+																scrollViewRefs.current[3]?.scrollToEnd(
+																	{
+																		animated: true,
+																	},
 																);
-															})}
-														</HStack>
-													</>
-												)}
-											</VStack>
-										</Card>
+															}, 150);
+														}
+													}}
+													trackColor={{
+														false: palette.border,
+														true: palette.warning,
+													}}
+													thumbColor='#ffffff'
+												/>
+											</View>
+											{isSponsored &&
+												Object.entries(
+													SPONSORSHIP_PRICES,
+												).map(([key, price]) => {
+													const active =
+														sponsorshipDuration ===
+														key;
+													return (
+														<View key={key}>
+															<View
+																style={{
+																	height: 1,
+																	marginLeft: 16,
+																	backgroundColor:
+																		palette.border,
+																}}
+															/>
+															<RNPressable
+																onPress={() =>
+																	setSponsorshipDuration(
+																		key,
+																	)
+																}
+																accessibilityRole='radio'
+																accessibilityState={{
+																	selected:
+																		active,
+																}}
+																style={({
+																	pressed,
+																}) => ({
+																	flexDirection:
+																		"row",
+																	alignItems:
+																		"center",
+																	gap: 12,
+																	minHeight: 48,
+																	paddingHorizontal: 16,
+																	backgroundColor:
+																		pressed
+																			? palette.muted20
+																			: "transparent",
+																})}>
+																<Text
+																	style={{
+																		flex: 1,
+																		fontSize: 16,
+																		lineHeight: 21,
+																		fontFamily:
+																			active
+																				? "Inter_500Medium"
+																				: "Inter_400Regular",
+																		color: palette.text,
+																	}}>
+																	{
+																		price.label
+																	}
+																</Text>
+																<Text
+																	style={{
+																		fontSize: 16,
+																		fontFamily:
+																			"Inter_600SemiBold",
+																		color: active
+																			? palette.warning
+																			: palette.muted,
+																	}}>
+																	{price.amountDecimal
+																		.toFixed(
+																			2,
+																		)
+																		.replace(
+																			".",
+																			",",
+																		)}{" "}
+																	€
+																</Text>
+																<View
+																	style={{
+																		width: 20,
+																		alignItems:
+																			"center",
+																	}}>
+																	{active && (
+																		<CheckCircle
+																			size={
+																				20
+																			}
+																			color={
+																				palette.warning
+																			}
+																		/>
+																	)}
+																</View>
+															</RNPressable>
+														</View>
+													);
+												})}
+										</FormSection>
 									)}
 								</VStack>
 							</ScrollView>
