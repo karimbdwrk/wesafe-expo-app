@@ -114,6 +114,13 @@ import { regions } from "@/constants/regions";
 import { createSupabaseClient } from "@/lib/supabase";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import PressableScale from "@/components/PressableScale";
+import Reanimated, {
+	Easing as REasing,
+	useAnimatedStyle,
+	useReducedMotion,
+	useSharedValue,
+	withTiming,
+} from "react-native-reanimated";
 import {
 	FormSection,
 	FormRow,
@@ -268,6 +275,45 @@ const CERTIF_GROUP_LABELS = {
 	surete_aeroportuaire: "Sûreté aéroportuaire",
 	securite_incendie: "Sécurité Incendie",
 	cynophile: "Cynophile",
+};
+
+/** Segment de la barre de progression : se remplit de gauche à droite (ease-out). */
+const ProgressSegment = ({ palette, filled }) => {
+	const reduceMotion = useReducedMotion();
+	const progress = useSharedValue(filled ? 1 : 0);
+	useEffect(() => {
+		const target = filled ? 1 : 0;
+		progress.value = reduceMotion
+			? target
+			: withTiming(target, {
+					duration: 450,
+					easing: REasing.out(REasing.cubic),
+				});
+	}, [filled, reduceMotion]);
+	const fillStyle = useAnimatedStyle(() => ({
+		width: `${progress.value * 100}%`,
+	}));
+	return (
+		<View
+			style={{
+				flex: 1,
+				height: 4,
+				borderRadius: 2,
+				overflow: "hidden",
+				backgroundColor: palette.muted20,
+			}}>
+			<Reanimated.View
+				style={[
+					{
+						height: "100%",
+						borderRadius: 2,
+						backgroundColor: palette.tint,
+					},
+					fillStyle,
+				]}
+			/>
+		</View>
+	);
 };
 
 /** Ligne de récapitulatif : libellé à gauche, valeur à droite (ou en dessous si stacked). */
@@ -2067,17 +2113,10 @@ const PostJob = () => {
 						}}
 						style={{ flexDirection: "row", gap: 6 }}>
 						{STEPS.map((step) => (
-							<View
+							<ProgressSegment
 								key={step.id}
-								style={{
-									flex: 1,
-									height: 4,
-									borderRadius: 2,
-									backgroundColor:
-										step.id <= currentStep
-											? palette.tint
-											: palette.muted20,
-								}}
+								palette={palette}
+								filled={step.id <= currentStep}
 							/>
 						))}
 					</View>
@@ -3891,40 +3930,44 @@ const PostJob = () => {
 																	style={({
 																		pressed,
 																	}) => ({
-																		flexDirection:
-																			"row",
-																		alignItems:
-																			"center",
-																		gap: 8,
-																		minHeight: 52,
-																		paddingHorizontal: 16,
 																		backgroundColor:
 																			pressed
 																				? palette.muted20
 																				: "transparent",
 																	})}>
-																	<Plus
-																		size={
-																			18
-																		}
-																		color={
-																			palette.tint
-																		}
-																		strokeWidth={
-																			2.5
-																		}
-																	/>
-																	<Text
+																	<View
 																		style={{
-																			fontSize: 16,
-																			fontFamily:
-																				"Inter_600SemiBold",
-																			color: palette.tint,
+																			flexDirection:
+																				"row",
+																			alignItems:
+																				"center",
+																			gap: 8,
+																			minHeight: 52,
+																			paddingHorizontal: 16,
 																		}}>
-																		Ajouter
-																		la
-																		vacation
-																	</Text>
+																		<Plus
+																			size={
+																				18
+																			}
+																			color={
+																				palette.tint
+																			}
+																			strokeWidth={
+																				2.5
+																			}
+																		/>
+																		<Text
+																			style={{
+																				fontSize: 16,
+																				fontFamily:
+																					"Inter_600SemiBold",
+																				color: palette.tint,
+																			}}>
+																			Ajouter
+																			la
+																			vacation
+																		</Text>
+																	</View>
 																</RNPressable>
 															</>
 														) : (
@@ -5664,68 +5707,72 @@ const PostJob = () => {
 																style={({
 																	pressed,
 																}) => ({
-																	flexDirection:
-																		"row",
-																	alignItems:
-																		"center",
-																	gap: 12,
-																	minHeight: 48,
-																	paddingHorizontal: 16,
 																	backgroundColor:
 																		pressed
 																			? palette.muted20
 																			: "transparent",
 																})}>
-																<Text
-																	style={{
-																		flex: 1,
-																		fontSize: 16,
-																		lineHeight: 21,
-																		fontFamily:
-																			active
-																				? "Inter_500Medium"
-																				: "Inter_400Regular",
-																		color: palette.text,
-																	}}>
-																	{
-																		price.label
-																	}
-																</Text>
-																<Text
-																	style={{
-																		fontSize: 16,
-																		fontFamily:
-																			"Inter_600SemiBold",
-																		color: active
-																			? palette.warning
-																			: palette.muted,
-																	}}>
-																	{price.amountDecimal
-																		.toFixed(
-																			2,
-																		)
-																		.replace(
-																			".",
-																			",",
-																		)}{" "}
-																	€
-																</Text>
 																<View
 																	style={{
-																		width: 20,
+																		flexDirection:
+																			"row",
 																		alignItems:
 																			"center",
+																		gap: 12,
+																		minHeight: 52,
+																		paddingHorizontal: 16,
 																	}}>
-																	{active && (
-																		<CheckCircle
-																			size={
-																				20
-																			}
-																			color={
-																				palette.warning
-																			}
-																		/>
-																	)}
+																	<Text
+																		style={{
+																			flex: 1,
+																			fontSize: 16,
+																			lineHeight: 21,
+																			fontFamily:
+																				active
+																					? "Inter_500Medium"
+																					: "Inter_400Regular",
+																			color: palette.text,
+																		}}>
+																		{
+																			price.label
+																		}
+																	</Text>
+																	<Text
+																		style={{
+																			fontSize: 16,
+																			fontFamily:
+																				"Inter_600SemiBold",
+																			color: active
+																				? palette.warning
+																				: palette.muted,
+																		}}>
+																		{price.amountDecimal
+																			.toFixed(
+																				2,
+																			)
+																			.replace(
+																				".",
+																				",",
+																			)}{" "}
+																		€
+																	</Text>
+																	<View
+																		style={{
+																			width: 20,
+																			alignItems:
+																				"center",
+																		}}>
+																		{active && (
+																			<CheckCircle
+																				size={
+																					20
+																				}
+																				color={
+																					palette.warning
+																				}
+																			/>
+																		)}
+																	</View>
 																</View>
 															</RNPressable>
 														</View>
