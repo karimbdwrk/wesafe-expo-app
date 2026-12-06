@@ -10,6 +10,7 @@ import {
 	Easing,
 	ActivityIndicator,
 	View,
+	TextInput,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter, Stack } from "expo-router";
@@ -112,6 +113,16 @@ import { regions } from "@/constants/regions";
 import { createSupabaseClient } from "@/lib/supabase";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import PressableScale from "@/components/PressableScale";
+import {
+	FormSection,
+	FormRow,
+	RowInput,
+	PickerRow,
+	FieldNote,
+	PrimaryButton,
+	SheetHeader,
+	CheckRow,
+} from "@/components/FormKit";
 
 const CONTRACT_TYPES = ["CDI", "CDD"];
 const WORK_TIME = ["Temps plein", "Temps partiel"];
@@ -132,6 +143,125 @@ const STEPS = [
 	{ id: 4, title: "Récapitulatif" },
 	// { id: 4, title: "Détails" },
 ];
+
+/**
+ * Feuille de choix groupés (catégorie, diplômes, certifications…) :
+ * sections iOS avec coche, bouton « Valider » optionnel pour le choix multiple.
+ */
+const ChoiceSheet = ({
+	palette,
+	isOpen,
+	onClose,
+	title,
+	groups,
+	isSelected,
+	onToggle,
+	onClear,
+	confirmLabel,
+	onConfirm,
+}) => (
+	<Actionsheet isOpen={isOpen} onClose={onClose}>
+		<ActionsheetBackdrop />
+		<ActionsheetContent
+			style={{
+				backgroundColor: palette.background,
+				maxHeight: "85%",
+				paddingHorizontal: 0,
+				paddingBottom: 0,
+			}}>
+			<ActionsheetDragIndicatorWrapper>
+				<ActionsheetDragIndicator />
+			</ActionsheetDragIndicatorWrapper>
+			<SheetHeader palette={palette} title={title} onClear={onClear} />
+			<ScrollView
+				showsVerticalScrollIndicator={false}
+				style={{ width: "100%" }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingBottom: onConfirm ? 16 : 40,
+					gap: 24,
+				}}>
+				{groups.map((group) => (
+					<FormSection
+						key={group.key}
+						palette={palette}
+						title={group.label}>
+						{group.items.map((item, idx) => (
+							<CheckRow
+								key={item.key}
+								palette={palette}
+								badge={item.badge}
+								label={item.label}
+								selected={isSelected(item)}
+								onPress={() => onToggle(item)}
+								last={idx === group.items.length - 1}
+							/>
+						))}
+					</FormSection>
+				))}
+			</ScrollView>
+			{onConfirm && (
+				<View
+					style={{
+						width: "100%",
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: 32,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					<PrimaryButton
+						palette={palette}
+						label={confirmLabel}
+						onPress={onConfirm}
+					/>
+				</View>
+			)}
+		</ActionsheetContent>
+	</Actionsheet>
+);
+
+/** Regroupe une liste d'éléments par clé de catégorie, dans l'ordre d'apparition. */
+const groupBy = (items, labels) => {
+	const grouped = items.reduce((acc, item) => {
+		if (!acc[item.category]) acc[item.category] = [];
+		acc[item.category].push(item);
+		return acc;
+	}, {});
+	return Object.entries(grouped).map(([key, groupItems]) => ({
+		key,
+		label: labels[key] || key,
+		items: groupItems,
+	}));
+};
+
+const CATEGORY_GROUP_LABELS = {
+	surveillance_humaine: "Surveillance humaine",
+	securite_incendie: "Sécurité Incendie",
+	cynophile: "Cynophile",
+	protection_rapprochee: "Protection Rapprochée",
+	transport_fonds: "Transport de Fonds",
+	videosurveillance: "Vidéosurveillance",
+	surete_aeroportuaire: "Sûreté Aéroportuaire",
+	encadrement: "Encadrement",
+	specialisation: "Spécialisations",
+};
+const DIPLOMA_GROUP_LABELS = {
+	surveillance_humaine: "Surveillance humaine",
+	cynophile: "Cynophile",
+	protection_rapprochee: "Protection rapprochée",
+	videoprotection: "Vidéoprotection",
+	securite_incendie: "Sécurité Incendie",
+};
+const CERTIF_GROUP_LABELS = {
+	secourisme: "Secourisme",
+	habilitation: "Habilitation",
+	evenementiel: "Événementiel",
+	protection_rapprochee: "Protection rapprochée",
+	surete_aeroportuaire: "Sûreté aéroportuaire",
+	securite_incendie: "Sécurité Incendie",
+	cynophile: "Cynophile",
+};
 
 const PostJob = () => {
 	const { user, accessToken, userCompany } = useAuth();
@@ -1927,21 +2057,83 @@ const PostJob = () => {
 													</View>
 												);
 											})()}
-										<Card
-											style={{
-												padding: 20,
-												paddingBottom: 40,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
+										{/* Mise en avant Last Minute */}
+										<FormSection
+											palette={palette}
+											title='Mise en avant'
+											footer={
+												formData.isLastMinute ? (
+													(userCompany?.last_minute_credits ??
+														0) > 0 ? (
+														<FieldNote
+															palette={palette}
+															tone='warning'
+															icon={Zap}>
+															1 crédit Last Minute
+															sera débité (
+															{
+																userCompany.last_minute_credits
+															}{" "}
+															disponible
+															{userCompany.last_minute_credits >
+															1
+																? "s"
+																: ""}
+															).
+														</FieldNote>
+													) : (
+														<View
+															style={{ gap: 6 }}>
+															<FieldNote
+																palette={
+																	palette
+																}
+																tone='danger'
+																icon={Zap}>
+																Aucun crédit
+																disponible :
+																cette annonce
+																sera facturée 5
+																€ avant
+																publication.
+															</FieldNote>
+															<PressableScale
+																onPress={() =>
+																	router.push(
+																		"/buycredits",
+																	)
+																}
+																hitSlop={8}
+																accessibilityRole='link'
+																style={{
+																	alignSelf:
+																		"flex-start",
+																	marginLeft: 20,
+																}}>
+																<Text
+																	style={{
+																		fontSize: 13,
+																		lineHeight: 18,
+																		fontFamily:
+																			"Inter_600SemiBold",
+																		color: palette.tint,
+																	}}>
+																	Acheter des
+																	crédits — 10
+																	crédits pour
+																	30 € (3
+																	€/crédit)
+																</Text>
+															</PressableScale>
+														</View>
+													)
+												) : null
+											}>
+											<View
+												style={{
+													paddingHorizontal: 16,
+													paddingVertical: 12,
+												}}>
 												{/* Dernière minute */}
 												<View
 													style={{
@@ -2020,465 +2212,132 @@ const PostJob = () => {
 														}}
 													/>
 												</View>
-												{/* Avertissement crédits LM */}
-												{formData.isLastMinute && (
-													<Card
-														style={{
-															padding: 12,
-															borderRadius: 10,
-															borderWidth: 1,
-															borderColor:
-																(userCompany?.last_minute_credits ??
-																	0) > 0
-																	? Colors
-																			.light
-																			.warning
-																	: Colors
-																			.dark
-																			.danger,
-															backgroundColor:
-																(userCompany?.last_minute_credits ??
-																	0) > 0
-																	? isDark
-																		? "#451a03"
-																		: "#fffbeb"
-																	: isDark
-																		? "#450a0a"
-																		: "#fef2f2",
-														}}>
-														{(userCompany?.last_minute_credits ??
-															0) > 0 ? (
-															<HStack
-																space='sm'
-																style={{
-																	alignItems:
-																		"flex-start",
-																}}>
-																<Icon
-																	as={Zap}
-																	size='xs'
-																	style={{
-																		color: Colors
-																			.light
-																			.warning,
-																		marginTop: 2,
-																	}}
-																/>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? "#fcd34d"
-																			: "#92400e",
-																		flex: 1,
-																	}}>
-																	1 crédit
-																	Last Minute
-																	sera débité
-																	(
-																	{
-																		userCompany.last_minute_credits
-																	}{" "}
-																	disponible
-																	{userCompany.last_minute_credits >
-																	1
-																		? "s"
-																		: ""}
-																	).
-																</Text>
-															</HStack>
-														) : (
-															<VStack space='xs'>
-																<HStack
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"flex-start",
-																	}}>
-																	<Icon
-																		as={Zap}
-																		size='xs'
-																		style={{
-																			color: Colors
-																				.dark
-																				.danger,
-																			marginTop: 2,
-																		}}
-																	/>
-																	<Text
-																		size='xs'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger,
-																			flex: 1,
-																		}}>
-																		Aucun
-																		crédit
-																		disponible.
-																		Cette
-																		annonce
-																		sera
-																		facturée{" "}
-																		<Text
-																			size='xs'
-																			style={{
-																				fontWeight:
-																					"700",
-																				color: isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger,
-																			}}>
-																			5 €
-																		</Text>{" "}
-																		avant
-																		publication.
-																	</Text>
-																</HStack>
-																<TouchableOpacity
-																	onPress={() =>
-																		router.push(
-																			"/buycredits",
-																		)
-																	}
-																	style={{
-																		alignSelf:
-																			"flex-start",
-																		marginTop: 4,
-																	}}>
-																	<Text
-																		size='xs'
-																		style={{
-																			color: Colors
-																				.light
-																				.tint,
-																			fontWeight:
-																				"600",
-																			textDecorationLine:
-																				"underline",
-																		}}>
-																		Acheter
-																		des
-																		crédits
-																		— 10
-																		crédits
-																		pour 30
-																		€ (3
-																		€/crédit)
-																	</Text>
-																</TouchableOpacity>
-															</VStack>
-														)}
-													</Card>
-												)}
+											</View>
+										</FormSection>
 
-												{/* Titre */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step1Errors.title
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Titre du poste *
-													</Text>
-													<VStack ref={titleInputRef}>
-														<Input
-															variant='outline'
-															size='md'
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	step1Errors.title
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderWidth:
-																	step1Errors.title
-																		? 1.5
-																		: 1,
-															}}>
-															<InputField
-																placeholder='Ex: Agent de sécurité H/F'
-																autoCapitalize='sentences'
-																value={
-																	formData.title
-																}
-																onChangeText={(
-																	value,
-																) =>
-																	updateField(
-																		"title",
-																		value,
-																	)
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		titleInputRef,
-																		0,
-																	)
-																}
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-													</VStack>
-												</VStack>
-
-												{/* Catégorie */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step1Errors.category
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Catégorie *
-													</Text>
-													<TouchableOpacity
-														activeOpacity={0.7}
-														onPress={() =>
-															setShowCategorySheet(
-																true,
+										{/* L'offre : intitulé et catégorie */}
+										<FormSection
+											palette={palette}
+											title='L’offre'
+											footer={
+												step1Errors.title ||
+												step1Errors.category ||
+												step1Errors.description ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Complétez les champs
+														signalés en rouge pour
+														continuer.
+													</FieldNote>
+												) : null
+											}>
+											<FormRow
+												palette={palette}
+												label='Intitulé'
+												required
+												error={step1Errors.title}
+												rowRef={titleInputRef}>
+												<RowInput
+													palette={palette}
+													placeholder='Agent de sécurité H/F'
+													autoCapitalize='sentences'
+													returnKeyType='next'
+													value={formData.title}
+													onChangeText={(value) =>
+														updateField(
+															"title",
+															value,
+														)
+													}
+													onFocus={() =>
+														scrollToInput(
+															titleInputRef,
+															0,
+														)
+													}
+												/>
+											</FormRow>
+											<PickerRow
+												palette={palette}
+												label='Catégorie'
+												required
+												error={step1Errors.category}
+												value={
+													formData.category
+														? getCategoryLabel(
+																formData.category,
 															)
-														}>
-														<Box
-															style={{
-																flexDirection:
-																	"row",
-																alignItems:
-																	"center",
-																justifyContent:
-																	"space-between",
-																padding: 12,
-																borderRadius: 8,
-																borderWidth:
-																	step1Errors.category
-																		? 1.5
-																		: 1,
-																borderColor:
-																	step1Errors.category
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: formData.category
-																			? Colors
-																					.light
-																					.tint
-																			: isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.cardBackground
-																		: Colors
-																				.light
-																				.cardBackground,
-															}}>
-															<Text
-																style={{
-																	flex: 1,
-																	color: formData.category
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	fontWeight:
-																		formData.category
-																			? "600"
-																			: "400",
-																}}>
-																{formData.category
-																	? getCategoryLabel(
-																			formData.category,
-																		)
-																	: "Sélectionnez une catégorie"}
-															</Text>
-															<Icon
-																as={ChevronDown}
-																size='sm'
-																style={{
-																	color: formData.category
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																}}
-															/>
-														</Box>
-													</TouchableOpacity>
-												</VStack>
+														: ""
+												}
+												placeholder='Choisir'
+												onPress={() =>
+													setShowCategorySheet(true)
+												}
+												last
+											/>
+										</FormSection>
 
-												{/* Description */}
-												<VStack space='xs'>
+										{/* Description */}
+										<View ref={descriptionInputRef}>
+											<FormSection
+												palette={palette}
+												title={
 													<Text
-														size='sm'
 														style={{
-															fontWeight: "600",
 															color: step1Errors.description
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
+																? palette.danger
+																: palette.muted,
 														}}>
 														Description du poste *
 													</Text>
-													<VStack
-														ref={
-															descriptionInputRef
-														}>
-														<Textarea
-															size='md'
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	step1Errors.description
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderWidth:
-																	step1Errors.description
-																		? 1.5
-																		: 1,
-																minHeight: 120,
-															}}>
-															<TextareaInput
-																autoCapitalize='sentences'
-																placeholder='Décrivez le poste et les responsabilités...'
-																value={
-																	formData.description
-																}
-																onChangeText={(
-																	value,
-																) =>
-																	updateField(
-																		"description",
-																		value,
-																	)
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		descriptionInputRef,
-																		0,
-																	)
-																}
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Textarea>
-													</VStack>
-												</VStack>
-											</VStack>
-										</Card>
+												}
+												footer={
+													<FieldNote
+														palette={palette}>
+														Missions, contexte du
+														site, profil attendu :
+														plus c’est précis, plus
+														les candidatures sont
+														pertinentes.
+													</FieldNote>
+												}>
+												<TextInput
+													multiline
+													textAlignVertical='top'
+													autoCapitalize='sentences'
+													placeholder='Décrivez le poste et les responsabilités…'
+													placeholderTextColor={
+														palette.muted
+													}
+													value={formData.description}
+													onChangeText={(value) =>
+														updateField(
+															"description",
+															value,
+														)
+													}
+													onFocus={() =>
+														scrollToInput(
+															descriptionInputRef,
+															0,
+														)
+													}
+													style={{
+														minHeight: 140,
+														paddingHorizontal: 16,
+														paddingTop: 14,
+														paddingBottom: 14,
+														fontSize: 16,
+														lineHeight: 22,
+														fontFamily:
+															"Inter_400Regular",
+														color: palette.text,
+													}}
+												/>
+											</FormSection>
+										</View>
 
 										{/* Missions principales */}
 										{/* <Card
@@ -2902,376 +2761,44 @@ const PostJob = () => {
 											</VStack>
 										</Card> */}
 
-										{/* Diplômes requis */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={GraduationCap}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Diplômes requis
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowDiplomaSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.diplomas_required
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.diplomas_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.diplomas_required
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.diplomas_required
-																.length > 0
-																? `${formData.diplomas_required.length} diplôme${formData.diplomas_required.length > 1 ? "s" : ""} sélectionné${formData.diplomas_required.length > 1 ? "s" : ""}`
-																: "Sélectionnez les diplômes requises"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.diplomas_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.diplomas_required
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.diplomas_required.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
+										{/* Qualifications requises */}
+										<FormSection
+											palette={palette}
+											title='Qualifications requises'
+											footer={
+												<FieldNote palette={palette}>
+													Facultatif. Les
+													qualifications choisies
+													s’affichent sur l’offre.
+												</FieldNote>
+											}>
+											<PickerRow
+												palette={palette}
+												label='Diplômes'
+												value={formData.diplomas_required.join(
+													", ",
 												)}
-											</VStack>
-										</Card>
+												placeholder='Aucun'
+												onPress={() =>
+													setShowDiplomaSheet(true)
+												}
+											/>
+											<PickerRow
+												palette={palette}
+												label='Certifications'
+												value={formData.certifications_required.join(
+													", ",
+												)}
+												placeholder='Aucune'
+												onPress={() =>
+													setShowCertificationSheet(
+														true,
+													)
+												}
+												last
+											/>
+										</FormSection>
 
-										{/* Certifications requises */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Award}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Certifications requises
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowCertificationSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.certifications_required
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.certifications_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.certifications_required
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.certifications_required
-																.length > 0
-																? `${formData.certifications_required.length} certification${formData.certifications_required.length > 1 ? "s" : ""} sélectionné${formData.certifications_required.length > 1 ? "s" : ""}`
-																: "Sélectionnez les certifications requis"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.certifications_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData
-													.certifications_required
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.certifications_required.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
-												)}
-											</VStack>
-										</Card>
 										{/* Cartes CNAPS requises */}
 										{/* <Card
 											style={{
@@ -10057,220 +9584,26 @@ const PostJob = () => {
 				</Actionsheet>
 
 				{/* Actionsheet — Catégorie */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showCategorySheet}
-					onClose={() => setShowCategorySheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 17,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								Catégorie du poste
-							</Text>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%" }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 60 }}>
-									{(() => {
-										const CATEGORY_GROUP_LABELS = {
-											surveillance_humaine:
-												"Surveillance humaine",
-											securite_incendie:
-												"Sécurité Incendie",
-											cynophile: "Cynophile",
-											protection_rapprochee:
-												"Protection Rapprochée",
-											transport_fonds:
-												"Transport de Fonds",
-											videosurveillance:
-												"Vidéosurveillance",
-											surete_aeroportuaire:
-												"Sûreté Aéroportuaire",
-											encadrement: "Encadrement",
-											specialisation: "Spécialisations",
-										};
-										const grouped = CATEGORIES.reduce(
-											(acc, cat) => {
-												if (!acc[cat.category])
-													acc[cat.category] = [];
-												acc[cat.category].push(cat);
-												return acc;
-											},
-											{},
-										);
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{CATEGORY_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((cat) => {
-															const isSelected =
-																formData.category ===
-																cat.id;
-															return (
-																<Pressable
-																	key={cat.id}
-																	onPress={() => {
-																		updateField(
-																			"category",
-																			cat.id,
-																		);
-																		setShowCategorySheet(
-																			false,
-																		);
-																	}}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSelected
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSelected
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSelected
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						cat.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSelected
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSelected
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					cat.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowCategorySheet(false)}
+					title='Catégorie du poste'
+					groups={groupBy(
+						CATEGORIES.map((cat) => ({
+							...cat,
+							key: cat.id,
+							badge: cat.acronym,
+							label: cat.name,
+						})),
+						CATEGORY_GROUP_LABELS,
+					)}
+					isSelected={(cat) => formData.category === cat.id}
+					onToggle={(cat) => {
+						updateField("category", cat.id);
+						setShowCategorySheet(false);
+					}}
+				/>
 
 				{/* Actionsheet — Permis de conduire */}
 				<Actionsheet
@@ -10533,531 +9866,100 @@ const PostJob = () => {
 				</Actionsheet>
 
 				{/* Actionsheet — Diplômes requis */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showDiplomaSheet}
-					onClose={() => setShowDiplomaSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Diplômes requis
-								</Text>
-								{formData.diplomas_required.length > 0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												diplomas_required: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 16 }}>
-									{(() => {
-										const DIPLOMA_GROUP_LABELS = {
-											surveillance_humaine:
-												"Surveillance humaine",
-											cynophile: "Cynophile",
-											protection_rapprochee:
-												"Protection rapprochée",
-											videoprotection: "Vidéoprotection",
-											securite_incendie:
-												"Sécurité Incendie",
-										};
-										const grouped = Object.entries(
-											DIPLOMAS,
-										).reduce((acc, [key, d]) => {
-											if (!acc[d.category])
-												acc[d.category] = [];
-											acc[d.category].push({
-												key,
-												...d,
-											});
-											return acc;
-										}, {});
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{DIPLOMA_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((d) => {
-															const isSel =
-																formData.diplomas_required.includes(
-																	d.acronym,
-																);
-															return (
-																<Pressable
-																	key={d.key}
-																	onPress={() =>
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				diplomas_required:
-																					isSel
-																						? prev.diplomas_required.filter(
-																								(
-																									v,
-																								) =>
-																									v !==
-																									d.acronym,
-																							)
-																						: [
-																								...prev.diplomas_required,
-																								d.acronym,
-																							],
-																			}),
-																		)
-																	}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSel
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSel
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSel
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						d.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSel
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSel
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					d.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() => setShowDiplomaSheet(false)}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowDiplomaSheet(false)}
+					title='Diplômes requis'
+					groups={groupBy(
+						Object.entries(DIPLOMAS).map(([key, d]) => ({
+							...d,
+							key,
+							badge: d.acronym,
+							label: d.name,
+						})),
+						DIPLOMA_GROUP_LABELS,
+					)}
+					isSelected={(d) =>
+						formData.diplomas_required.includes(d.acronym)
+					}
+					onToggle={(d) => {
+						const isSel = formData.diplomas_required.includes(
+							d.acronym,
+						);
+						setFormData((prev) => ({
+							...prev,
+							diplomas_required: isSel
+								? prev.diplomas_required.filter(
+										(v) => v !== d.acronym,
+									)
+								: [...prev.diplomas_required, d.acronym],
+						}));
+					}}
+					onClear={
+						formData.diplomas_required.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										diplomas_required: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.diplomas_required.length > 0
+							? `Valider (${formData.diplomas_required.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowDiplomaSheet(false)}
+				/>
 
 				{/* Actionsheet — Certifications requises */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showCertificationSheet}
-					onClose={() => setShowCertificationSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Certifications requises
-								</Text>
-								{formData.certifications_required.length >
-									0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												certifications_required: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 16 }}>
-									{(() => {
-										const CERTIF_GROUP_LABELS = {
-											secourisme: "Secourisme",
-											habilitation: "Habilitation",
-											evenementiel: "Événementiel",
-											protection_rapprochee:
-												"Protection rapprochée",
-											surete_aeroportuaire:
-												"Sûreté aéroportuaire",
-											securite_incendie:
-												"Sécurité Incendie",
-											cynophile: "Cynophile",
-										};
-										const grouped = Object.entries(
-											CERTIFICATIONS,
-										).reduce((acc, [key, c]) => {
-											if (!acc[c.category])
-												acc[c.category] = [];
-											acc[c.category].push({
-												key,
-												...c,
-											});
-											return acc;
-										}, {});
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{CERTIF_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((c) => {
-															const isSel =
-																formData.certifications_required.includes(
-																	c.acronym,
-																);
-															return (
-																<Pressable
-																	key={c.key}
-																	onPress={() =>
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				certifications_required:
-																					isSel
-																						? prev.certifications_required.filter(
-																								(
-																									v,
-																								) =>
-																									v !==
-																									c.acronym,
-																							)
-																						: [
-																								...prev.certifications_required,
-																								c.acronym,
-																							],
-																			}),
-																		)
-																	}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSel
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSel
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSel
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						c.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSel
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSel
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					c.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() =>
-									setShowCertificationSheet(false)
-								}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowCertificationSheet(false)}
+					title='Certifications requises'
+					groups={groupBy(
+						Object.entries(CERTIFICATIONS).map(([key, c]) => ({
+							...c,
+							key,
+							badge: c.acronym,
+							label: c.name,
+						})),
+						CERTIF_GROUP_LABELS,
+					)}
+					isSelected={(c) =>
+						formData.certifications_required.includes(c.acronym)
+					}
+					onToggle={(c) => {
+						const isSel = formData.certifications_required.includes(
+							c.acronym,
+						);
+						setFormData((prev) => ({
+							...prev,
+							certifications_required: isSel
+								? prev.certifications_required.filter(
+										(v) => v !== c.acronym,
+									)
+								: [...prev.certifications_required, c.acronym],
+						}));
+					}}
+					onClear={
+						formData.certifications_required.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										certifications_required: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.certifications_required.length > 0
+							? `Valider (${formData.certifications_required.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowCertificationSheet(false)}
+				/>
 
 				{/* Actionsheet — Cartes CNAPS requises */}
 				<Actionsheet

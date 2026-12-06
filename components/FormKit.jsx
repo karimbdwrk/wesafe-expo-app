@@ -59,6 +59,7 @@ export const FormRow = ({
 	children,
 	rowRef,
 	last,
+	error,
 	minHeight = 52,
 }) => (
 	<View ref={rowRef}>
@@ -75,7 +76,7 @@ export const FormRow = ({
 					width: 112,
 					fontSize: 16,
 					lineHeight: 21,
-					color: palette.text,
+					color: error ? palette.danger : palette.text,
 				}}>
 				{label}
 				{required ? <Text style={{ color: palette.danger }}> *</Text> : null}
@@ -116,6 +117,8 @@ export const PickerRow = ({
 	placeholder,
 	onPress,
 	last,
+	error,
+	required,
 }) => (
 	<Pressable
 		onPress={onPress}
@@ -137,9 +140,10 @@ export const PickerRow = ({
 					width: 112,
 					fontSize: 16,
 					lineHeight: 21,
-					color: palette.text,
+					color: error ? palette.danger : palette.text,
 				}}>
 				{label}
+				{required ? <Text style={{ color: palette.danger }}> *</Text> : null}
 			</Text>
 			<Text
 				numberOfLines={1}
