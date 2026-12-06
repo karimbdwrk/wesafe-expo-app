@@ -9,11 +9,11 @@ import React, {
 import {
 	View,
 	ScrollView,
-	TouchableOpacity,
-	Image,
+	Pressable,
 	Animated,
 	Dimensions,
 } from "react-native";
+import Reanimated, { FadeIn } from "react-native-reanimated";
 import Constants from "expo-constants";
 import {
 	Actionsheet,
@@ -23,11 +23,6 @@ import {
 	ActionsheetDragIndicator,
 } from "@/components/ui/actionsheet";
 import {
-	Avatar,
-	AvatarFallbackText,
-	AvatarImage,
-} from "@/components/ui/avatar";
-import {
 	useRouter,
 	useFocusEffect,
 	Stack,
@@ -35,34 +30,23 @@ import {
 } from "expo-router";
 import SvgQRCode from "react-native-qrcode-svg";
 
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Icon } from "@/components/ui/icon";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Divider } from "@/components/ui/divider";
 import {
 	AlertDialog,
 	AlertDialogBackdrop,
 	AlertDialogContent,
-	AlertDialogHeader,
-	AlertDialogBody,
-	AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 import AvatarUploader from "@/components/AvatarUploader";
+import PressableScale from "@/components/PressableScale";
+import { Skeleton } from "@/components/HomeSection";
 import {
-	IdCard,
-	BookmarkIcon,
+	BookmarkCheck,
 	Briefcase,
 	User,
 	FileText,
 	Signature,
 	Upload,
 	ChevronRight,
-	CheckIcon,
 	QrCode,
 	X,
 	Calendar,
@@ -73,16 +57,16 @@ import {
 	Ruler,
 	Settings,
 	LogOut,
-	BookmarkCheck,
-	MessagesSquare,
 	Mail,
 	Phone,
 	CheckCircle2,
 	Circle,
 	ChevronDown,
+	AlertCircle,
+	PauseCircle,
+	GraduationCap,
+	BadgeCheck,
 } from "lucide-react-native";
-
-import { supabase } from "@/lib/supabase";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
@@ -115,8 +99,7 @@ const resolveLanguageNames = (raw) => {
 			)
 			.map(
 				(code) =>
-					LANGUAGES.find((l) => l.code === String(code))?.name ??
-					String(code),
+					LANGUAGES.find((l) => l.code === String(code))?.name ?? String(code),
 			)
 			.join(", ");
 	} catch {
@@ -124,9 +107,199 @@ const resolveLanguageNames = (raw) => {
 	}
 };
 
-import Logo from "@/components/Logo";
+const formatPhone = (phone) =>
+	phone.startsWith("+33") && phone.length === 12
+		? "+33 " +
+			phone
+				.slice(3)
+				.replace(/(\d)(\d{2})(\d{2})(\d{2})(\d{2})/, "$1 $2 $3 $4 $5")
+		: phone;
+
+const formatLicenses = (raw) => {
+	try {
+		const v = Array.isArray(raw) ? raw : JSON.parse(raw);
+		return Array.isArray(v) ? v.join(", ") : String(v);
+	} catch {
+		return String(raw);
+	}
+};
+
+// Statut du profil → libellé + couleur d'accent (clé de token)
+const PROFILE_STATUS = {
+	pending: { label: "En attente", accent: "warning" },
+	verified: { label: "Vérifié", accent: "success" },
+	rejected: { label: "Refusé", accent: "danger" },
+	suspended: { label: "Suspendu", accent: "muted" },
+};
+
+const SIGNATURE_STATUS = {
+	verified: { label: "Validée", accent: "success" },
+	pending: { label: "En attente", accent: "warning" },
+	rejected: { label: "Refusée", accent: "danger" },
+};
+
+const StatusChip = ({ palette, label, accent, icon: IconCmp }) => (
+	<View
+		style={{
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 4,
+			paddingHorizontal: 8,
+			paddingVertical: 4,
+			borderRadius: 20,
+			backgroundColor: palette[`${accent}20`],
+		}}>
+		{IconCmp && <IconCmp size={12} color={palette[accent]} />}
+		<Text
+			style={{
+				fontSize: 12,
+				lineHeight: 16,
+				fontFamily: "Inter_600SemiBold",
+				color: palette[accent],
+			}}>
+			{label}
+		</Text>
+	</View>
+);
+
+/** Titre de groupe en petites capitales, au-dessus d'une liste groupée. */
+const GroupLabel = ({ palette, children }) => (
+	<Text
+		accessibilityRole='header'
+		style={{
+			fontSize: 13,
+			lineHeight: 18,
+			letterSpacing: 0.2,
+			fontFamily: "Inter_600SemiBold",
+			color: palette.muted,
+			textTransform: "uppercase",
+			marginLeft: 4,
+			marginBottom: 8,
+		}}>
+		{children}
+	</Text>
+);
+
+const groupCard = (palette) => ({
+	backgroundColor: palette.cardBackground,
+	borderRadius: 12,
+	borderWidth: 1,
+	borderColor: palette.border,
+	overflow: "hidden",
+});
+
+/**
+ * Ligne de liste groupée façon Réglages iOS : pastille d'icône, titre,
+ * sous-titre, détail coloré optionnel et chevron. Surlignage au toucher.
+ */
+const ListRow = ({
+	palette,
+	icon: IconCmp,
+	accent = "tint",
+	title,
+	subtitle,
+	detail,
+	detailAccent,
+	onPress,
+	last,
+}) => (
+	<Pressable
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={[title, subtitle, detail].filter(Boolean).join(", ")}
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			<View
+				style={{
+					width: 32,
+					height: 32,
+					borderRadius: 8,
+					backgroundColor: palette[`${accent}20`],
+					alignItems: "center",
+					justifyContent: "center",
+				}}>
+				<IconCmp size={17} color={palette[accent]} />
+			</View>
+			<View style={{ flex: 1, gap: 1 }}>
+				<Text
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						fontFamily: "Inter_500Medium",
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
+				{subtitle ? (
+					<Text
+						numberOfLines={1}
+						style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+						{subtitle}
+					</Text>
+				) : null}
+			</View>
+			{detail ? (
+				<Text
+					style={{
+						fontSize: 14,
+						fontFamily: "Inter_500Medium",
+						color: detailAccent ? palette[detailAccent] : palette.muted,
+					}}>
+					{detail}
+				</Text>
+			) : null}
+			<ChevronRight size={18} color={palette.muted} />
+		</View>
+		{!last && (
+			<View
+				style={{ height: 1, marginLeft: 60, backgroundColor: palette.border }}
+			/>
+		)}
+	</Pressable>
+);
+
+/** Ligne d'information en lecture seule (icône discrète + texte). */
+const InfoLine = ({ palette, icon: IconCmp, children, secondary, last }) => (
+	<View>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "flex-start",
+				gap: 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			<IconCmp size={18} color={palette.muted} style={{ marginTop: 1 }} />
+			<View style={{ flex: 1, gap: 2 }}>
+				<Text style={{ fontSize: 15, lineHeight: 20, color: palette.text }}>
+					{children}
+				</Text>
+				{secondary ? (
+					<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+						{secondary}
+					</Text>
+				) : null}
+			</View>
+		</View>
+		{!last && (
+			<View
+				style={{ height: 1, marginLeft: 46, backgroundColor: palette.border }}
+			/>
+		)}
+	</View>
+);
 
 const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
+	const palette = isDark ? Colors.dark : Colors.light;
 	const items = [
 		{
 			id: "avatar",
@@ -167,9 +340,7 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 		{
 			id: "id_doc",
 			label: "Pièce d'identité",
-			done: ["pending", "verified"].includes(
-				profile?.id_verification_status,
-			),
+			done: ["pending", "verified"].includes(profile?.id_verification_status),
 			onPress: () => router.push("/iddocumentverification"),
 		},
 		{
@@ -191,16 +362,10 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 	const doneCount = items.filter((i) => i.done).length;
 	const progressPercent = Math.round((doneCount / items.length) * 100);
 	const allDone = doneCount === items.length;
-	const progressColor = allDone
-		? Colors.light.success
-		: isDark
-			? Colors.dark.warning
-			: Colors.light.warning;
+	const accent = allDone ? "success" : "warning";
+	const remaining = items.filter((i) => !i.done);
 
 	const [isOpen, setIsOpen] = useState(false);
-	const animHeight = useRef(new Animated.Value(0)).current;
-	const animOpacity = useRef(new Animated.Value(0)).current;
-	const animRotate = useRef(new Animated.Value(0)).current;
 	const animProgress = useRef(new Animated.Value(0)).current;
 
 	useEffect(() => {
@@ -211,227 +376,128 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 		}).start();
 	}, [progressPercent]);
 
-	const toggle = () => {
-		const opening = !isOpen;
-		setIsOpen(opening);
-		Animated.parallel([
-			Animated.timing(animHeight, {
-				toValue: opening ? 1 : 0,
-				duration: 300,
-				useNativeDriver: false,
-			}),
-			Animated.timing(animOpacity, {
-				toValue: opening ? 1 : 0,
-				duration: opening ? 280 : 180,
-				useNativeDriver: false,
-			}),
-			Animated.timing(animRotate, {
-				toValue: opening ? 1 : 0,
-				duration: 300,
-				useNativeDriver: true,
-			}),
-		]).start();
-	};
-
-	const maxHeight = animHeight.interpolate({
-		inputRange: [0, 1],
-		outputRange: [0, 600],
-	});
-
-	const rotateDeg = animRotate.interpolate({
-		inputRange: [0, 1],
-		outputRange: ["0deg", "180deg"],
-	});
-
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textSecondary = isDark ? Colors.dark.muted : Colors.light.muted;
-
 	return (
-		<Card
-			style={{
-				padding: 16,
-				backgroundColor: bg,
-				borderRadius: 12,
-				borderWidth: 1,
-				borderColor: isDark
-					? Colors.dark.warning50
-					: Colors.light.warning50,
-			}}>
-			<VStack space='md'>
-				{/* Header cliquable */}
-				<TouchableOpacity onPress={toggle} activeOpacity={0.7}>
-					<HStack
-						style={{
-							alignItems: "center",
-							justifyContent: "space-between",
-						}}>
-						<VStack space='xs' style={{ flex: 1 }}>
-							<Text
-								size='md'
-								style={{
-									fontWeight: "700",
-									color: isDark
-										? Colors.dark.warning
-										: Colors.light.warning,
-								}}>
-								Complétez votre profil
-							</Text>
-							<Text
-								size='sm'
-								style={{
-									color: isDark
-										? Colors.dark.warning70
-										: Colors.light.warning70,
-								}}>
-								Ces informations sont requises pour activer
-								votre compte
-							</Text>
-						</VStack>
-						<Animated.View
-							style={{
-								marginLeft: 8,
-								transform: [{ rotate: rotateDeg }],
-							}}>
-							<Icon
-								as={ChevronDown}
-								size='md'
-								style={{
-									color: isDark
-										? Colors.dark.warning
-										: Colors.light.warning,
-								}}
-							/>
-						</Animated.View>
-					</HStack>
-				</TouchableOpacity>
-
-				{/* Progress bar — toujours visible */}
-				<VStack space='xs'>
-					<HStack
-						style={{
-							justifyContent: "space-between",
-							alignItems: "center",
-						}}>
+		<View style={groupCard(palette)}>
+			{/* En-tête : titre, progression, bouton d'ouverture */}
+			<Pressable
+				onPress={() => setIsOpen((v) => !v)}
+				accessibilityRole='button'
+				accessibilityState={{ expanded: isOpen }}
+				accessibilityLabel={`Complétez votre profil, ${doneCount} sur ${items.length} complétés`}
+				style={({ pressed }) => ({
+					padding: 16,
+					gap: 12,
+					backgroundColor: pressed ? palette.muted20 : "transparent",
+				})}>
+				<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+					<View style={{ flex: 1, gap: 2 }}>
 						<Text
-							size='xs'
-							style={{ color: textSecondary }}>
-							{doneCount}/{items.length} complétés
+							style={{
+								fontSize: 17,
+								lineHeight: 22,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
+							}}>
+							Complétez votre profil
 						</Text>
 						<Text
-							size='xs'
-							style={{
-								fontWeight: "700",
-								color: progressColor,
-							}}>
-							{progressPercent}%
+							style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+							{allDone
+								? "Tout est prêt, votre profil est en cours de vérification"
+								: `Encore ${remaining.length} étape${remaining.length > 1 ? "s" : ""} pour activer votre compte`}
 						</Text>
-					</HStack>
+					</View>
+					<Text
+						style={{
+							fontSize: 15,
+							fontFamily: "Inter_700Bold",
+							color: palette[accent],
+						}}>
+						{progressPercent}%
+					</Text>
 					<View
 						style={{
-							height: 6,
-							backgroundColor: isDark
-								? Colors.dark.warning20
-								: Colors.light.warning20,
-							borderRadius: 3,
-							overflow: "hidden",
+							transform: [{ rotate: isOpen ? "180deg" : "0deg" }],
 						}}>
-						<Animated.View
-							style={{
-								width: animProgress.interpolate({
-									inputRange: [0, 100],
-									outputRange: ["0%", "100%"],
-								}),
-								height: "100%",
-								backgroundColor: progressColor,
-								borderRadius: 3,
-							}}
-						/>
+						<ChevronDown size={18} color={palette.muted} />
 					</View>
-				</VStack>
-
-				{/* Liste animée */}
-				<Animated.View
+				</View>
+				<View
 					style={{
-						maxHeight,
-						opacity: animOpacity,
+						height: 6,
+						backgroundColor: palette[`${accent}20`],
+						borderRadius: 3,
 						overflow: "hidden",
 					}}>
-					<VStack space='md'>
-						<Divider />
-						<VStack space='xs'>
-							{items.map((item, index) => (
-								<View key={item.id}>
-									<TouchableOpacity
-										onPress={item.onPress}
-										activeOpacity={item.onPress ? 0.7 : 1}
-										disabled={!item.onPress}>
-										<HStack
-											space='sm'
-											style={{
-												alignItems: "center",
-												paddingVertical: 7,
-											}}>
-											<Icon
-												as={
-													item.done
-														? CheckCircle2
-														: Circle
-												}
-												size='md'
-												style={{
-													color: item.done
-														? Colors.light.success
-														: isDark
-															? Colors.dark.muted
-															: "#9ca3af",
-												}}
-											/>
-											<Text
-												size='sm'
-												style={{
-													flex: 1,
-													textDecorationLine:
-														item.done
-															? "line-through"
-															: "none",
-													color: item.done
-														? isDark
-															? Colors.dark.muted
-															: "#9ca3af"
-														: textPrimary,
-												}}>
-												{item.label}
-											</Text>
-											{!item.done && item.onPress && (
-												<Icon
-													as={ChevronRight}
-													size='sm'
-													style={{
-														color: textSecondary,
-													}}
-												/>
-											)}
-										</HStack>
-									</TouchableOpacity>
-									{index < items.length - 1 && (
-										<View
-											style={{
-												height: 1,
-												backgroundColor: isDark
-													? Colors.dark.border
-													: "#f3f4f6",
-												marginLeft: 30,
-											}}
-										/>
-									)}
-								</View>
-							))}
-						</VStack>
-					</VStack>
-				</Animated.View>
-			</VStack>
-		</Card>
+					<Animated.View
+						style={{
+							width: animProgress.interpolate({
+								inputRange: [0, 100],
+								outputRange: ["0%", "100%"],
+							}),
+							height: "100%",
+							backgroundColor: palette[accent],
+							borderRadius: 3,
+						}}
+					/>
+				</View>
+			</Pressable>
+
+			{/* Liste des étapes */}
+			{isOpen && (
+				<Reanimated.View entering={FadeIn.duration(200)}>
+					<View style={{ height: 1, backgroundColor: palette.border }} />
+					{items.map((item, index) => (
+						<Pressable
+							key={item.id}
+							onPress={item.onPress}
+							disabled={!item.onPress}
+							accessibilityRole={item.onPress ? "button" : undefined}
+							accessibilityState={{ checked: item.done }}
+							style={({ pressed }) => ({
+								backgroundColor: pressed ? palette.muted20 : "transparent",
+							})}>
+							<View
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 12,
+									paddingHorizontal: 16,
+									paddingVertical: 12,
+								}}>
+								{item.done ? (
+									<CheckCircle2 size={20} color={palette.success} />
+								) : (
+									<Circle size={20} color={palette.muted} />
+								)}
+								<Text
+									style={{
+										flex: 1,
+										fontSize: 15,
+										lineHeight: 20,
+										color: item.done ? palette.muted : palette.text,
+										textDecorationLine: item.done ? "line-through" : "none",
+									}}>
+									{item.label}
+								</Text>
+								{!item.done && item.onPress && (
+									<ChevronRight size={18} color={palette.muted} />
+								)}
+							</View>
+							{index < items.length - 1 && (
+								<View
+									style={{
+										height: 1,
+										marginLeft: 48,
+										backgroundColor: palette.border,
+									}}
+								/>
+							)}
+						</Pressable>
+					))}
+				</Reanimated.View>
+			)}
+		</View>
 	);
 };
 
@@ -590,67 +656,28 @@ const AccountScreen = () => {
 		}
 	}, [user?.id, accessToken]);
 
-	const skeletonAnim = useRef(new Animated.Value(0.4)).current;
-	useEffect(() => {
-		const pulse = Animated.loop(
-			Animated.sequence([
-				Animated.timing(skeletonAnim, {
-					toValue: 1,
-					duration: 700,
-					useNativeDriver: true,
-				}),
-				Animated.timing(skeletonAnim, {
-					toValue: 0.4,
-					duration: 700,
-					useNativeDriver: true,
-				}),
-			]),
-		);
-		if (loading) pulse.start();
-		else pulse.stop();
-		return () => pulse.stop();
-	}, [loading]);
-
-	const skeletonColor = isDark ? "#374151" : "#e5e7eb";
-
-	const SkeletonBox = ({ width, height, style, borderRadius = 8 }) => (
-		<Animated.View
-			style={[
-				{
-					width,
-					height,
-					borderRadius,
-					backgroundColor: skeletonColor,
-					opacity: skeletonAnim,
-				},
-				style,
-			]}
-		/>
-	);
-
 	const loadAllData = async () => {
 		if (!user?.id) return;
 		try {
 			const supabase = createSupabaseClient(accessToken);
-			const [profileData, cnapsAny, diplomasAny, certsAny] =
-				await Promise.all([
-					getById("profiles", user.id, `*`),
-					supabase
-						.from("user_cnaps_cards")
-						.select("id", { count: "exact", head: true })
-						.eq("user_id", user.id)
-						.in("status", ["pending", "verified"]),
-					supabase
-						.from("user_diplomas")
-						.select("id", { count: "exact", head: true })
-						.eq("user_id", user.id)
-						.in("status", ["pending", "verified"]),
-					supabase
-						.from("user_certifications")
-						.select("id", { count: "exact", head: true })
-						.eq("user_id", user.id)
-						.in("status", ["pending", "verified"]),
-				]);
+			const [profileData, cnapsAny, diplomasAny, certsAny] = await Promise.all([
+				getById("profiles", user.id, `*`),
+				supabase
+					.from("user_cnaps_cards")
+					.select("id", { count: "exact", head: true })
+					.eq("user_id", user.id)
+					.in("status", ["pending", "verified"]),
+				supabase
+					.from("user_diplomas")
+					.select("id", { count: "exact", head: true })
+					.eq("user_id", user.id)
+					.in("status", ["pending", "verified"]),
+				supabase
+					.from("user_certifications")
+					.select("id", { count: "exact", head: true })
+					.eq("user_id", user.id)
+					.in("status", ["pending", "verified"]),
+			]);
 			setProfile(profileData);
 			setHasSubmittedProDoc(
 				(cnapsAny.count ?? 0) > 0 ||
@@ -711,9 +738,7 @@ const AccountScreen = () => {
 						filter: `id=eq.${user?.id}`,
 					},
 					(payload) => {
-						setProfile((prev) =>
-							prev ? { ...prev, ...payload.new } : prev,
-						);
+						setProfile((prev) => (prev ? { ...prev, ...payload.new } : prev));
 					},
 				)
 				.subscribe();
@@ -728,213 +753,280 @@ const AccountScreen = () => {
 		// Ne rien faire ici, le header est défini dans _layout.jsx
 	}, []);
 
-	const ActionCard = ({
-		icon,
-		title,
-		subtitle,
-		onPress,
-		badgeText,
-		badgeColor,
-	}) => (
-		<TouchableOpacity onPress={onPress} activeOpacity={0.7}>
-			<Card
-				style={{
-					padding: 16,
-					backgroundColor: cardBg,
-					borderRadius: 12,
-					borderWidth: 1,
-					borderColor: cardBorder,
-				}}>
-				<HStack
-					style={{
-						alignItems: "center",
-						justifyContent: "space-between",
-					}}>
-					<HStack
-						space='md'
-						style={{ flex: 1, alignItems: "center" }}>
-						<Box
-							style={{
-								width: 40,
-								height: 40,
-								borderRadius: 20,
-								backgroundColor: bg,
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Icon
-								as={icon}
-								size='lg'
-								style={{
-									color: tint,
-								}}
-							/>
-						</Box>
-						<VStack style={{ flex: 1 }} space='xs'>
-							<Text
-								size='md'
-								style={{
-									fontWeight: "600",
-									color: textPrimary,
-								}}>
-								{title}
-							</Text>
-							{subtitle && (
-								<Text
-									size='sm'
-									style={{
-										color: textSecondary,
-									}}>
-									{subtitle}
-								</Text>
-							)}
-						</VStack>
-					</HStack>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						{badgeText && (
-							<Badge
-								size='sm'
-								variant='solid'
-								action={badgeColor || "success"}>
-								<BadgeText>{badgeText}</BadgeText>
-							</Badge>
-						)}
-						<Icon
-							as={ChevronRight}
-							size='lg'
-							style={{
-								color: textSecondary,
-							}}
-						/>
-					</HStack>
-				</HStack>
-			</Card>
-		</TouchableOpacity>
-	);
-
+	const palette = isDark ? Colors.dark : Colors.light;
 	const qrUrl = qrToken ? `wesafe://profile?token=${qrToken}` : "";
+
+	const openQr = () => {
+		setShowQRModal(true);
+		trackActivity(OPEN_QR_MODAL);
+	};
+
+	const profileStatus = PROFILE_STATUS[profile?.profile_status];
+	const signatureStatus = profile?.signature_url
+		? SIGNATURE_STATUS[profile?.signature_status]
+		: null;
+	const documentsStatus =
+		profile?.id_verification_status === "verified" &&
+		profile?.social_security_verification_status === "verified"
+			? { label: "Validés", accent: "success" }
+			: profile?.id_verification_status === "pending" ||
+				  profile?.social_security_verification_status === "pending"
+				? { label: "En attente", accent: "warning" }
+				: null;
+
+	const age = profile?.birthday
+		? Math.floor(
+				(new Date() - new Date(profile.birthday)) /
+					(365.25 * 24 * 60 * 60 * 1000),
+			)
+		: null;
+
+	const infoLines = [
+		profile?.gender && {
+			key: "gender",
+			icon: User,
+			text:
+				profile.gender === "male"
+					? "Homme"
+					: profile.gender === "female"
+						? "Femme"
+						: "Autre",
+		},
+		profile?.birthday && {
+			key: "birthday",
+			icon: Calendar,
+			text: `${new Date(profile.birthday).toLocaleDateString("fr-FR")} · ${age} ans`,
+		},
+		(profile?.height || profile?.weight) && {
+			key: "body",
+			icon: Ruler,
+			text: [
+				profile?.height && `${profile.height} cm`,
+				profile?.weight && `${profile.weight} kg`,
+			]
+				.filter(Boolean)
+				.join(" · "),
+		},
+		(profile?.city || profile?.department || profile?.region) && {
+			key: "location",
+			icon: MapPin,
+			text: [profile?.postcode, profile?.city].filter(Boolean).join(" "),
+			secondary: [profile?.department, profile?.region]
+				.filter(Boolean)
+				.join(", "),
+		},
+		profile?.former_soldier && {
+			key: "soldier",
+			icon: Shield,
+			text: "Ancien militaire",
+		},
+		profile?.driving_licenses &&
+			profile.driving_licenses.length > 0 && {
+				key: "licenses",
+				icon: Car,
+				text: `Permis ${formatLicenses(profile.driving_licenses)}`,
+			},
+		profile?.languages &&
+			profile.languages.length > 0 && {
+				key: "languages",
+				icon: Languages,
+				text: resolveLanguageNames(profile.languages),
+			},
+	].filter(Boolean);
+
+	const profileRows = [
+		{
+			key: "info",
+			icon: User,
+			accent: "tint",
+			title: "Informations personnelles",
+			subtitle: "Identité, coordonnées, mensurations",
+			onPress: () => router.push("/updateprofile"),
+		},
+		{
+			key: "cv",
+			icon: FileText,
+			accent: "info",
+			title: "CV",
+			subtitle: "Expériences et parcours",
+			onPress: () => router.push("/curriculumvitae"),
+		},
+		{
+			key: "signature",
+			icon: Signature,
+			accent: "warning",
+			title: "Signature",
+			subtitle: profile?.signature_url
+				? null
+				: "À créer pour signer vos contrats",
+			detail: signatureStatus?.label,
+			detailAccent: signatureStatus?.accent,
+			onPress: () => router.push("/signature"),
+		},
+		{
+			key: "documents",
+			icon: Upload,
+			accent: "success",
+			title: "Documents",
+			subtitle: "Pièce d'identité et sécurité sociale",
+			detail: documentsStatus?.label,
+			detailAccent: documentsStatus?.accent,
+			onPress: () => router.push("/documents"),
+		},
+		{
+			key: "prodocs",
+			icon: GraduationCap,
+			accent: "tint",
+			title: "Documents professionnels",
+			subtitle: "Carte CNAPS, diplômes, certifications",
+			onPress: () => router.push("/prodocs"),
+		},
+	];
+
+	const activityRows = [
+		{
+			key: "applications",
+			icon: Briefcase,
+			accent: "tint",
+			title: "Candidatures",
+			subtitle: "Suivez l'avancement de vos candidatures",
+			detail:
+				notifCount > 0
+					? `${notifCount} nouveau${notifCount > 1 ? "x" : ""}`
+					: null,
+			detailAccent: "tint",
+			onPress: () => router.push("/applications"),
+		},
+		{
+			key: "wishlist",
+			icon: BookmarkCheck,
+			accent: "warning",
+			title: "Favoris",
+			subtitle: "Les offres que vous avez sauvegardées",
+			onPress: () => router.push("/wishlist"),
+		},
+	];
+
+	const renderRows = (rows) =>
+		rows.map((row, i) => (
+			<ListRow
+				key={row.key}
+				palette={palette}
+				{...row}
+				last={i === rows.length - 1}
+			/>
+		));
 
 	return (
 		<>
 			<Stack.Screen
 				options={{
-					headerStyle: {
-						backgroundColor: bg,
-					},
+					headerStyle: { backgroundColor: palette.background },
 					headerRight: () => (
-						<TouchableOpacity
-							style={{
-								backgroundColor: "transparent",
-							}}
-							onPress={() => {
-								setShowQRModal(true);
-								trackActivity(OPEN_QR_MODAL);
-							}}
-							activeOpacity={0.7}>
-							<Icon
-								as={QrCode}
-								size='xl'
-								style={{
-									color: tint,
-								}}
-							/>
-						</TouchableOpacity>
+						<Pressable
+							onPress={openQr}
+							hitSlop={10}
+							accessibilityRole='button'
+							accessibilityLabel='Afficher mon QR code'
+							style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+							<QrCode size={24} color={palette.tint} />
+						</Pressable>
 					),
 				}}
 			/>
-			<Actionsheet
-				isOpen={showQRModal}
-				onClose={() => setShowQRModal(false)}>
+
+			{/* Feuille QR code */}
+			<Actionsheet isOpen={showQRModal} onClose={() => setShowQRModal(false)}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: cardBg,
-						paddingBottom: 60,
+						backgroundColor: palette.cardBackground,
+						paddingBottom: 48,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
 						<ActionsheetDragIndicator />
 					</ActionsheetDragIndicatorWrapper>
 
-					{/* Header titre + bouton fermer */}
-					<HStack
+					<View
 						style={{
-							width: "100%",
 							alignItems: "center",
-							justifyContent: "center",
-							paddingHorizontal: 10,
-							paddingTop: 24,
+							gap: 4,
+							paddingTop: 16,
 							paddingBottom: 24,
 						}}>
-						<Heading
-							size='md'
+						<Text
 							style={{
-								color: textPrimary,
+								fontSize: 20,
+								lineHeight: 24,
+								letterSpacing: -0.2,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
 							}}>
-							Mon QR Code
-						</Heading>
-					</HStack>
+							Mon QR code
+						</Text>
+						<Text
+							style={{
+								fontSize: 15,
+								lineHeight: 21,
+								color: palette.muted,
+								textAlign: "center",
+							}}>
+							Présentez-le au recruteur pour partager votre profil
+						</Text>
+					</View>
 
-					{/* QR Code */}
 					<View
 						style={{
 							alignItems: "center",
 							width: "100%",
 							paddingHorizontal: 24,
 						}}>
+						{/* Toujours sombre sur blanc : meilleure lecture par les scanners */}
 						<View
 							style={{
-								backgroundColor: isDark ? "#111827" : "#ffffff",
-								borderRadius: 24,
+								backgroundColor: "#FFFFFF",
+								borderRadius: 20,
 								padding: 20,
-								shadowColor: "#000",
-								shadowOpacity: 0.1,
-								shadowRadius: 16,
-								shadowOffset: { width: 0, height: 4 },
-								elevation: 6,
+								borderWidth: 1,
+								borderColor: palette.border,
 							}}>
 							{qrUrl ? (
-								<SvgQRCode
-									value={qrUrl}
-									size={200}
-									color={isDark ? "#f8fafc" : "#111827"}
-									backgroundColor={
-										isDark ? "#111827" : "#ffffff"
-									}
-								/>
+								<Reanimated.View key={qrToken} entering={FadeIn.duration(200)}>
+									<SvgQRCode
+										value={qrUrl}
+										size={208}
+										color='#09090B'
+										backgroundColor='#FFFFFF'
+									/>
+								</Reanimated.View>
 							) : (
 								<View
 									style={{
-										width: 200,
-										height: 200,
+										width: 208,
+										height: 208,
 										justifyContent: "center",
 										alignItems: "center",
 									}}>
-									<Text
-										style={{
-											color: textSecondary,
-											fontSize: 12,
-										}}>
-										Chargement...
-									</Text>
+									<Skeleton width={208} height={208} radius={8} />
 								</View>
 							)}
 						</View>
 
-						{/* Progress bar 30s */}
+						{/* Compte à rebours de 30 s */}
 						<View
 							style={{
-								width: 240,
+								width: 248,
 								height: 4,
-								backgroundColor: cardBorder,
+								backgroundColor: palette.tint20,
 								borderRadius: 2,
-								marginTop: 16,
+								marginTop: 20,
 								overflow: "hidden",
 							}}>
 							<Animated.View
 								style={{
 									height: 4,
 									borderRadius: 2,
-									backgroundColor: textSecondary,
+									backgroundColor: palette.tint,
 									width: progressAnim.interpolate({
 										inputRange: [0, 1],
 										outputRange: ["0%", "100%"],
@@ -942,216 +1034,238 @@ const AccountScreen = () => {
 								}}
 							/>
 						</View>
+						<Text
+							style={{
+								color: palette.muted,
+								fontSize: 13,
+								lineHeight: 18,
+								marginTop: 10,
+								textAlign: "center",
+							}}>
+							Valable 30 secondes · Se renouvelle automatiquement
+						</Text>
 					</View>
-
-					{/* Hint */}
-					<Text
-						style={{
-							color: textSecondary,
-							fontSize: 12,
-							marginTop: 12,
-							marginBottom: 8,
-							textAlign: "center",
-							paddingHorizontal: 24,
-						}}>
-						Code valable 30 secondes • Se renouvelle automatiquement
-					</Text>
 				</ActionsheetContent>
 			</Actionsheet>
-			<Box
-				style={{
-					flex: 1,
-					backgroundColor: bg,
-				}}>
+
+			<View style={{ flex: 1, backgroundColor: palette.background }}>
 				<ScrollView
 					style={{ flex: 1 }}
 					contentContainerStyle={{
-						padding: 10,
-						paddingBottom: 30,
-						paddingTop: 15,
+						paddingHorizontal: 20,
+						paddingTop: 16,
+						paddingBottom: 48,
 					}}>
-					{loading ? (
-						<VStack space='2xl'>
-							{/* Skeleton Profile Header */}
-							<Card
-								style={{
-									padding: 20,
-									backgroundColor: cardBg,
-									borderRadius: 12,
-									borderWidth: 1,
-									borderColor: cardBorder,
-								}}>
-								<VStack
-									space='lg'
-									style={{ alignItems: "center" }}>
-									<SkeletonBox
-										width={100}
-										height={100}
-										borderRadius={50}
-									/>
-									<Divider />
-									<VStack
-										space='sm'
-										style={{
-											width: "100%",
-											alignItems: "flex-start",
-										}}>
-										<SkeletonBox width='60%' height={18} />
-										<SkeletonBox
-											width='45%'
-											height={14}
-											style={{ marginTop: 4 }}
-										/>
-										<SkeletonBox
-											width='35%'
-											height={14}
-											style={{ marginTop: 4 }}
-										/>
-									</VStack>
-									<Divider />
-									<VStack
-										space='sm'
-										style={{ width: "100%" }}>
-										<SkeletonBox width='50%' height={13} />
-										<SkeletonBox width='40%' height={13} />
-										<SkeletonBox width='55%' height={13} />
-									</VStack>
-								</VStack>
-							</Card>
-
-							{/* Skeleton Actions rapides */}
-							<VStack space='md'>
-								<SkeletonBox
-									width='40%'
-									height={18}
-									style={{ marginBottom: 4 }}
-								/>
-								{[1, 2, 3, 4, 5].map((i) => (
-									<Card
-										key={i}
-										style={{
-											padding: 16,
-											backgroundColor: cardBg,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: cardBorder,
-										}}>
-										<HStack
-											space='md'
-											style={{ alignItems: "center" }}>
-											<SkeletonBox
-												width={40}
-												height={40}
-												borderRadius={20}
-											/>
-											<VStack
-												space='xs'
-												style={{ flex: 1 }}>
-												<SkeletonBox
-													width='55%'
-													height={14}
-												/>
-												<SkeletonBox
-													width='40%'
-													height={12}
-													style={{ marginTop: 4 }}
-												/>
-											</VStack>
-											<SkeletonBox
-												width={20}
-												height={20}
-												borderRadius={4}
-											/>
-										</HStack>
-									</Card>
-								))}
-							</VStack>
-						</VStack>
+					{loading && !profile ? (
+						<View style={{ gap: 28 }}>
+							<View style={{ alignItems: "center", gap: 12 }}>
+								<Skeleton width={104} height={104} radius={52} />
+								<Skeleton width={180} height={24} radius={8} />
+								<Skeleton width={140} height={14} />
+							</View>
+							<Skeleton width='100%' height={64} radius={12} />
+							{[3, 5, 2].map((count, g) => (
+								<View
+									key={g}
+									style={{ ...groupCard(palette), padding: 16, gap: 20 }}>
+									{Array.from({ length: count }).map((_, i) => (
+										<View
+											key={i}
+											style={{
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 12,
+											}}>
+											<Skeleton width={32} height={32} radius={8} />
+											<View style={{ flex: 1, gap: 6 }}>
+												<Skeleton width='55%' height={14} />
+												<Skeleton width='40%' height={12} />
+											</View>
+										</View>
+									))}
+								</View>
+							))}
+						</View>
 					) : (
-						<VStack space='2xl'>
-							{/* Bannière rejet */}
-							{profile?.profile_status === "rejected" && (
-								<Card
+						<Reanimated.View
+							entering={FadeIn.duration(200)}
+							style={{ gap: 28 }}>
+							{/* === Identité === */}
+							<View style={{ alignItems: "center", gap: 12 }}>
+								<View
 									style={{
-										padding: 16,
-										backgroundColor: isDark
-											? "#450a0a"
-											: "#fef2f2",
-										borderRadius: 12,
-										borderWidth: 1,
-										borderColor: isDark
-											? "#7f1d1d"
-											: "#fecaca",
+										alignItems: "center",
+										justifyContent: "center",
+										height: 120,
+										width: 120,
 									}}>
-									<VStack space='xs'>
+									<AvatarUploader image={image} />
+								</View>
+								<View style={{ alignItems: "center", gap: 8 }}>
+									<Text
+										accessibilityRole='header'
+										style={{
+											fontSize: 26,
+											lineHeight: 32,
+											letterSpacing: -0.5,
+											fontFamily: "Inter_700Bold",
+											color: palette.text,
+											textAlign: "center",
+										}}>
+										{[profile?.firstname, profile?.lastname]
+											.filter(Boolean)
+											.join(" ")}
+									</Text>
+									{profileStatus && (
+										<StatusChip
+											palette={palette}
+											label={profileStatus.label}
+											accent={profileStatus.accent}
+											icon={
+												profile?.profile_status === "verified"
+													? BadgeCheck
+													: null
+											}
+										/>
+									)}
+								</View>
+								{(profile?.email || profile?.phone) && (
+									<View style={{ alignItems: "center", gap: 4 }}>
+										{profile?.email ? (
+											<View
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 6,
+												}}>
+												<Mail size={14} color={palette.muted} />
+												<Text
+													style={{
+														fontSize: 14,
+														lineHeight: 20,
+														color: palette.muted,
+													}}>
+													{profile.email}
+												</Text>
+											</View>
+										) : null}
+										{profile?.phone ? (
+											<View
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 6,
+												}}>
+												<Phone size={14} color={palette.muted} />
+												<Text
+													style={{
+														fontSize: 14,
+														lineHeight: 20,
+														color: palette.muted,
+													}}>
+													{formatPhone(profile.phone)}
+												</Text>
+											</View>
+										) : null}
+									</View>
+								)}
+								{eligibleJobs.length > 0 && (
+									<View
+										style={{
+											flexDirection: "row",
+											flexWrap: "wrap",
+											justifyContent: "center",
+											gap: 6,
+											marginTop: 4,
+										}}>
+										{eligibleJobs.map((job) => (
+											<StatusChip
+												key={job.id}
+												palette={palette}
+												label={job.acronym}
+												accent='tint'
+											/>
+										))}
+									</View>
+								)}
+							</View>
+
+							{/* === Bannières de statut === */}
+							{profile?.profile_status === "rejected" && (
+								<View
+									style={{
+										flexDirection: "row",
+										gap: 12,
+										padding: 16,
+										borderRadius: 12,
+										backgroundColor: palette.danger20,
+									}}>
+									<AlertCircle
+										size={20}
+										color={palette.danger}
+										style={{ marginTop: 1 }}
+									/>
+									<View style={{ flex: 1, gap: 4 }}>
 										<Text
 											style={{
-												fontWeight: "700",
-												color: isDark
-													? "#fca5a5"
-													: "#b91c1c",
-												fontSize: 14,
+												fontSize: 15,
+												lineHeight: 20,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.danger,
 											}}>
 											Votre profil a été refusé
 										</Text>
 										{profile?.reject_message ? (
 											<Text
 												style={{
-													color: isDark
-														? "#fca5a5"
-														: "#dc2626",
-													fontSize: 13,
+													fontSize: 14,
+													lineHeight: 20,
+													color: palette.text,
 												}}>
 												{profile.reject_message}
 											</Text>
 										) : null}
-									</VStack>
-								</Card>
+									</View>
+								</View>
 							)}
-
-							{/* Bannière suspension */}
 							{profile?.profile_status === "suspended" && (
-								<Card
+								<View
 									style={{
+										flexDirection: "row",
+										gap: 12,
 										padding: 16,
-										backgroundColor: bg,
 										borderRadius: 12,
-										borderWidth: 1,
-										borderColor: cardBorder,
+										backgroundColor: palette.muted20,
 									}}>
-									<VStack space='xs'>
+									<PauseCircle
+										size={20}
+										color={palette.text}
+										style={{ marginTop: 1 }}
+									/>
+									<View style={{ flex: 1, gap: 4 }}>
 										<Text
 											style={{
-												fontWeight: "700",
-												color: textPrimary,
-												fontSize: 14,
+												fontSize: 15,
+												lineHeight: 20,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.text,
 											}}>
 											Votre compte a été suspendu
 										</Text>
-										{profile?.suspend_message ? (
-											<Text
-												style={{
-													color: textSecondary,
-													fontSize: 13,
-												}}>
-												{profile.suspend_message}
-											</Text>
-										) : (
-											<Text
-												style={{
-													color: textSecondary,
-													fontSize: 13,
-												}}>
-												Contactez le support pour plus
-												d'informations :
-												support@wesafe.fr
-											</Text>
-										)}
-									</VStack>
-								</Card>
+										<Text
+											style={{
+												fontSize: 14,
+												lineHeight: 20,
+												color: palette.muted,
+											}}>
+											{profile?.suspend_message ||
+												"Contactez le support pour plus d'informations : support@wesafe.fr"}
+										</Text>
+									</View>
+								</View>
 							)}
 
-							{/* Todo list complétion profil */}
+							{/* === Complétion du profil === */}
 							{profile?.profile_status !== "verified" && (
 								<CandidateTodoList
 									profile={profile}
@@ -1161,857 +1275,239 @@ const AccountScreen = () => {
 								/>
 							)}
 
-							{/* Profile Header Card */}
-							<Card
+							{/* === QR code === */}
+							<PressableScale
+								onPress={openQr}
+								accessibilityRole='button'
+								accessibilityLabel='Afficher mon QR code'
 								style={{
-									padding: 20,
-									backgroundColor: cardBg,
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 14,
+									padding: 16,
 									borderRadius: 12,
-									borderWidth: 1,
-									borderColor: cardBorder,
+									backgroundColor: palette.tint,
 								}}>
-								<VStack
-									space='lg'
-									style={{ alignItems: "center" }}>
-									{/* Avatar Section - Centré et cliquable */}
-									<VStack
-										space='md'
-										style={{
-											alignItems: "center",
-											justifyContent: "center",
-											height: 120,
-											width: 120,
-											// backgroundColor: "pink",
-										}}>
-										<AvatarUploader image={image} />
-									</VStack>
-
-									<Divider />
-
-									<HStack
-										style={{
-											alignItems: "center",
-											justifyContent: "space-between",
-										}}>
-										<VStack style={{ flex: 1 }} space='xs'>
-											<HStack
-												space='sm'
-												style={{
-													justifyContent:
-														"space-between",
-													alignItems: "center",
-												}}>
-												<Text
-													size='lg'
-													style={{
-														fontWeight: "600",
-														color: textPrimary,
-													}}>
-													{profile?.firstname}{" "}
-													{profile?.lastname}
-												</Text>
-												{profile?.profile_status ===
-													"pending" && (
-													<Badge
-														size='sm'
-														variant='solid'
-														action='warning'>
-														<BadgeText>
-															En attente
-														</BadgeText>
-													</Badge>
-												)}
-												{profile?.profile_status ===
-													"verified" && (
-													<Badge
-														size='sm'
-														variant='solid'
-														action='success'>
-														<BadgeIcon
-															as={IdCard}
-															className='mr-1'
-														/>
-														<BadgeText>
-															Vérifié
-														</BadgeText>
-													</Badge>
-												)}
-												{profile?.profile_status ===
-													"rejected" && (
-													<Badge
-														size='sm'
-														variant='solid'
-														action='error'>
-														<BadgeText>
-															Refusé
-														</BadgeText>
-													</Badge>
-												)}
-												{profile?.profile_status ===
-													"suspended" && (
-													<Badge
-														size='sm'
-														variant='solid'
-														action='muted'>
-														<BadgeText>
-															Suspendu
-														</BadgeText>
-													</Badge>
-												)}
-											</HStack>
-											{profile?.email && (
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Mail}
-														size='sm'
-														style={{
-															color: textSecondary,
-														}}
-													/>
-													<Text
-														size='sm'
-														style={{
-															color: textSecondary,
-														}}>
-														{profile.email}
-													</Text>
-												</HStack>
-											)}
-											{profile?.phone && (
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Phone}
-														size='sm'
-														style={{
-															color: textSecondary,
-														}}
-													/>
-													<Text
-														size='sm'
-														style={{
-															color: textSecondary,
-														}}>
-														{profile.phone.startsWith(
-															"+33",
-														) &&
-														profile.phone.length ===
-															12
-															? "+33 " +
-																profile.phone
-																	.slice(3)
-																	.replace(
-																		/(\d)(\d{2})(\d{2})(\d{2})(\d{2})/,
-																		"$1 $2 $3 $4 $5",
-																	)
-															: profile.phone}
-													</Text>
-												</HStack>
-											)}
-											{eligibleJobs.length > 0 && (
-												<HStack
-													space='xs'
-													style={{
-														flexWrap: "wrap",
-														marginTop: 6,
-													}}>
-													{eligibleJobs.map((job) => (
-														<Badge
-															key={job.id}
-															size='sm'
-															variant='solid'
-															action='success'>
-															<BadgeIcon
-																as={IdCard}
-																className='mr-1'
-															/>
-															<BadgeText>
-																{job.acronym}
-															</BadgeText>
-														</Badge>
-													))}
-												</HStack>
-											)}
-										</VStack>
-									</HStack>
-
-									<Divider />
-
-									{/* Informations personnelles */}
-									<VStack
-										space='md'
-										style={{ width: "100%" }}>
-										{profile?.gender && (
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={User}
-													size='sm'
-													style={{
-														color: textSecondary,
-													}}
-												/>
-												<Text
-													size='sm'
-													style={{
-														color: textPrimary,
-													}}>
-													{profile.gender === "male"
-														? "Homme"
-														: profile.gender ===
-															  "female"
-															? "Femme"
-															: "Autre"}
-												</Text>
-											</HStack>
-										)}
-
-										{profile?.birthday && (
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={Calendar}
-													size='sm'
-													style={{
-														color: textSecondary,
-													}}
-												/>
-												<Text
-													size='sm'
-													style={{
-														color: textPrimary,
-													}}>
-													{new Date(
-														profile.birthday,
-													).toLocaleDateString(
-														"fr-FR",
-													)}
-												</Text>
-												<Text
-													size='sm'
-													style={{
-														color: textSecondary,
-													}}>
-													(
-													{Math.floor(
-														(new Date() -
-															new Date(
-																profile.birthday,
-															)) /
-															(365.25 *
-																24 *
-																60 *
-																60 *
-																1000),
-													)}{" "}
-													ans)
-												</Text>
-											</HStack>
-										)}
-
-										{(profile?.height ||
-											profile?.weight) && (
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={Ruler}
-													size='sm'
-													style={{
-														color: textSecondary,
-													}}
-												/>
-												<Text
-													size='sm'
-													style={{
-														color: textPrimary,
-													}}>
-													{profile?.height &&
-														`${profile.height} cm`}
-													{profile?.height &&
-														profile?.weight &&
-														" • "}
-													{profile?.weight &&
-														`${profile.weight} kg`}
-												</Text>
-											</HStack>
-										)}
-
-										{(profile?.city ||
-											profile?.department ||
-											profile?.region) && (
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "flex-start",
-												}}>
-												<Icon
-													as={MapPin}
-													size='sm'
-													style={{
-														color: textSecondary,
-														marginTop: 2,
-													}}
-												/>
-												<VStack style={{ flex: 1 }}>
-													<Text
-														size='sm'
-														style={{
-															color: textPrimary,
-														}}>
-														{[
-															profile?.postcode,
-															profile?.city,
-														]
-															.filter(Boolean)
-															.join(" ")}
-													</Text>
-													{(profile?.department ||
-														profile?.region) && (
-														<Text
-															size='xs'
-															style={{
-																color: textSecondary,
-															}}>
-															{[
-																profile?.department,
-																profile?.region,
-															]
-																.filter(Boolean)
-																.join(", ")}
-														</Text>
-													)}
-												</VStack>
-											</HStack>
-										)}
-
-										{profile?.former_soldier && (
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={Shield}
-													size='sm'
-													style={{
-														color: textSecondary,
-													}}
-												/>
-												<Text
-													size='sm'
-													style={{
-														color: textPrimary,
-													}}>
-													Ancien militaire
-												</Text>
-											</HStack>
-										)}
-
-										{profile?.driving_licenses &&
-											profile.driving_licenses.length >
-												0 && (
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Car}
-														size='sm'
-														style={{
-															color: textSecondary,
-														}}
-													/>
-													<Text
-														size='sm'
-														style={{
-															color: textPrimary,
-														}}>
-														Permis{" "}
-														{(() => {
-															try {
-																const v = Array.isArray(profile.driving_licenses)
-																	? profile.driving_licenses
-																	: JSON.parse(profile.driving_licenses);
-																return Array.isArray(v) ? v.join(", ") : String(v);
-															} catch {
-																return String(profile.driving_licenses);
-															}
-														})()}
-													</Text>
-												</HStack>
-											)}
-
-										{profile?.languages &&
-											profile.languages.length > 0 && (
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Languages}
-														size='sm'
-														style={{
-															color: textSecondary,
-														}}
-													/>
-													<Text
-														size='sm'
-														style={{
-															color: textPrimary,
-														}}>
-														{resolveLanguageNames(profile.languages)}
-													</Text>
-												</HStack>
-											)}
-									</VStack>
-
-									{profile?.qualifications &&
-										profile.qualifications.length > 0 && (
-											<>
-												<Divider />
-												<HStack
-													space='sm'
-													style={{
-														flexWrap: "wrap",
-													}}>
-													{profile.qualifications.map(
-														(qual, index) => (
-															<Badge
-																key={index}
-																size='sm'>
-																<BadgeIcon
-																	as={IdCard}
-																	className='mr-1'
-																/>
-																<BadgeText>
-																	{qual}
-																</BadgeText>
-															</Badge>
-														),
-													)}
-												</HStack>
-											</>
-										)}
-
-								</VStack>
-							</Card>
-
-							{/* Navigation Cards */}
-							<VStack space='lg'>
-								<Text
-									size='lg'
+								<View
 									style={{
-										fontWeight: "600",
-										color: textPrimary,
-									}}>
-									Actions rapides
-								</Text>
-
-								<ActionCard
-									icon={User}
-									title='Informations personnelles'
-									subtitle='Modifiez votre profil'
-									onPress={() =>
-										router.push("/updateprofile")
-									}
-								/>
-								<ActionCard
-									icon={FileText}
-									title='CV'
-									subtitle='Gérez votre curriculum vitae'
-									onPress={() =>
-										router.push("/curriculumvitae")
-									}
-								/>
-
-								<ActionCard
-									icon={Signature}
-									title='Signature'
-									subtitle='Créez votre signature'
-									onPress={() => router.push("/signature")}
-									badgeText={
-										!profile?.signature_url
-											? null
-											: profile?.signature_status ===
-												  "verified"
-												? "Validée"
-												: profile?.signature_status ===
-													  "pending"
-													? "En attente"
-													: profile?.signature_status ===
-														  "rejected"
-														? "Refusée"
-														: null
-									}
-									badgeColor={
-										profile?.signature_status === "verified"
-											? "success"
-											: profile?.signature_status ===
-												  "pending"
-												? "warning"
-												: profile?.signature_status ===
-													  "rejected"
-													? "error"
-													: undefined
-									}
-								/>
-
-								<ActionCard
-									icon={Upload}
-									title='Documents'
-									subtitle="Documents d'identité et sécurité sociale"
-									onPress={() => router.push("/documents")}
-									badgeText={
-										profile?.id_verification_status ===
-											"verified" &&
-										profile?.social_security_verification_status ===
-											"verified"
-											? "Validés"
-											: profile?.id_verification_status ===
-														"pending" ||
-												  profile?.social_security_verification_status ===
-														"pending"
-												? "En attente"
-												: null
-									}
-									badgeColor={
-										profile?.id_verification_status ===
-											"verified" &&
-										profile?.social_security_verification_status ===
-											"verified"
-											? "success"
-											: profile?.id_verification_status ===
-														"pending" ||
-												  profile?.social_security_verification_status ===
-														"pending"
-												? "warning"
-												: undefined
-									}
-								/>
-								<ActionCard
-									icon={FileText}
-									title='Documents professionnels'
-									subtitle='Cartes professionnelles, diplômes, attestations...'
-									onPress={() => router.push("/prodocs")}
-								/>
-								<Divider style={{ marginVertical: 16 }} />
-
-								<ActionCard
-									icon={BookmarkCheck}
-									title='Liste de souhaits'
-									subtitle='Vos missions favorites'
-									onPress={() => router.push("/wishlist")}
-								/>
-
-								<ActionCard
-									icon={Briefcase}
-									title='Candidatures'
-									subtitle='Suivez vos candidatures'
-									onPress={() => router.push("/applications")}
-								/>
-
-								<Divider style={{ marginVertical: 16 }} />
-
-								{/* <TouchableOpacity
-									onPress={openSupportSheet}
-									activeOpacity={0.7}>
-									<Card
-										style={{
-											padding: 16,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<HStack
-											style={{
-												alignItems: "center",
-												justifyContent: "space-between",
-											}}>
-											<HStack
-												space='md'
-												style={{
-													flex: 1,
-													alignItems: "center",
-												}}>
-												<Box
-													style={{
-														width: 40,
-														height: 40,
-														borderRadius: 20,
-														backgroundColor: isDark
-															? Colors.dark
-																	.background
-															: Colors.light
-																	.background,
-														justifyContent:
-															"center",
-														alignItems: "center",
-													}}>
-													<Icon
-														as={MessagesSquare}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-												</Box>
-												<VStack
-													style={{ flex: 1 }}
-													space='xs'>
-													<HStack
-														space='xs'
-														style={{
-															alignItems:
-																"center",
-														}}>
-														<Text
-															size='md'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Messagerie de
-															support
-														</Text>
-														{supportUnreadCount >
-															0 && (
-															<Box
-																style={{
-																	marginLeft: 4,
-																	minWidth: 18,
-																	height: 18,
-																	borderRadius: 9,
-																	paddingHorizontal: 5,
-																	justifyContent:
-																		"center",
-																	alignItems:
-																		"center",
-																	backgroundColor:
-																		"#ef4444",
-																}}>
-																<Text
-																	style={{
-																		color: "#fff",
-																		fontSize: 10,
-																		fontWeight:
-																			"700",
-																		lineHeight: 14,
-																	}}>
-																	{
-																		supportUnreadCount
-																	}
-																</Text>
-															</Box>
-														)}
-													</HStack>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Contacter le support
-														WeSafe
-													</Text>
-												</VStack>
-											</HStack>
-											<Icon
-												as={ChevronRight}
-												size='lg'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}
-											/>
-										</HStack>
-									</Card>
-								</TouchableOpacity> */}
-
-								<ActionCard
-									icon={Settings}
-									title='Paramètres'
-									subtitle="Paramètres de l'application"
-									onPress={() => router.push("/settings")}
-								/>
-								<Divider style={{ marginVertical: 16 }} />
-								<TouchableOpacity
-									onPress={() => setShowLogoutDialog(true)}
-									activeOpacity={0.7}
-									style={{
-										marginTop: 8,
-										flexDirection: "row",
+										width: 40,
+										height: 40,
+										borderRadius: 10,
+										backgroundColor: "#FFFFFF33",
 										alignItems: "center",
 										justifyContent: "center",
-										gap: 8,
-										borderWidth: 1,
-										borderColor: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-										backgroundColor: cardBg,
-										borderRadius: 10,
-										height: 48,
 									}}>
-									<Icon
-										as={LogOut}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-										}}
-									/>
+									<QrCode size={22} color='#FFFFFF' />
+								</View>
+								<View style={{ flex: 1, gap: 2 }}>
 									<Text
 										style={{
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-											fontSize: 15,
+											fontSize: 16,
+											lineHeight: 21,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
-										Déconnexion
+										Mon QR code
 									</Text>
-								</TouchableOpacity>
-							</VStack>
-						</VStack>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											color: "#FFFFFFCC",
+										}}>
+										À présenter au recruteur sur place
+									</Text>
+								</View>
+								<ChevronRight size={20} color='#FFFFFF' />
+							</PressableScale>
+
+							{/* === Mes informations === */}
+							{infoLines.length > 0 && (
+								<View>
+									<GroupLabel palette={palette}>Mes informations</GroupLabel>
+									<View style={groupCard(palette)}>
+										{infoLines.map((line, i) => (
+											<InfoLine
+												key={line.key}
+												palette={palette}
+												icon={line.icon}
+												secondary={line.secondary}
+												last={i === infoLines.length - 1}>
+												{line.text}
+											</InfoLine>
+										))}
+									</View>
+									{profile?.qualifications &&
+										profile.qualifications.length > 0 && (
+											<View
+												style={{
+													flexDirection: "row",
+													flexWrap: "wrap",
+													gap: 6,
+													marginTop: 12,
+												}}>
+												{profile.qualifications.map((qual, index) => (
+													<StatusChip
+														key={index}
+														palette={palette}
+														label={qual}
+														accent='muted'
+													/>
+												))}
+											</View>
+										)}
+								</View>
+							)}
+
+							{/* === Mon profil === */}
+							<View>
+								<GroupLabel palette={palette}>Mon profil</GroupLabel>
+								<View style={groupCard(palette)}>
+									{renderRows(profileRows)}
+								</View>
+							</View>
+
+							{/* === Activité === */}
+							<View>
+								<GroupLabel palette={palette}>Activité</GroupLabel>
+								<View style={groupCard(palette)}>
+									{renderRows(activityRows)}
+								</View>
+							</View>
+
+							{/* === Application === */}
+							<View>
+								<GroupLabel palette={palette}>Application</GroupLabel>
+								<View style={groupCard(palette)}>
+									{renderRows([
+										{
+											key: "settings",
+											icon: Settings,
+											accent: "muted",
+											title: "Paramètres",
+											subtitle: "Notifications, thème, compte",
+											onPress: () => router.push("/settings"),
+										},
+									])}
+								</View>
+							</View>
+
+							{/* === Déconnexion === */}
+							<Pressable
+								onPress={() => setShowLogoutDialog(true)}
+								accessibilityRole='button'
+								style={({ pressed }) => ({
+									...groupCard(palette),
+									height: 52,
+									flexDirection: "row",
+									alignItems: "center",
+									justifyContent: "center",
+									gap: 8,
+									backgroundColor: pressed
+										? palette.muted20
+										: palette.cardBackground,
+								})}>
+								<LogOut size={18} color={palette.danger} />
+								<Text
+									style={{
+										fontSize: 16,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.danger,
+									}}>
+									Se déconnecter
+								</Text>
+							</Pressable>
+						</Reanimated.View>
 					)}
 				</ScrollView>
 
-				{/* Modal de confirmation de déconnexion */}
+				{/* Confirmation de déconnexion */}
 				<AlertDialog
 					isOpen={showLogoutDialog}
 					onClose={() => setShowLogoutDialog(false)}>
 					<AlertDialogBackdrop />
 					<AlertDialogContent
 						style={{
-							backgroundColor: cardBg,
-							borderRadius: 12,
+							backgroundColor: palette.cardBackground,
+							borderRadius: 20,
+							borderWidth: 1,
+							borderColor: palette.border,
 							padding: 24,
 						}}>
-						<AlertDialogHeader>
-							<Heading
-								size='lg'
-								style={{
-									color: textPrimary,
-								}}>
-								Déconnexion
-							</Heading>
-						</AlertDialogHeader>
-						<AlertDialogBody>
+						<View style={{ alignItems: "center", gap: 8 }}>
 							<Text
 								style={{
-									color: textPrimary,
-									marginTop: 8,
+									fontSize: 20,
+									lineHeight: 24,
+									letterSpacing: -0.2,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+									textAlign: "center",
 								}}>
-								Êtes-vous sûr de vouloir vous déconnecter ?
+								Se déconnecter ?
 							</Text>
-						</AlertDialogBody>
-						<AlertDialogFooter style={{ marginTop: 24 }}>
-							<HStack space='md' style={{ width: "100%" }}>
-								<TouchableOpacity
-									onPress={() => setShowLogoutDialog(false)}
-									activeOpacity={0.7}
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									textAlign: "center",
+								}}>
+								Vous devrez saisir à nouveau vos identifiants pour accéder à
+								votre compte.
+							</Text>
+						</View>
+						<View style={{ flexDirection: "row", gap: 12, marginTop: 24 }}>
+							<PressableScale
+								onPress={() => setShowLogoutDialog(false)}
+								accessibilityRole='button'
+								style={{
+									flex: 1,
+									height: 48,
+									borderRadius: 12,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.muted20,
+								}}>
+								<Text
 									style={{
-										flex: 1,
-										flexDirection: "row",
-										alignItems: "center",
-										justifyContent: "center",
-										borderWidth: 1,
-										borderColor: cardBorder,
-										backgroundColor: cardBg,
-										borderRadius: 10,
-										height: 44,
+										fontSize: 16,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 									}}>
-									<Text
-										style={{
-											color: textSecondary,
-											fontSize: 15,
-										}}>
-										Annuler
-									</Text>
-								</TouchableOpacity>
-								<TouchableOpacity
-									onPress={() => {
-										setShowLogoutDialog(false);
-										trackActivity(SIGN_OUT);
-										signOut();
-									}}
-									activeOpacity={0.7}
+									Annuler
+								</Text>
+							</PressableScale>
+							<PressableScale
+								onPress={() => {
+									setShowLogoutDialog(false);
+									trackActivity(SIGN_OUT);
+									signOut();
+								}}
+								accessibilityRole='button'
+								style={{
+									flex: 1,
+									height: 48,
+									borderRadius: 12,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.danger,
+								}}>
+								<Text
 									style={{
-										flex: 1,
-										flexDirection: "row",
-										alignItems: "center",
-										justifyContent: "center",
-										gap: 8,
-										borderWidth: 1,
-										borderColor: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-										backgroundColor: cardBg,
-										borderRadius: 10,
-										height: 44,
+										fontSize: 16,
+										fontFamily: "Inter_600SemiBold",
+										color: "#FFFFFF",
 									}}>
-									<Icon
-										as={LogOut}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-										}}
-									/>
-									<Text
-										style={{
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-											fontSize: 15,
-										}}>
-										Déconnexion
-									</Text>
-								</TouchableOpacity>
-							</HStack>
-						</AlertDialogFooter>
+									Déconnexion
+								</Text>
+							</PressableScale>
+						</View>
 					</AlertDialogContent>
 				</AlertDialog>
-			</Box>
-			{/* ActionSheet Support Messages */}
+			</View>
+
+			{/* Feuille de messagerie support */}
 			<Actionsheet
 				isOpen={showSupportSheet}
 				onClose={() => {
@@ -2019,70 +1515,63 @@ const AccountScreen = () => {
 					setSupportUnreadCount(0);
 				}}>
 				<ActionsheetBackdrop />
-				<ActionsheetContent style={{ padding: 0 }}>
-					<Box
-						style={{ height: SCREEN_HEIGHT * 0.85, width: "100%" }}>
+				<ActionsheetContent
+					style={{ padding: 0, backgroundColor: palette.cardBackground }}>
+					<View style={{ height: SCREEN_HEIGHT * 0.85, width: "100%" }}>
 						<ActionsheetDragIndicatorWrapper>
 							<ActionsheetDragIndicator
-								style={{
-									backgroundColor: cardBorder,
-								}}
+								style={{ backgroundColor: palette.border }}
 							/>
 						</ActionsheetDragIndicatorWrapper>
-						<Box
+						<View
 							style={{
 								flexDirection: "row",
 								alignItems: "center",
 								justifyContent: "space-between",
 								paddingHorizontal: 20,
-								paddingVertical: 10,
+								paddingVertical: 12,
 								borderBottomWidth: 1,
-								borderBottomColor: cardBorder,
+								borderBottomColor: palette.border,
 							}}>
-							<VStack space='xs'>
+							<View style={{ gap: 2 }}>
 								<Text
 									style={{
-										fontSize: 16,
-										fontWeight: "700",
-										color: textPrimary,
+										fontSize: 17,
+										lineHeight: 22,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 									}}>
 									Support WeSafe
 								</Text>
 								<Text
 									style={{
-										fontSize: 11,
-										color: textSecondary,
-										fontStyle: "italic",
-										letterSpacing: 0.2,
+										fontSize: 13,
+										lineHeight: 18,
+										color: palette.muted,
 									}}>
 									Réponse généralement sous quelques heures
 								</Text>
-							</VStack>
-							<TouchableOpacity
+							</View>
+							<PressableScale
 								onPress={() => {
 									setShowSupportSheet(false);
 									setSupportUnreadCount(0);
 								}}
-								activeOpacity={0.7}
+								pressedScale={0.9}
+								hitSlop={8}
+								accessibilityRole='button'
+								accessibilityLabel='Fermer'
 								style={{
 									width: 32,
 									height: 32,
 									borderRadius: 16,
-									backgroundColor: cardBorder,
+									backgroundColor: palette.muted20,
 									justifyContent: "center",
 									alignItems: "center",
 								}}>
-								<Text
-									style={{
-										fontSize: 16,
-										fontWeight: "700",
-										color: textPrimary,
-										lineHeight: 18,
-									}}>
-									✕
-								</Text>
-							</TouchableOpacity>
-						</Box>
+								<X size={18} color={palette.text} />
+							</PressableScale>
+						</View>
 						{showSupportSheet && supportConvId && SUPERADMIN_ID && (
 							<MessageThread
 								applyId={supportConvId}
@@ -2091,7 +1580,7 @@ const AccountScreen = () => {
 								handleOwnKeyboard={true}
 							/>
 						)}
-					</Box>
+					</View>
 				</ActionsheetContent>
 			</Actionsheet>
 		</>
