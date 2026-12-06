@@ -497,15 +497,14 @@
 | TouchableOpacity **Image KBIS** (aperçu) | Affiche l'image en plein écran                              |
 | Link **"Vérifier sur Infogreffe"**       | Ouvre le site Infogreffe (`Linking.openURL()`)              |
 
-### Tampon (`stamp.jsx` / `updatestamp.jsx`)
+### Tampon (`stamp.jsx`)
 
-| Écran             | Action                                        | Description                                                                     |
-| ----------------- | --------------------------------------------- | ------------------------------------------------------------------------------- |
-| `stamp.jsx`       | Bouton **"Ajouter / Modifier le tampon"**     | Ouvre l'Actionsheet d'upload                                                    |
-| `stamp.jsx`       | Actionsheet — **"Prendre une photo"**         | Caméra → traitement Railway API (`processImageWithRailway()`) → upload Supabase |
-| `stamp.jsx`       | Actionsheet — **"Choisir depuis la galerie"** | Galerie → traitement → upload                                                   |
-| `stamp.jsx`       | Actionsheet — **"Choisir un fichier"**        | `DocumentPicker` → traitement → upload                                          |
-| `updatestamp.jsx` | `StampCaptureUploader` (composant)            | Délègue l'upload complet au composant                                           |
+| Écran       | Action                                   | Description                                                                                         |
+| ----------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `stamp.jsx` | Bouton **"Caméra"**                      | Caméra → recadrage 1:1 (`CropPreview`) → réglage du seuil (`StampPreview`) → upload Supabase        |
+| `stamp.jsx` | Bouton **"Pellicule"**                   | Galerie → recadrage → réglage du seuil → upload                                                     |
+| `stamp.jsx` | `StampPreview` — slider **"Seuil"**      | Aperçu temps réel (Skia) encre noire / fond transparent ; lien **"Auto"** pour revenir au seuil auto |
+| `stamp.jsx` | `StampPreview` — **"Annuler" / "Valider"** | Annuler : retour caméra/galerie ; Valider : `stampToBW()` (PNG transparent, sur l'appareil) → upload |
 
 ### Abonnement & Crédits (`subscription.jsx` / `buycredits.jsx` / `cancelsubscription.jsx`)
 

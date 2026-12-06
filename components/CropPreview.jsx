@@ -4,6 +4,13 @@
  * L'utilisateur peut déplacer (1 doigt) et zoomer (2 doigts / pinch).
  * "Utiliser" rogne l'image selon la position/zoom choisis.
  * "Reprendre" appelle onCancel.
+ *
+ * initialCropWidth (optionnel) : largeur, en pixels de l'image, de la zone à
+ * afficher dans le cadre à l'ouverture (centrée). Permet de retrouver
+ * exactement le cadrage vu dans l'aperçu caméra.
+ *
+ * Le zoom minimum est celui où l'image couvre tout le cadre, et l'image est
+ * recalée au relâcher : le recadrage respecte toujours le ratio du cadre.
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -20,6 +27,8 @@ import { Text } from "@/components/ui/text";
 import { Box } from "@/components/ui/box";
 
 const BUTTON_BAR_H = 116; // padding(20) + button(52) + paddingBottom(40) + 4
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 6;
 
 export default function CropPreview({
 	uri,
@@ -28,6 +37,7 @@ export default function CropPreview({
 	screenWidth,
 	tint,
 	frameRatio = 4 / 3,
+	initialCropWidth,
 	onConfirm,
 	onCancel,
 	onClose,
@@ -37,12 +47,6 @@ export default function CropPreview({
 	const [rotatedNW, setRotatedNW] = useState(naturalWidth);
 	const [rotatedNH, setRotatedNH] = useState(naturalHeight);
 	const [rotating, setRotating] = useState(false);
-
-	useEffect(() => {
-		setRotatedUri(uri);
-		setRotatedNW(naturalWidth);
-		setRotatedNH(naturalHeight);
-	}, [uri]);
 
 	const FRAME_W = Math.round(screenWidth * 0.88);
 	const FRAME_H = Math.round(FRAME_W / frameRatio);
@@ -59,6 +63,47 @@ export default function CropPreview({
 
 	// Pinch tracking
 	const pinchRef = useRef({ startDist: null, startScale: 1 });
+
+	// Géométrie courante, lue par le PanResponder (créé une seule fois)
+	const geomRef = useRef({ imgW: 0, imgH: 0 });
+
+	// Zoom initial : retrouve le cadrage de l'aperçu caméra si fourni
+	const getInitialZoom = (nw, nh) => {
+		if (!initialCropWidth || !nw || !nh) return 1;
+		const coverScale = Math.max(FRAME_W / nw, FRAME_H / nh);
+		const zoom = FRAME_W / initialCropWidth / coverScale;
+		return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+	};
+
+	useEffect(() => {
+		setRotatedUri(uri);
+		setRotatedNW(naturalWidth);
+		setRotatedNH(naturalHeight);
+		const zoom = getInitialZoom(naturalWidth, naturalHeight);
+		pan.setValue({ x: 0, y: 0 });
+		pan.flattenOffset();
+		panVal.current = { x: 0, y: 0 };
+		scale.setValue(zoom);
+		scaleVal.current = zoom;
+	}, [uri]);
+
+	// Recale l'image pour que le cadre reste entièrement couvert
+	const clampPanToFrame = () => {
+		const { imgW, imgH } = geomRef.current;
+		const z = scaleVal.current;
+		const maxX = Math.max(0, (imgW * z - FRAME_W) / 2);
+		const maxY = Math.max(0, (imgH * z - FRAME_H) / 2);
+		const { x, y } = panVal.current;
+		const cx = Math.max(-maxX, Math.min(maxX, x));
+		const cy = Math.max(-maxY, Math.min(maxY, y));
+		if (cx !== x || cy !== y) {
+			Animated.spring(pan, {
+				toValue: { x: cx, y: cy },
+				useNativeDriver: false,
+				bounciness: 0,
+			}).start();
+		}
+	};
 
 	useEffect(() => {
 		const pl = pan.addListener((v) => {
@@ -101,8 +146,8 @@ export default function CropPreview({
 					const ratio = d / pinchRef.current.startDist;
 					scale.setValue(
 						Math.max(
-							0.5,
-							Math.min(6, pinchRef.current.startScale * ratio),
+							MIN_ZOOM,
+							Math.min(MAX_ZOOM, pinchRef.current.startScale * ratio),
 						),
 					);
 				} else {
@@ -112,6 +157,11 @@ export default function CropPreview({
 			},
 			onPanResponderRelease: () => {
 				pan.flattenOffset();
+				clampPanToFrame();
+			},
+			onPanResponderTerminate: () => {
+				pan.flattenOffset();
+				clampPanToFrame();
 			},
 		}),
 	).current;
@@ -173,8 +223,12 @@ export default function CropPreview({
 		const s0 = Math.max(FRAME_W / rotatedNW, FRAME_H / rotatedNH);
 		const totalScale = s0 * scaleVal.current;
 		// Dimensions de la zone cropée en pixels image
-		const cropW = FRAME_W / totalScale;
-		const cropH = FRAME_H / totalScale;
+		let cropW = FRAME_W / totalScale;
+		let cropH = FRAME_H / totalScale;
+		// Si la zone dépasse l'image, on la réduit en gardant le ratio du cadre
+		const fit = Math.min(1, rotatedNW / cropW, rotatedNH / cropH);
+		cropW *= fit;
+		cropH *= fit;
 		// Centre du cadre en coordonnées image
 		const cx = rotatedNW / 2 - panVal.current.x / totalScale;
 		const cy = rotatedNH / 2 - panVal.current.y / totalScale;
@@ -215,6 +269,7 @@ export default function CropPreview({
 			: 1;
 	const imgW = rotatedNW * s0;
 	const imgH = rotatedNH * s0;
+	geomRef.current = { imgW, imgH };
 	const frameTop = containerH > 0 ? (containerH - FRAME_H) / 2 : 0;
 
 	return (

@@ -63,9 +63,9 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Il n'y a *
 
 **Tables utilisées** : `profiles`, `companies`, `jobs`, `applications`, `application_status_events`, `contracts`, `wishlists`, `experiences`, `procards`, `user_diplomas`, `user_certifications`, `user_cnaps_cards`, `profilelist`, `messages`, `user_presence`, `notifications`, `support_conversations`, `support_messages`, `subscriptions`, `transactions`, `cities`, `contact_messages`, `user_activity`. RPC : `mark_all_notifications_as_read`.
 
-**Edge Functions appelées** : auth/onboarding (`check-email-exists`, `send-signup-otp`, `verify-signup-otp`, `send-password-reset`, `send-candidate-welcome-email`, `send-company-validation-email`, `delete-account-notification`), téléphone (`send-phone-otp`, `verify-phone-otp` — Twilio Verify), QR (`generate-qr-token`, `verify-qr-token`), contrat (`send-contract-otp`, `verify-contract-otp`), emails (`send-application-email`, `send-application-selected-email`, `send-recruitment-status-email`, `send-job-confirmation-email`, `send-contact-email`, `send-subscription-confirmation-email`), paiement (`create-stripe-payment`, `create-subscription`, `cancel-subscription`, `post-last-minute-job`), push (`store-push-token`, `send-notification`), `process-stamp`.
+**Edge Functions appelées** : auth/onboarding (`check-email-exists`, `send-signup-otp`, `verify-signup-otp`, `send-password-reset`, `send-candidate-welcome-email`, `send-company-validation-email`, `delete-account-notification`), téléphone (`send-phone-otp`, `verify-phone-otp` — Twilio Verify), QR (`generate-qr-token`, `verify-qr-token`), contrat (`send-contract-otp`, `verify-contract-otp`), emails (`send-application-email`, `send-application-selected-email`, `send-recruitment-status-email`, `send-job-confirmation-email`, `send-contact-email`, `send-subscription-confirmation-email`), paiement (`create-stripe-payment`, `create-subscription`, `cancel-subscription`, `post-last-minute-job`), push (`store-push-token`, `send-notification`).
 
-**Services externes** : `geo.api.gouv.fr` (communes par code postal), `api-adresse.data.gouv.fr` (adresses), `restcountries.com` (nationalités), API Railway `web-production-5fcb9.up.railway.app/process/` (détourage du tampon), dashboard web Vercel (`WEBSITE_URL`) pour l'achat d'abonnements/crédits.
+**Services externes** : `geo.api.gouv.fr` (communes par code postal), `api-adresse.data.gouv.fr` (adresses), `restcountries.com` (nationalités), dashboard web Vercel (`WEBSITE_URL`) pour l'achat d'abonnements/crédits.
 
 ### Temps réel & notifications
 - `NotificationsContext` : charge les 30 dernières `notifications` et s'abonne en Realtime au canal `user:<id>:notifications` (toast in-app + badge).
@@ -99,7 +99,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Gestion des offres (`offers`, archivage), des candidatures (`applicationspro` → `application` : sélectionner / refuser / messagerie)
 - Génération de contrat (`contractgeneration`) puis signature des deux côtés (`contract`)
 - Scanner QR candidat (`scanner` → `verify-qr-token` → `profile`), répertoire de profils (`profilelist`) avec contact appel/SMS/WhatsApp/email
-- Entreprise : `updatecompany`, `kbisdocumentverification`, tampon (`stamp`, détourage via Railway), logo
+- Entreprise : `updatecompany`, `kbisdocumentverification`, tampon (`stamp` : traitement noir/transparent sur l'appareil via Skia — `lib/stampToBW.ts`, `lib/stampMatrix.ts`, `components/StampPreview.tsx`), logo
 - Abonnements `subscription` / crédits `buycredits` : **l'achat se fait sur le dashboard web** (ouverture du navigateur avec les tokens dans le hash), résiliation via `cancel-subscription` depuis l'app
 
 ### Plans (`companies.subscription_status`)

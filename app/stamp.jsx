@@ -10,7 +10,6 @@ import {
 	useWindowDimensions,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
-import * as FileSystem from "expo-file-system/legacy";
 import axios from "axios";
 import Constants from "expo-constants";
 import { CameraView, useCameraPermissions } from "expo-camera";
@@ -44,6 +43,7 @@ import {
 } from "lucide-react-native";
 
 import CropPreview from "@/components/CropPreview";
+import StampPreview from "@/components/StampPreview";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
@@ -53,7 +53,6 @@ import Colors from "@/constants/Colors";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "stamps";
-const API_URL = "https://web-production-5fcb9.up.railway.app/process/";
 
 const StampScreen = () => {
 	const { user, userCompany, refreshUser, accessToken } = useAuth();
@@ -79,14 +78,17 @@ const StampScreen = () => {
 
 	const [showCameraModal, setShowCameraModal] = useState(false);
 	const [rawPhoto, setRawPhoto] = useState(null);
+	// Photo recadrée en attente de réglage du seuil (StampPreview)
+	const [croppedUri, setCroppedUri] = useState(null);
 	const [pickSource, setPickSource] = useState(null);
 	const [pendingReopenGallery, setPendingReopenGallery] = useState(false);
 	const [facing, setFacing] = useState("back");
 	const [cameraPermission, requestCameraPermission] = useCameraPermissions();
 	const cameraRef = useRef(null);
+	// Taille de la zone d'aperçu caméra (pour faire correspondre le cadre à la photo)
+	const [previewSize, setPreviewSize] = useState(null);
 	const { width: screenWidth } = useWindowDimensions();
 	const [uploading, setUploading] = useState(false);
-	const [processing, setProcessing] = useState(false);
 	const [stampStatus, setStampStatus] = useState(null);
 	const canEdit = stampStatus !== "verified";
 
@@ -103,58 +105,6 @@ const StampScreen = () => {
 	useEffect(() => {
 		setStampStatus(userCompany?.stamp_status ?? null);
 	}, [userCompany]);
-
-	const processImageWithRailway = async (imageUri) => {
-		setProcessing(true);
-		try {
-			const formData = new FormData();
-			formData.append("file", {
-				uri: imageUri,
-				name: "photo.jpg",
-				type: "image/jpeg",
-			});
-
-			const response = await axios.post(API_URL, formData, {
-				headers: {
-					"Content-Type": "multipart/form-data",
-				},
-				responseType: "blob",
-			});
-
-			const blob = response.data;
-			const reader = new FileReader();
-
-			return new Promise((resolve, reject) => {
-				reader.onloadend = async () => {
-					try {
-						const base64data = reader.result.split(",")[1];
-						const filePath =
-							FileSystem.documentDirectory +
-							`stamp-${Date.now()}.jpg`;
-
-						await FileSystem.writeAsStringAsync(
-							filePath,
-							base64data,
-							{
-								encoding: "base64",
-							},
-						);
-
-						resolve(filePath);
-					} catch (error) {
-						reject(error);
-					}
-				};
-				reader.onerror = reject;
-				reader.readAsDataURL(blob);
-			});
-		} catch (error) {
-			console.error("Erreur API Railway :", error);
-			throw error;
-		} finally {
-			setProcessing(false);
-		}
-	};
 
 	const uploadToSupabase = async (filepath) => {
 		setUploading(true);
@@ -217,14 +167,41 @@ const StampScreen = () => {
 			const photo = await cameraRef.current.takePictureAsync({
 				quality: 1,
 			});
+			// L'aperçu affiche la photo en mode "cover" : on calcule la largeur
+			// (en pixels photo) de la zone visible dans le cadre guide, centré dans l'aperçu
+			let initialCropWidth;
+			if (previewSize && photo.width && photo.height) {
+				const previewScale = Math.max(
+					previewSize.width / photo.width,
+					previewSize.height / photo.height,
+				);
+				initialCropWidth = Math.round(screenWidth * 0.88) / previewScale;
+			}
 			setRawPhoto({
 				uri: photo.uri,
 				width: photo.width,
 				height: photo.height,
+				initialCropWidth,
 			});
 		} catch (e) {
 			console.error("Capture error:", e);
 		}
+	};
+
+	// Retour à la source : caméra (dans le modal) ou réouverture de la galerie
+	const restartCapture = () => {
+		setRawPhoto(null);
+		setCroppedUri(null);
+		if (pickSource === "gallery") {
+			setPendingReopenGallery(true);
+			setShowCameraModal(false);
+		}
+	};
+
+	const closeCaptureModal = () => {
+		setRawPhoto(null);
+		setCroppedUri(null);
+		setShowCameraModal(false);
 	};
 
 	const handlePickFromGallery = async () => {
@@ -504,8 +481,8 @@ const StampScreen = () => {
 									}}
 									size='lg'
 									onPress={handleTakePhoto}
-									isDisabled={uploading || processing}>
-									{(uploading || processing) && (
+									isDisabled={uploading}>
+									{uploading && (
 										<ButtonSpinner color='#ffffff' />
 									)}
 									<ButtonIcon
@@ -524,8 +501,8 @@ const StampScreen = () => {
 									}}
 									size='lg'
 									onPress={handlePickFromGallery}
-									isDisabled={uploading || processing}>
-									{(uploading || processing) && (
+									isDisabled={uploading}>
+									{uploading && (
 										<ButtonSpinner color='#ffffff' />
 									)}
 									<ButtonIcon
@@ -538,13 +515,11 @@ const StampScreen = () => {
 								</Button>
 							</HStack>
 						)}
-						{(uploading || processing) && (
+						{uploading && (
 							<Text
 								size='xs'
 								style={{ color: muted, textAlign: "center" }}>
-								{processing
-									? "Traitement en cours..."
-									: "Envoi en cours..."}
+								Envoi en cours...
 							</Text>
 						)}
 					</VStack>
@@ -597,47 +572,34 @@ const StampScreen = () => {
 						handlePickFromGallery();
 					}
 				}}
-				onRequestClose={() => {
-					setRawPhoto(null);
-					setShowCameraModal(false);
-				}}>
+				onRequestClose={closeCaptureModal}>
 				<Box style={{ flex: 1, backgroundColor: "#000" }}>
-					{rawPhoto ? (
+					{croppedUri ? (
+						<StampPreview
+							uri={croppedUri}
+							output='uri'
+							onConfirm={async (processedUri) => {
+								closeCaptureModal();
+								await uploadToSupabase(processedUri);
+							}}
+							onCancel={restartCapture}
+						/>
+					) : rawPhoto ? (
 						<CropPreview
 							uri={rawPhoto.uri}
 							naturalWidth={rawPhoto.width}
 							naturalHeight={rawPhoto.height}
 							screenWidth={screenWidth}
 							frameRatio={1}
+							initialCropWidth={rawPhoto.initialCropWidth}
 							tint={tint}
-							onConfirm={async (result) => {
+							onConfirm={(result) => {
 								setRawPhoto(null);
-								setShowCameraModal(false);
-								try {
-									const processedPath =
-										await processImageWithRailway(
-											result.uri,
-										);
-									await uploadToSupabase(processedPath);
-								} catch (e) {
-									Alert.alert(
-										"Erreur",
-										"Échec du traitement du tampon",
-									);
-								}
+								setCroppedUri(result.uri);
 							}}
-							onCancel={() => {
-								setRawPhoto(null);
-								if (pickSource === "gallery") {
-									setPendingReopenGallery(true);
-									setShowCameraModal(false);
-								}
-								// pickSource === "camera" : rawPhoto reset → retour caméra dans le modal
-							}}
-							onClose={() => {
-								setRawPhoto(null);
-								setShowCameraModal(false);
-							}}
+							// pickSource === "camera" : rawPhoto reset → retour caméra dans le modal
+							onCancel={restartCapture}
+							onClose={closeCaptureModal}
 						/>
 					) : cameraPermission?.granted ? (
 						<Box style={{ flex: 1, backgroundColor: "#000" }}>
@@ -659,33 +621,29 @@ const StampScreen = () => {
 									style={{ color: "#fff" }}
 								/>
 							</TouchableOpacity>
-							<CameraView
-								ref={cameraRef}
+							{/* Aperçu + cadre guide 1:1, centré dans la zone caméra (hors barre du bas) */}
+							<View
 								style={{ flex: 1 }}
-								facing={facing}
-							/>
-							{/* Cadre guide 1:1 */}
-							{(() => {
-								const fw = Math.round(screenWidth * 0.88);
-								return (
-									<View
-										style={{
-											...StyleSheet.absoluteFillObject,
-											zIndex: 5,
-										}}
-										pointerEvents='none'>
+								onLayout={(e) =>
+									setPreviewSize({
+										width: e.nativeEvent.layout.width,
+										height: e.nativeEvent.layout.height,
+									})
+								}>
+								<CameraView
+									ref={cameraRef}
+									style={{ flex: 1 }}
+									facing={facing}
+								/>
+								{(() => {
+									const fw = Math.round(screenWidth * 0.88);
+									return (
 										<View
 											style={{
-												flex: 1,
-												backgroundColor:
-													"rgba(0,0,0,0.58)",
+												...StyleSheet.absoluteFillObject,
+												zIndex: 5,
 											}}
-										/>
-										<View
-											style={{
-												flexDirection: "row",
-												height: fw,
-											}}>
+											pointerEvents='none'>
 											<View
 												style={{
 													flex: 1,
@@ -695,14 +653,34 @@ const StampScreen = () => {
 											/>
 											<View
 												style={{
-													width: fw,
+													flexDirection: "row",
 													height: fw,
-													borderWidth: 2,
-													borderColor:
-														"rgba(255,255,255,0.9)",
-													borderRadius: 10,
-												}}
-											/>
+												}}>
+												<View
+													style={{
+														flex: 1,
+														backgroundColor:
+															"rgba(0,0,0,0.58)",
+													}}
+												/>
+												<View
+													style={{
+														width: fw,
+														height: fw,
+														borderWidth: 2,
+														borderColor:
+															"rgba(255,255,255,0.9)",
+														borderRadius: 10,
+													}}
+												/>
+												<View
+													style={{
+														flex: 1,
+														backgroundColor:
+															"rgba(0,0,0,0.58)",
+													}}
+												/>
+											</View>
 											<View
 												style={{
 													flex: 1,
@@ -711,16 +689,9 @@ const StampScreen = () => {
 												}}
 											/>
 										</View>
-										<View
-											style={{
-												flex: 1,
-												backgroundColor:
-													"rgba(0,0,0,0.58)",
-											}}
-										/>
-									</View>
-								);
-							})()}
+									);
+								})()}
+							</View>
 							{/* Bouton capture */}
 							<Box
 								style={{

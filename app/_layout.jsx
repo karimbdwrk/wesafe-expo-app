@@ -342,13 +342,6 @@ function RootLayoutNav() {
 									headerTitle: "Mon tampon",
 								}}
 							/>
-							<Stack.Screen
-								name='updatestamp'
-								options={{
-									headerShown: true,
-									headerTitle: "Mettre à jour mon tampon",
-								}}
-							/>
 							<Stack.Screen name='scanner' />
 							<Stack.Screen
 								name='buycredits'
