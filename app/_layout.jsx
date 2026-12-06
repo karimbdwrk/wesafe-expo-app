@@ -290,7 +290,7 @@ function RootLayoutNav() {
 								name='analytics'
 								options={{
 									headerShown: true,
-									headerTitle: "Analytics",
+									headerTitle: "Statistiques",
 								}}
 							/>
 							<Stack.Screen

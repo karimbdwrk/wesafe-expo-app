@@ -28,7 +28,6 @@ import { Pressable } from "@/components/ui/pressable";
 import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
 import { Input, InputField, InputSlot, InputIcon } from "@/components/ui/input";
 import { Icon, MoonIcon, SunIcon } from "@/components/ui/icon";
-import { Fab, FabIcon } from "@/components/ui/fab";
 import {
 	Avatar,
 	AvatarImage,
@@ -125,6 +124,7 @@ export default function Tab1() {
 	const [availableLoading, setAvailableLoading] = useState(false);
 	const [isAvailable, setIsAvailable] = useState(!!userProfile?.is_available);
 	const [refreshing, setRefreshing] = useState(false);
+	const [proRefreshKey, setProRefreshKey] = useState(0);
 
 	// Sync avec le contexte dès que userProfile est mis à jour
 	useEffect(() => {
@@ -419,18 +419,14 @@ export default function Tab1() {
 						: Colors.light.cardBackground,
 					borderRadius: 12,
 					borderWidth: 1,
-					borderColor: isDark
-						? Colors.dark.border
-						: Colors.light.border,
+					borderColor: isDark ? Colors.dark.border : Colors.light.border,
 				}}>
 				<HStack
 					style={{
 						alignItems: "center",
 						justifyContent: "space-between",
 					}}>
-					<HStack
-						space='md'
-						style={{ flex: 1, alignItems: "center" }}>
+					<HStack space='md' style={{ flex: 1, alignItems: "center" }}>
 						<Box
 							style={{
 								width: 48,
@@ -446,9 +442,7 @@ export default function Tab1() {
 								as={icon}
 								size='xl'
 								style={{
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
+									color: isDark ? Colors.dark.tint : Colors.light.tint,
 								}}
 							/>
 						</Box>
@@ -457,9 +451,7 @@ export default function Tab1() {
 								size='md'
 								style={{
 									fontWeight: "600",
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
+									color: isDark ? Colors.dark.text : Colors.light.text,
 								}}>
 								{title}
 							</Text>
@@ -467,9 +459,7 @@ export default function Tab1() {
 								<Text
 									size='sm'
 									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
+										color: isDark ? Colors.dark.muted : Colors.light.muted,
 									}}>
 									{subtitle}
 								</Text>
@@ -486,9 +476,7 @@ export default function Tab1() {
 							as={ChevronRight}
 							size='lg'
 							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
+								color: isDark ? Colors.dark.muted : Colors.light.muted,
 							}}
 						/>
 					</HStack>
@@ -520,9 +508,7 @@ export default function Tab1() {
 				opacity: pressed ? 0.75 : 1,
 				transform: pressed ? [{ scale: 0.97 }] : [{ scale: 1 }],
 			}}>
-			<HStack
-				space='sm'
-				style={{ alignItems: "center", marginBottom: 10 }}>
+			<HStack space='sm' style={{ alignItems: "center", marginBottom: 10 }}>
 				<Box
 					style={{
 						width: 36,
@@ -573,378 +559,235 @@ export default function Tab1() {
 
 	// Version PRO
 	if (role === "pro") {
+		const isVerifiedCompany =
+			(userCompany?.subscription_status === "standard_plus" ||
+				userCompany?.subscription_status === "premium") &&
+			userCompany?.company_status === "active";
+
+		const daysSinceCreation = userCompany?.created_at
+			? Math.floor(
+					(Date.now() - new Date(userCompany.created_at).getTime()) /
+						(1000 * 60 * 60 * 24),
+				)
+			: 999;
+
+		// Bandeau de statut du compte entreprise (mêmes messages qu'avant)
+		const proBanner =
+			userCompany?.company_status === "rejected"
+				? {
+						icon: XCircle,
+						accent: "danger",
+						title: "Compte refusé",
+						message:
+							userCompany?.reject_message ||
+							"Votre dossier n'a pas été validé par notre équipe.",
+						footnote: "Contactez-nous : support@wesafe.fr",
+					}
+				: userCompany?.company_status === "suspended"
+					? {
+							icon: Ban,
+							accent: "muted",
+							title: "Compte suspendu",
+							message:
+								"Votre compte a été suspendu temporairement. Contactez le support pour plus d'informations.",
+							footnote: "support@wesafeapp.fr",
+						}
+					: userCompany?.company_status !== "active"
+						? {
+								icon: Clock,
+								accent: "warning",
+								title: "Compte en attente de validation",
+								message:
+									"Votre entreprise est en cours de vérification par notre équipe. Vous serez notifié dès que votre compte sera activé (généralement sous 24–48h).",
+								footnote: "En cas de question : support@wesafeapp.fr",
+							}
+						: daysSinceCreation < 7
+							? {
+									icon: TrendingUp,
+									accent: "tint",
+									title: "Pas encore assez de données",
+									message: `Votre compte a été créé il y a ${daysSinceCreation} jour${
+										daysSinceCreation > 1 ? "s" : ""
+									}. Les statistiques s'afficheront après 7 jours d'activité.`,
+									cta: "Publier ma première offre",
+								}
+							: null;
+
 		return (
-			<>
 			<ScrollView
 				showsVerticalScrollIndicator={false}
-				style={{
-					flex: 1,
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.background,
+				style={{ flex: 1, backgroundColor: palette.background }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 12,
+					paddingBottom: 48,
+					gap: 28,
 				}}
 				refreshControl={
 					<RefreshControl
 						refreshing={refreshing}
-						onRefresh={onRefresh}
+						onRefresh={() => {
+							setProRefreshKey((k) => k + 1);
+							onRefresh();
+						}}
+						tintColor={palette.tint}
 					/>
 				}>
-				<VStack
-					space='xl'
-					style={{
-						padding: 16,
-						paddingBottom: 40,
-					}}>
-					{/* Header */}
-					<HStack
-						style={{
-							alignItems: "center",
-							justifyContent: "space-between",
-						}}>
-						<VStack
-							space='xs'
-							style={{ flex: 1, paddingRight: 12 }}>
-							<Text
-								size='sm'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									fontWeight: "500",
-								}}>
-								{getGreeting()}
-							</Text>
-							<HStack space='xs' style={{ alignItems: "center" }}>
-								<Heading
-									size='2xl'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										lineHeight: 34,
-										fontFamily: "Inter_800ExtraBold",
-									}}>
-									{userCompany?.name || "Tableau de bord"}
-								</Heading>
-								{(userCompany?.subscription_status ===
-									"standard_plus" ||
-									userCompany?.subscription_status ===
-										"premium") &&
-									userCompany?.company_status ===
-										"active" && (
-										<ShieldCheck
-											size={22}
-											color={Colors.light.success}
-										/>
-									)}
-							</HStack>
-						</VStack>
-					</HStack>
-
-					{/* Statut du compte */}
-					{userCompany?.company_status === "rejected" ? (
-						<Card
-							style={{
-								padding: 24,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								borderRadius: 16,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.danger
-									: Colors.light.danger,
-							}}>
-							<VStack space='md' style={{ alignItems: "center" }}>
-								<Icon
-									as={XCircle}
-									size='xl'
-									style={{
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-									}}
-								/>
-								<Text
-									style={{
-										fontSize: 18,
-										fontWeight: "700",
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-										textAlign: "center",
-									}}>
-									Compte refusé
-								</Text>
-								<Text
-									style={{
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-										textAlign: "center",
-										lineHeight: 22,
-									}}>
-									{userCompany?.reject_message ||
-										"Votre dossier n'a pas été validé par notre équipe."}
-								</Text>
-								<Text
-									style={{
-										fontSize: 13,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-										fontStyle: "italic",
-									}}>
-									Contactez-nous : support@wesafe.fr
-								</Text>
-							</VStack>
-						</Card>
-					) : userCompany?.company_status === "suspended" ? (
-						<Card
-							style={{
-								padding: 24,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								borderRadius: 16,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}>
-							<VStack space='md' style={{ alignItems: "center" }}>
-								<Icon
-									as={Ban}
-									size='xl'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}
-								/>
-								<Text
-									style={{
-										fontSize: 18,
-										fontWeight: "700",
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-									}}>
-									Compte suspendu
-								</Text>
-								<Text
-									style={{
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-										lineHeight: 22,
-									}}>
-									Votre compte a été suspendu temporairement.
-									Contactez le support pour plus
-									d'informations.
-								</Text>
-								<Text
-									style={{
-										fontSize: 13,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-										fontStyle: "italic",
-									}}>
-									support@wesafeapp.fr
-								</Text>
-							</VStack>
-						</Card>
-					) : userCompany?.company_status !== "active" ? (
-						<Card
-							style={{
-								padding: 24,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.background,
-								borderRadius: 16,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.warning
-									: Colors.light.warning,
-							}}>
-							<VStack space='md' style={{ alignItems: "center" }}>
-								<Icon
-									as={Clock}
-									size='xl'
-									style={{
-										color: isDark
-											? Colors.dark.warning
-											: Colors.light.warning,
-									}}
-								/>
-								<Text
-									style={{
-										fontSize: 18,
-										fontWeight: "700",
-										color: isDark
-											? Colors.dark.warning
-											: Colors.light.warning,
-										textAlign: "center",
-									}}>
-									Compte en attente de validation
-								</Text>
-								<Text
-									style={{
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-										lineHeight: 22,
-									}}>
-									Votre entreprise est en cours de
-									vérification par notre équipe. Vous serez
-									notifié dès que votre compte sera activé
-									(généralement sous 24–48h).
-								</Text>
-								<Text
-									style={{
-										fontSize: 13,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-										fontStyle: "italic",
-									}}>
-									En cas de question : support@wesafeapp.fr
-								</Text>
-							</VStack>
-						</Card>
-					) : (
-						(() => {
-							const createdAt = userCompany?.created_at
-								? new Date(userCompany.created_at)
-								: null;
-							const daysSinceCreation = createdAt
-								? Math.floor(
-										(Date.now() - createdAt.getTime()) /
-											(1000 * 60 * 60 * 24),
-									)
-								: 999;
-
-							if (daysSinceCreation < 7) {
-								return (
-									<Card
-										style={{
-											padding: 24,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.background,
-											borderRadius: 16,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.tint
-												: Colors.light.tint,
-										}}>
-										<VStack
-											space='md'
-											style={{ alignItems: "center" }}>
-											<Icon
-												as={TrendingUp}
-												size='xl'
-												style={{
-													color: isDark
-														? Colors.dark.tint
-														: Colors.light.tint,
-												}}
-											/>
-											<Text
-												style={{
-													fontSize: 18,
-													fontWeight: "700",
-													color: isDark
-														? Colors.dark.tint
-														: Colors.light.tint,
-													textAlign: "center",
-												}}>
-												Pas encore assez de données
-											</Text>
-											<Text
-												style={{
-													fontSize: 14,
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													textAlign: "center",
-													lineHeight: 22,
-												}}>
-												Votre compte a été créé il y a{" "}
-												{daysSinceCreation} jour
-												{daysSinceCreation > 1
-													? "s"
-													: ""}
-												. Les statistiques et graphiques
-												s'afficheront après 7 jours
-												d'activité.
-											</Text>
-											<Text
-												style={{
-													fontSize: 13,
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													textAlign: "center",
-													fontStyle: "italic",
-												}}>
-												Commencez par publier vos
-												premières offres d'emploi !
-											</Text>
-										</VStack>
-									</Card>
-								);
-							}
-
-							return <HomePro />;
-						})()
-					)}
-				</VStack>
-			</ScrollView>
-			<Fab
-				onPress={toggleColorMode}
-				style={{ position: "absolute", bottom: 6, right: 6 }}
-				size='md'>
+				{/* En-tête : date + nom de l'entreprise + bouton de thème */}
 				<View
 					style={{
-						width: 18,
-						height: 18,
-						alignItems: "center",
-						justifyContent: "center",
+						flexDirection: "row",
+						alignItems: "flex-start",
+						justifyContent: "space-between",
 					}}>
-					<Animated.View
+					<View style={{ flex: 1, paddingRight: 12, gap: 4 }}>
+						<Text
+							style={{
+								fontSize: 13,
+								lineHeight: 18,
+								letterSpacing: 0.1,
+								fontFamily: "Inter_500Medium",
+								color: palette.muted,
+							}}>
+							{todayLabel} · {getGreetingTitle()}
+						</Text>
+						<View
+							style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+							<Text
+								accessibilityRole='header'
+								numberOfLines={2}
+								style={{
+									flexShrink: 1,
+									fontSize: 32,
+									lineHeight: 38,
+									letterSpacing: -0.6,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
+								}}>
+								{userCompany?.name || "Tableau de bord"}
+							</Text>
+							{isVerifiedCompany && (
+								<ShieldCheck size={22} color={palette.success} />
+							)}
+						</View>
+					</View>
+					<PressableScale
+						onPress={toggleColorMode}
+						pressedScale={0.92}
+						hitSlop={8}
+						accessibilityRole='button'
+						accessibilityLabel={
+							isDark ? "Passer en mode clair" : "Passer en mode sombre"
+						}
 						style={{
-							position: "absolute",
-							top: 0,
-							left: 0,
-							opacity: moonIconOpacity,
-							transform: [{ rotate: moonIconRotate }],
+							width: 40,
+							height: 40,
+							borderRadius: 20,
+							backgroundColor: palette.cardBackground,
+							borderWidth: 1,
+							borderColor: palette.border,
+							alignItems: "center",
+							justifyContent: "center",
 						}}>
-						<FabIcon as={MoonIcon} />
-					</Animated.View>
-					<Animated.View
-						style={{
-							position: "absolute",
-							top: 0,
-							left: 0,
-							opacity: sunIconOpacity,
-							transform: [{ rotate: sunIconRotate }],
-						}}>
-						<FabIcon as={SunIcon} />
-					</Animated.View>
+						<Animated.View
+							style={{
+								position: "absolute",
+								opacity: moonIconOpacity,
+								transform: [{ rotate: moonIconRotate }],
+							}}>
+							<Moon size={18} color={palette.text} />
+						</Animated.View>
+						<Animated.View
+							style={{
+								position: "absolute",
+								opacity: sunIconOpacity,
+								transform: [{ rotate: sunIconRotate }],
+							}}>
+							<Sun size={18} color={palette.text} />
+						</Animated.View>
+					</PressableScale>
 				</View>
-			</Fab>
-			</>
+
+				{/* Statut du compte */}
+				{proBanner && (
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "flex-start",
+							gap: 12,
+							padding: 16,
+							borderRadius: 12,
+							backgroundColor: palette[`${proBanner.accent}20`],
+						}}>
+						<proBanner.icon
+							size={20}
+							color={
+								palette[
+									proBanner.accent === "muted" ? "text" : proBanner.accent
+								]
+							}
+							style={{ marginTop: 1 }}
+						/>
+						<View style={{ flex: 1, gap: 4 }}>
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 20,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+								}}>
+								{proBanner.title}
+							</Text>
+							<Text
+								style={{ fontSize: 14, lineHeight: 20, color: palette.muted }}>
+								{proBanner.message}
+							</Text>
+							{proBanner.footnote ? (
+								<Text
+									style={{
+										fontSize: 13,
+										lineHeight: 18,
+										fontFamily: "Inter_500Medium",
+										color: palette.text,
+									}}>
+									{proBanner.footnote}
+								</Text>
+							) : null}
+							{proBanner.cta ? (
+								<PressableScale
+									onPress={() => router.push("/postjob")}
+									accessibilityRole='button'
+									style={{
+										alignSelf: "flex-start",
+										marginTop: 8,
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 6,
+										height: 36,
+										paddingHorizontal: 14,
+										borderRadius: 18,
+										backgroundColor: palette.tint,
+									}}>
+									<Plus size={16} color='#FFFFFF' strokeWidth={2.5} />
+									<Text
+										style={{
+											fontSize: 15,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
+										}}>
+										{proBanner.cta}
+									</Text>
+								</PressableScale>
+							) : null}
+						</View>
+					</View>
+				)}
+
+				{/* Contenu : uniquement pour un compte actif de plus de 7 jours (comme avant) */}
+				{userCompany?.company_status === "active" && daysSinceCreation >= 7 && (
+					<HomePro refreshKey={proRefreshKey} />
+				)}
+			</ScrollView>
 		);
 	}
 
@@ -964,8 +807,7 @@ export default function Tab1() {
 						icon: Ban,
 						accent: "muted",
 						title: "Compte suspendu",
-						message:
-							"Votre compte est suspendu. Contactez support@wesafe.fr",
+						message: "Votre compte est suspendu. Contactez support@wesafe.fr",
 					}
 				: userProfile?.profile_status === "pending"
 					? {
@@ -980,35 +822,35 @@ export default function Tab1() {
 	// Version CANDIDAT
 	return (
 		<>
-		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : "height"}
-			style={{ flex: 1 }}
-			keyboardVerticalOffset={100}>
-			<ScrollView
-				showsVerticalScrollIndicator={false}
-				style={{
-					flex: 1,
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.background,
-				}}
-				refreshControl={
-					<RefreshControl
-						refreshing={refreshing}
-						onRefresh={onRefresh}
-						tintColor={palette.tint}
-						colors={[palette.tint]}
-					/>
-				}>
-				<VStack
+			<KeyboardAvoidingView
+				behavior={Platform.OS === "ios" ? "padding" : "height"}
+				style={{ flex: 1 }}
+				keyboardVerticalOffset={100}>
+				<ScrollView
+					showsVerticalScrollIndicator={false}
 					style={{
-						paddingHorizontal: 20,
-						paddingTop: 12,
-						paddingBottom: 48,
-						gap: 28,
-					}}>
-					{/* Disponibilité – visible uniquement si profil vérifié */}
-					{/* {userProfile?.profile_status === "verified" && (
+						flex: 1,
+						backgroundColor: isDark
+							? Colors.dark.background
+							: Colors.light.background,
+					}}
+					refreshControl={
+						<RefreshControl
+							refreshing={refreshing}
+							onRefresh={onRefresh}
+							tintColor={palette.tint}
+							colors={[palette.tint]}
+						/>
+					}>
+					<VStack
+						style={{
+							paddingHorizontal: 20,
+							paddingTop: 12,
+							paddingBottom: 48,
+							gap: 28,
+						}}>
+						{/* Disponibilité – visible uniquement si profil vérifié */}
+						{/* {userProfile?.profile_status === "verified" && (
 						<HStack
 							style={{
 								alignItems: "center",
@@ -1087,72 +929,72 @@ export default function Tab1() {
 							/>
 						</HStack>
 					)} */}
-					{/* Header with Search */}
-					<VStack style={{ gap: 16 }}>
-						<HStack
-							style={{
-								alignItems: "flex-start",
-								justifyContent: "space-between",
-							}}>
-							<VStack style={{ flex: 1, paddingRight: 12, gap: 4 }}>
-								<Text
-									style={{
-										fontSize: 13,
-										lineHeight: 18,
-										letterSpacing: 0.1,
-										fontFamily: "Inter_500Medium",
-										color: palette.muted,
-									}}>
-									{todayLabel}
-								</Text>
-								<Text
-									accessibilityRole='header'
-									style={{
-										fontSize: 32,
-										lineHeight: 38,
-										letterSpacing: -0.6,
-										fontFamily: "Inter_700Bold",
-										color: palette.text,
-									}}>
-									{getGreetingTitle()}
-								</Text>
-							</VStack>
-							{/* Bouton de thème (anciennement flottant) */}
-							<PressableScale
-								onPress={toggleColorMode}
-								pressedScale={0.92}
-								hitSlop={8}
-								accessibilityRole='button'
-								accessibilityLabel={
-									isDark ? "Passer en mode clair" : "Passer en mode sombre"
-								}
+						{/* Header with Search */}
+						<VStack style={{ gap: 16 }}>
+							<HStack
 								style={{
-									width: 40,
-									height: 40,
-									borderRadius: 20,
-									backgroundColor: palette.cardBackground,
-									borderWidth: 1,
-									borderColor: palette.border,
-									alignItems: "center",
-									justifyContent: "center",
+									alignItems: "flex-start",
+									justifyContent: "space-between",
 								}}>
-								<Animated.View
+								<VStack style={{ flex: 1, paddingRight: 12, gap: 4 }}>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											letterSpacing: 0.1,
+											fontFamily: "Inter_500Medium",
+											color: palette.muted,
+										}}>
+										{todayLabel}
+									</Text>
+									<Text
+										accessibilityRole='header'
+										style={{
+											fontSize: 32,
+											lineHeight: 38,
+											letterSpacing: -0.6,
+											fontFamily: "Inter_700Bold",
+											color: palette.text,
+										}}>
+										{getGreetingTitle()}
+									</Text>
+								</VStack>
+								{/* Bouton de thème (anciennement flottant) */}
+								<PressableScale
+									onPress={toggleColorMode}
+									pressedScale={0.92}
+									hitSlop={8}
+									accessibilityRole='button'
+									accessibilityLabel={
+										isDark ? "Passer en mode clair" : "Passer en mode sombre"
+									}
 									style={{
-										position: "absolute",
-										opacity: moonIconOpacity,
-										transform: [{ rotate: moonIconRotate }],
+										width: 40,
+										height: 40,
+										borderRadius: 20,
+										backgroundColor: palette.cardBackground,
+										borderWidth: 1,
+										borderColor: palette.border,
+										alignItems: "center",
+										justifyContent: "center",
 									}}>
-									<Moon size={18} color={palette.text} />
-								</Animated.View>
-								<Animated.View
-									style={{
-										position: "absolute",
-										opacity: sunIconOpacity,
-										transform: [{ rotate: sunIconRotate }],
-									}}>
-									<Sun size={18} color={palette.text} />
-								</Animated.View>
-							</PressableScale>
+									<Animated.View
+										style={{
+											position: "absolute",
+											opacity: moonIconOpacity,
+											transform: [{ rotate: moonIconRotate }],
+										}}>
+										<Moon size={18} color={palette.text} />
+									</Animated.View>
+									<Animated.View
+										style={{
+											position: "absolute",
+											opacity: sunIconOpacity,
+											transform: [{ rotate: sunIconRotate }],
+										}}>
+										<Sun size={18} color={palette.text} />
+									</Animated.View>
+								</PressableScale>
 							</HStack>
 
 							{/* Statut du profil */}
@@ -1193,368 +1035,271 @@ export default function Tab1() {
 								</View>
 							)}
 
-						{/* Search Bar */}
-						<VStack>
-							<View style={{ position: "relative" }}>
-								<Input
-									variant='outline'
-									style={{
-										height: 48,
-										backgroundColor: palette.cardBackground,
-										borderColor: palette.border,
-										borderRadius: 12,
-										paddingRight:
-											searchQuery.length > 0 ? 40 : 0,
-									}}>
-									<InputField
-										ref={searchInputRef}
-										placeholder='Rechercher un poste, une ville...'
-										value={searchQuery}
-										onChangeText={setSearchQuery}
-									/>
-									{searchQuery.length === 0 && (
-										<InputSlot className='mr-4'>
-											<InputIcon
-												as={Search}
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}
-											/>
-										</InputSlot>
-									)}
-								</Input>
-								{searchQuery.length > 0 && (
-									<TouchableOpacity
-										onPress={() => {
-											searchInputRef.current?.blur();
-											setSearchQuery("");
-										}}
-										accessibilityRole='button'
-										accessibilityLabel='Effacer la recherche'
-										hitSlop={{
-											top: 10,
-											bottom: 10,
-											left: 10,
-											right: 10,
-										}}
+							{/* Search Bar */}
+							<VStack>
+								<View style={{ position: "relative" }}>
+									<Input
+										variant='outline'
 										style={{
-											position: "absolute",
-											right: 12,
-											top: 0,
-											bottom: 0,
-											justifyContent: "center",
-											zIndex: 10,
+											height: 48,
+											backgroundColor: palette.cardBackground,
+											borderColor: palette.border,
+											borderRadius: 12,
+											paddingRight: searchQuery.length > 0 ? 40 : 0,
 										}}>
-										<X
-											size={18}
-											color={
-												isDark
-													? Colors.dark.muted
-													: Colors.light.muted
-											}
+										<InputField
+											ref={searchInputRef}
+											placeholder='Rechercher un poste, une ville...'
+											value={searchQuery}
+											onChangeText={setSearchQuery}
 										/>
-									</TouchableOpacity>
-								)}
-							</View>
-
-							{/* Resultat de la recherche filtrée */}
-							{searchQuery.length >= 2 && (
-								<Animated2.View
-									entering={FadeIn.duration(180)}
-									style={{
-										marginTop: 12,
-										backgroundColor: palette.cardBackground,
-										borderRadius: 12,
-										paddingHorizontal: 12,
-										paddingVertical: 4,
-										borderWidth: 1,
-										borderColor: palette.border,
-									}}>
-									{searchLoading ? (
-										<VStack
-											style={{
-												gap: 16,
-												paddingVertical: 8,
-											}}>
-											{[1, 2, 3].map((i) => (
-												<View
-													key={i}
+										{searchQuery.length === 0 && (
+											<InputSlot className='mr-4'>
+												<InputIcon
+													as={Search}
 													style={{
-														flexDirection: "row",
-														alignItems:
-															"flex-start",
-														gap: 10,
-														paddingVertical: 2,
-													}}>
-													<Skeleton
-														width={32}
-														height={32}
-														radius={16}
-													/>
+														color: isDark
+															? Colors.dark.muted
+															: Colors.light.muted,
+													}}
+												/>
+											</InputSlot>
+										)}
+									</Input>
+									{searchQuery.length > 0 && (
+										<TouchableOpacity
+											onPress={() => {
+												searchInputRef.current?.blur();
+												setSearchQuery("");
+											}}
+											accessibilityRole='button'
+											accessibilityLabel='Effacer la recherche'
+											hitSlop={{
+												top: 10,
+												bottom: 10,
+												left: 10,
+												right: 10,
+											}}
+											style={{
+												position: "absolute",
+												right: 12,
+												top: 0,
+												bottom: 0,
+												justifyContent: "center",
+												zIndex: 10,
+											}}>
+											<X
+												size={18}
+												color={isDark ? Colors.dark.muted : Colors.light.muted}
+											/>
+										</TouchableOpacity>
+									)}
+								</View>
+
+								{/* Resultat de la recherche filtrée */}
+								{searchQuery.length >= 2 && (
+									<Animated2.View
+										entering={FadeIn.duration(180)}
+										style={{
+											marginTop: 12,
+											backgroundColor: palette.cardBackground,
+											borderRadius: 12,
+											paddingHorizontal: 12,
+											paddingVertical: 4,
+											borderWidth: 1,
+											borderColor: palette.border,
+										}}>
+										{searchLoading ? (
+											<VStack
+												style={{
+													gap: 16,
+													paddingVertical: 8,
+												}}>
+												{[1, 2, 3].map((i) => (
 													<View
+														key={i}
 														style={{
-															flex: 1,
-															gap: 7,
+															flexDirection: "row",
+															alignItems: "flex-start",
+															gap: 10,
+															paddingVertical: 2,
 														}}>
-														<Skeleton
-															width='70%'
-															height={14}
-														/>
-														<Skeleton
-															width='50%'
-															height={12}
-														/>
+														<Skeleton width={32} height={32} radius={16} />
 														<View
 															style={{
-																flexDirection:
-																	"row",
-																gap: 6,
-																marginTop: 2,
+																flex: 1,
+																gap: 7,
 															}}>
-															<Skeleton
-																width={60}
-																height={18}
-																radius={4}
-															/>
-															<Skeleton
-																width={50}
-																height={18}
-																radius={4}
-															/>
-														</View>
-													</View>
-												</View>
-											))}
-										</VStack>
-									) : filteredJobs.length > 0 ? (
-										<>
-											{filteredJobs.map((job) => (
-												<PressableScale
-													key={job.id}
-													pressedScale={0.98}
-													onPress={() =>
-														router.push(
-															`/job?id=${job.id}`,
-														)
-													}
-													accessibilityRole='button'
-													style={{
-														paddingVertical: 12,
-														borderBottomWidth: 1,
-														borderBottomColor:
-															palette.border,
-													}}>
-													<HStack
-														space='sm'
-														style={{
-															alignItems:
-																"flex-start",
-														}}>
-														<Avatar size='sm'>
-															<AvatarFallbackText>
-																{job.companies
-																	?.name ||
-																	"?"}
-															</AvatarFallbackText>
-															{job.companies
-																?.logo_url && (
-																<AvatarImage
-																	source={{
-																		uri: job
-																			.companies
-																			.logo_url,
-																	}}
-																/>
-															)}
-														</Avatar>
-														<VStack
-															style={{ flex: 1 }}
-															space='xs'>
-															<HStack
-																space='xs'
+															<Skeleton width='70%' height={14} />
+															<Skeleton width='50%' height={12} />
+															<View
 																style={{
-																	alignItems:
-																		"center",
-																}}>
-																{job.isLastMinute && (
-																	<Zap
-																		size={
-																			13
-																		}
-																		color={
-																			palette.warning
-																		}
-																	/>
-																)}
-																<Text
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																		fontWeight:
-																			"600",
-																		fontSize: 14,
-																		flex: 1,
-																	}}>
-																	{job.title}
-																</Text>
-															</HStack>
-															<HStack
-																space='xs'
-																style={{
-																	alignItems:
-																		"center",
-																	flexWrap:
-																		"wrap",
-																}}>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	}}>
-																	{
-																		job
-																			.companies
-																			?.name
-																	}
-																</Text>
-																{job.city && (
-																	<HStack
-																		space='xs'
-																		style={{
-																			alignItems:
-																				"center",
-																		}}>
-																		<Text
-																			size='xs'
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																			}}>
-																			·
-																		</Text>
-																		<MapPin
-																			size={
-																				11
-																			}
-																			color={
-																				isDark
-																					? Colors
-																							.dark
-																							.muted
-																					: Colors
-																							.light
-																							.muted
-																			}
-																		/>
-																		<Text
-																			size='xs'
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.muted
-																					: Colors
-																							.light
-																							.muted,
-																			}}>
-																			{
-																				job.city
-																			}
-																			{job.postcode
-																				? ` (${job.postcode})`
-																				: ""}
-																		</Text>
-																	</HStack>
-																)}
-															</HStack>
-															<HStack
-																space='xs'
-																style={{
-																	flexWrap:
-																		"wrap",
+																	flexDirection: "row",
+																	gap: 6,
 																	marginTop: 2,
 																}}>
-																{job.category && (
-																	<Badge
-																		size='sm'
-																		variant='solid'
-																		action='info'
-																		style={{
-																			marginBottom: 2,
-																		}}>
-																		<BadgeIcon
-																			as={
-																				IdCard
-																			}
-																			className='mr-2'
-																		/>
-																		<BadgeText>
-																			{getCategoryLabel(
-																				job.category,
-																			)}
-																		</BadgeText>
-																	</Badge>
+																<Skeleton width={60} height={18} radius={4} />
+																<Skeleton width={50} height={18} radius={4} />
+															</View>
+														</View>
+													</View>
+												))}
+											</VStack>
+										) : filteredJobs.length > 0 ? (
+											<>
+												{filteredJobs.map((job) => (
+													<PressableScale
+														key={job.id}
+														pressedScale={0.98}
+														onPress={() => router.push(`/job?id=${job.id}`)}
+														accessibilityRole='button'
+														style={{
+															paddingVertical: 12,
+															borderBottomWidth: 1,
+															borderBottomColor: palette.border,
+														}}>
+														<HStack
+															space='sm'
+															style={{
+																alignItems: "flex-start",
+															}}>
+															<Avatar size='sm'>
+																<AvatarFallbackText>
+																	{job.companies?.name || "?"}
+																</AvatarFallbackText>
+																{job.companies?.logo_url && (
+																	<AvatarImage
+																		source={{
+																			uri: job.companies.logo_url,
+																		}}
+																	/>
 																)}
-																{job.contract_type && (
-																	<Badge
-																		size='sm'
-																		variant='solid'
-																		action='success'
+															</Avatar>
+															<VStack style={{ flex: 1 }} space='xs'>
+																<HStack
+																	space='xs'
+																	style={{
+																		alignItems: "center",
+																	}}>
+																	{job.isLastMinute && (
+																		<Zap size={13} color={palette.warning} />
+																	)}
+																	<Text
 																		style={{
-																			marginBottom: 2,
+																			color: isDark
+																				? Colors.dark.text
+																				: Colors.light.text,
+																			fontWeight: "600",
+																			fontSize: 14,
+																			flex: 1,
 																		}}>
-																		<BadgeIcon
-																			as={
-																				FileText
-																			}
-																			className='mr-2'
-																		/>
-																		<BadgeText>
-																			{
-																				job.contract_type
-																			}
-																		</BadgeText>
-																	</Badge>
-																)}
-																{job.salary_type && (
-																	<Badge
-																		size='sm'
-																		variant='solid'
-																		action='warning'
+																		{job.title}
+																	</Text>
+																</HStack>
+																<HStack
+																	space='xs'
+																	style={{
+																		alignItems: "center",
+																		flexWrap: "wrap",
+																	}}>
+																	<Text
+																		size='xs'
 																		style={{
-																			marginBottom: 2,
+																			color: isDark
+																				? Colors.dark.muted
+																				: Colors.light.muted,
 																		}}>
-																		<BadgeIcon
-																			as={
-																				BadgeEuro
-																			}
-																			className='mr-2'
-																		/>
-																		<BadgeText>
-																			{formatSalary(
-																				{
-																					salary_type:
-																						job.salary_type,
-																					salary_hourly:
-																						job.salary_hourly,
+																		{job.companies?.name}
+																	</Text>
+																	{job.city && (
+																		<HStack
+																			space='xs'
+																			style={{
+																				alignItems: "center",
+																			}}>
+																			<Text
+																				size='xs'
+																				style={{
+																					color: isDark
+																						? Colors.dark.border
+																						: Colors.light.border,
+																				}}>
+																				·
+																			</Text>
+																			<MapPin
+																				size={11}
+																				color={
+																					isDark
+																						? Colors.dark.muted
+																						: Colors.light.muted
+																				}
+																			/>
+																			<Text
+																				size='xs'
+																				style={{
+																					color: isDark
+																						? Colors.dark.muted
+																						: Colors.light.muted,
+																				}}>
+																				{job.city}
+																				{job.postcode
+																					? ` (${job.postcode})`
+																					: ""}
+																			</Text>
+																		</HStack>
+																	)}
+																</HStack>
+																<HStack
+																	space='xs'
+																	style={{
+																		flexWrap: "wrap",
+																		marginTop: 2,
+																	}}>
+																	{job.category && (
+																		<Badge
+																			size='sm'
+																			variant='solid'
+																			action='info'
+																			style={{
+																				marginBottom: 2,
+																			}}>
+																			<BadgeIcon as={IdCard} className='mr-2' />
+																			<BadgeText>
+																				{getCategoryLabel(job.category)}
+																			</BadgeText>
+																		</Badge>
+																	)}
+																	{job.contract_type && (
+																		<Badge
+																			size='sm'
+																			variant='solid'
+																			action='success'
+																			style={{
+																				marginBottom: 2,
+																			}}>
+																			<BadgeIcon
+																				as={FileText}
+																				className='mr-2'
+																			/>
+																			<BadgeText>{job.contract_type}</BadgeText>
+																		</Badge>
+																	)}
+																	{job.salary_type && (
+																		<Badge
+																			size='sm'
+																			variant='solid'
+																			action='warning'
+																			style={{
+																				marginBottom: 2,
+																			}}>
+																			<BadgeIcon
+																				as={BadgeEuro}
+																				className='mr-2'
+																			/>
+																			<BadgeText>
+																				{formatSalary({
+																					salary_type: job.salary_type,
+																					salary_hourly: job.salary_hourly,
 																					salary_monthly_fixed:
 																						job.salary_monthly_fixed,
 																					salary_annual_fixed:
@@ -1567,127 +1312,112 @@ export default function Tab1() {
 																						job.salary_annual_min,
 																					salary_annual_max:
 																						job.salary_annual_max,
-																				},
-																			)}
-																		</BadgeText>
-																	</Badge>
-																)}
-																{job.sponsorship_date &&
-																	new Date(
-																		job.sponsorship_date,
-																	) >=
-																		new Date() && (
-																		<Badge
-																			size='sm'
-																			variant='outline'
-																			action='warning'
-																			style={{
-																				marginBottom: 2,
-																			}}>
-																			<BadgeIcon
-																				as={
-																					Sparkles
-																				}
-																				className='mr-2'
-																			/>
-																			<BadgeText>
-																				Sponsorisée
+																				})}
 																			</BadgeText>
 																		</Badge>
 																	)}
-															</HStack>
-														</VStack>
-														<ChevronRight
-															size={16}
-															color={
-																isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted
-															}
-															style={{
-																marginTop: 3,
-															}}
-														/>
-													</HStack>
-												</PressableScale>
+																	{job.sponsorship_date &&
+																		new Date(job.sponsorship_date) >=
+																			new Date() && (
+																			<Badge
+																				size='sm'
+																				variant='outline'
+																				action='warning'
+																				style={{
+																					marginBottom: 2,
+																				}}>
+																				<BadgeIcon
+																					as={Sparkles}
+																					className='mr-2'
+																				/>
+																				<BadgeText>Sponsorisée</BadgeText>
+																			</Badge>
+																		)}
+																</HStack>
+															</VStack>
+															<ChevronRight
+																size={16}
+																color={
+																	isDark
+																		? Colors.dark.muted
+																		: Colors.light.muted
+																}
+																style={{
+																	marginTop: 3,
+																}}
+															/>
+														</HStack>
+													</PressableScale>
 												))}
 												<Button
-												onPress={() => {
-													const q = searchQuery;
-													setSearchQuery("");
-													router.push({
-														pathname:
-															"/tabs/(tabs)/tab2",
-														params: { search: q },
-													});
-												}}
-												variant='link'
-												style={{ marginTop: 8 }}>
-												<ButtonText
-													style={{
-														color: palette.tint,
-														fontSize: 15,
-														fontFamily: "Inter_600SemiBold",
-													}}>
-													Voir tous les résultats
-												</ButtonText>
-												<ButtonIcon
-													as={ChevronRight}
-													style={{
-														color: palette.tint,
+													onPress={() => {
+														const q = searchQuery;
+														setSearchQuery("");
+														router.push({
+															pathname: "/tabs/(tabs)/tab2",
+															params: { search: q },
+														});
 													}}
-												/>
-											</Button>
-										</>
-									) : searchHasRun ? (
-										<VStack
-											style={{
-												alignItems: "center",
-												paddingVertical: 20,
-											}}>
-											<Icon
-												as={AlertCircle}
-												size='xl'
-												color={
-													isDark
-														? Colors.dark.muted
-														: Colors.light.muted
-												}
-											/>
-											<Text
+													variant='link'
+													style={{ marginTop: 8 }}>
+													<ButtonText
+														style={{
+															color: palette.tint,
+															fontSize: 15,
+															fontFamily: "Inter_600SemiBold",
+														}}>
+														Voir tous les résultats
+													</ButtonText>
+													<ButtonIcon
+														as={ChevronRight}
+														style={{
+															color: palette.tint,
+														}}
+													/>
+												</Button>
+											</>
+										) : searchHasRun ? (
+											<VStack
 												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													marginTop: 8,
-													fontSize: 14,
-													textAlign: "center",
+													alignItems: "center",
+													paddingVertical: 20,
 												}}>
-												Aucun résultat trouvé pour "
-												{searchQuery}"
-											</Text>
-										</VStack>
-									) : null}
-								</Animated2.View>
+												<Icon
+													as={AlertCircle}
+													size='xl'
+													color={
+														isDark ? Colors.dark.muted : Colors.light.muted
+													}
+												/>
+												<Text
+													style={{
+														color: isDark
+															? Colors.dark.muted
+															: Colors.light.muted,
+														marginTop: 8,
+														fontSize: 14,
+														textAlign: "center",
+													}}>
+													Aucun résultat trouvé pour "{searchQuery}"
+												</Text>
+											</VStack>
+										) : null}
+									</Animated2.View>
 								)}
-								</VStack>
-								</VStack>
+							</VStack>
+						</VStack>
 
-					{/* À faire : candidatures actives (masqué s'il n'y a rien) */}
-					<ApplicationsBlock />
+						{/* À faire : candidatures actives (masqué s'il n'y a rien) */}
+						<ApplicationsBlock />
 
-					{/* Offres last minute suggérées */}
-					<LastMinuteJobs />
+						{/* Offres last minute suggérées */}
+						<LastMinuteJobs />
 
-					{/* Offres suggérées (procards + localisation) */}
-					<SuggestedJobs />
+						{/* Offres suggérées (procards + localisation) */}
+						<SuggestedJobs />
 
-					{/* Stats */}
-					{/* <HStack space='md' style={{ width: "100%" }}>
+						{/* Stats */}
+						{/* <HStack space='md' style={{ width: "100%" }}>
 						<Pressable
 							onPress={() => router.push("/applications")}
 							style={{ flex: 1 }}>
@@ -1720,8 +1450,8 @@ export default function Tab1() {
 						</Pressable>
 					</HStack> */}
 
-					{/* Quick Categories */}
-					{/* <VStack space='md'>
+						{/* Quick Categories */}
+						{/* <VStack space='md'>
 					<Text
 						size='lg'
 						style={{
@@ -1764,8 +1494,8 @@ export default function Tab1() {
 					</HStack>
 				</VStack> */}
 
-					{/* Recent Jobs */}
-					{/* {recentJobs.length > 0 && (
+						{/* Recent Jobs */}
+						{/* {recentJobs.length > 0 && (
 						<VStack space='md'>
 							<HStack
 								style={{
@@ -1833,8 +1563,8 @@ export default function Tab1() {
 							))}
 						</VStack>
 					)} */}
-				</VStack>
-				{/* <VStack>
+					</VStack>
+					{/* <VStack>
 					<Button
 						onPress={() => router.push("/lastminute")}
 						variant='outline'
@@ -1842,8 +1572,8 @@ export default function Tab1() {
 						<ButtonText>Last Minute</ButtonText>
 					</Button>
 				</VStack> */}
-			</ScrollView>
-		</KeyboardAvoidingView>
+				</ScrollView>
+			</KeyboardAvoidingView>
 		</>
 	);
 }

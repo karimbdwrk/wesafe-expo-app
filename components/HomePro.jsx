@@ -1,5 +1,10 @@
+/**
+ * Accueil pro : publication, missions du jour, candidatures à traiter,
+ * crédits Last Minute et statistiques.
+ */
 import { useState, useEffect } from "react";
-import { TouchableOpacity } from "react-native";
+import { View, Pressable } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { useRouter } from "expo-router";
 import {
 	ChevronRight,
@@ -8,24 +13,46 @@ import {
 	MapPin,
 	Briefcase,
 	CheckCircle,
-	AlertCircle,
 	Users,
-	Clock,
 	Zap,
 } from "lucide-react-native";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { Badge, BadgeText } from "@/components/ui/badge";
+import {
+	Avatar,
+	AvatarFallbackText,
+	AvatarImage,
+} from "@/components/ui/avatar";
 import HomeChartsProMini from "./HomeChartsProMini";
+import PressableScale from "@/components/PressableScale";
+import {
+	SectionHeader,
+	SectionEmpty,
+	Skeleton,
+} from "@/components/HomeSection";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
-const HomePro = () => {
+const groupCard = (palette) => ({
+	backgroundColor: palette.cardBackground,
+	borderRadius: 12,
+	borderWidth: 1,
+	borderColor: palette.border,
+	overflow: "hidden",
+});
+
+const relativeDay = (iso) => {
+	const d = new Date(iso);
+	const days = Math.floor((Date.now() - d.getTime()) / 86400000);
+	if (days <= 0) return "Aujourd'hui";
+	if (days === 1) return "Hier";
+	if (days < 7) return `Il y a ${days} j`;
+	return d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+};
+
+const HomePro = ({ refreshKey = 0 }) => {
 	const router = useRouter();
 	const { isDark } = useTheme();
 	const { user, userCompany } = useAuth();
@@ -36,11 +63,12 @@ const HomePro = () => {
 	const [todayJobs, setTodayJobs] = useState([]);
 	const [todayApps, setTodayApps] = useState({});
 	const [pendingApps, setPendingApps] = useState([]);
+	const [loaded, setLoaded] = useState(false);
 
 	useEffect(() => {
 		if (!user?.id) return;
 		fetchTodayMissions();
-	}, [user?.id]);
+	}, [user?.id, refreshKey]);
 
 	const fetchTodayMissions = async () => {
 		try {
@@ -83,8 +111,7 @@ const HomePro = () => {
 			// Compter les candidatures par job + savoir si pourvu
 			const appMap = {};
 			safeApps.forEach((a) => {
-				if (!appMap[a.job_id])
-					appMap[a.job_id] = { count: 0, filled: false };
+				if (!appMap[a.job_id]) appMap[a.job_id] = { count: 0, filled: false };
 				appMap[a.job_id].count++;
 				if (a.current_status === "contract_signed_pro")
 					appMap[a.job_id].filled = true;
@@ -95,660 +122,458 @@ const HomePro = () => {
 			setPendingApps(toProcess ?? []);
 		} catch (e) {
 			console.error("HomePro fetchTodayMissions:", e?.message);
+		} finally {
+			setLoaded(true);
 		}
 	};
 
-	const filledCount = todayJobs.filter((j) => todayApps[j.id]?.filled).length;
-	const pendingCount = todayJobs.length - filledCount;
+	const palette = isDark ? Colors.dark : Colors.light;
+	const appliedCount = pendingApps.filter(
+		(a) => a.current_status === "applied",
+	).length;
+	const selectedCount = pendingApps.filter(
+		(a) => a.current_status === "selected",
+	).length;
+	const latestApps = pendingApps.slice(0, 3);
+
+	const Chip = ({ label, accent }) => (
+		<View
+			style={{
+				paddingHorizontal: 8,
+				paddingVertical: 3,
+				borderRadius: 20,
+				backgroundColor: palette[`${accent}20`],
+			}}>
+			<Text
+				style={{
+					fontSize: 12,
+					lineHeight: 16,
+					fontFamily: "Inter_600SemiBold",
+					color: palette[accent],
+				}}>
+				{label}
+			</Text>
+		</View>
+	);
+
+	const Hairline = ({ inset = 16 }) => (
+		<View
+			style={{ height: 1, marginLeft: inset, backgroundColor: palette.border }}
+		/>
+	);
 
 	return (
-		<Box>
-			{/* CTA nouvelle annonce */}
-			<TouchableOpacity
+		<View style={{ gap: 28 }}>
+			{/* === Publier une offre === */}
+			<PressableScale
 				onPress={() => router.push("/postjob")}
-				activeOpacity={0.75}
-				className='mb-4'>
-				<Box
-					style={{
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 14,
-						borderWidth: 1,
-						borderColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
-						padding: 16,
-						flexDirection: "row",
-						alignItems: "center",
-						gap: 14,
-					}}>
-					<Box
-						style={{
-							width: 44,
-							height: 44,
-							borderRadius: 12,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.background,
-							justifyContent: "center",
-							alignItems: "center",
-						}}>
-						<Plus
-							size={22}
-							color={
-								isDark ? Colors.dark.tint : Colors.light.tint
-							}
-						/>
-					</Box>
-					<VStack style={{ flex: 1 }} space='xs'>
-						<Text
-							style={{
-								fontWeight: "700",
-								fontSize: 15,
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
-							}}>
-							Créer une nouvelle annonce
-						</Text>
-						<Text
-							size='xs'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}>
-							Publiez une offre classique ou Last Minute
-						</Text>
-					</VStack>
-					<ChevronRight
-						size={18}
-						color={isDark ? Colors.dark.muted : Colors.light.muted}
-					/>
-				</Box>
-			</TouchableOpacity>
-
-			{/* Récap missions du jour */}
-			<Box
+				accessibilityRole='button'
+				accessibilityLabel='Publier une offre'
 				style={{
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.cardBackground,
-					borderRadius: 14,
-					borderWidth: 1,
-					borderColor: isDark
-						? Colors.dark.border
-						: Colors.light.border,
-					marginBottom: 16,
-					overflow: "hidden",
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 14,
+					padding: 16,
+					borderRadius: 12,
+					backgroundColor: palette.tint,
 				}}>
-				{/* Header */}
-				<HStack
+				<View
 					style={{
-						padding: 14,
+						width: 40,
+						height: 40,
+						borderRadius: 10,
+						backgroundColor: "#FFFFFF33",
 						alignItems: "center",
-						justifyContent: "space-between",
-						borderBottomWidth: todayJobs.length > 0 ? 1 : 0,
-						borderBottomColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.background,
+						justifyContent: "center",
 					}}>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						<Box
-							style={{
-								width: 32,
-								height: 32,
-								borderRadius: 9,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Calendar
-								size={16}
-								color={
-									isDark
-										? Colors.dark.tint
-										: Colors.light.tint
-								}
-							/>
-						</Box>
-						<VStack space='xs'>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 14,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Missions du jour
-							</Text>
-							<Text
-								size='xs'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-								}}>
-								{new Date().toLocaleDateString("fr-FR", {
-									weekday: "long",
-									day: "numeric",
-									month: "long",
-								})}
-							</Text>
-						</VStack>
-					</HStack>
-					{/* Compteurs */}
-					<HStack space='xs'>
-						{pendingCount > 0 && (
-							<Box
-								style={{
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.background,
-									borderRadius: 8,
-									paddingHorizontal: 8,
-									paddingVertical: 3,
-								}}>
-								<Text
-									size='xs'
-									style={{
-										fontWeight: "700",
-										color: isDark
-											? Colors.dark.warning
-											: Colors.light.warning,
-									}}>
-									{pendingCount} à pourvoir
-								</Text>
-							</Box>
-						)}
-						{filledCount > 0 && (
-							<Box
-								style={{
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.background,
-									borderRadius: 8,
-									paddingHorizontal: 8,
-									paddingVertical: 3,
-								}}>
-								<Text
-									size='xs'
-									style={{
-										fontWeight: "700",
-										color: isDark
-											? Colors.dark.success
-											: Colors.light.success,
-									}}>
-									{filledCount} pourvue
-									{filledCount > 1 ? "s" : ""}
-								</Text>
-							</Box>
-						)}
-					</HStack>
-				</HStack>
-
-				{/* Liste missions */}
-				{todayJobs.length === 0 ? (
-					<HStack
-						space='sm'
+					<Plus size={22} color='#FFFFFF' strokeWidth={2.5} />
+				</View>
+				<View style={{ flex: 1, gap: 2 }}>
+					<Text
 						style={{
-							padding: 16,
-							alignItems: "center",
+							fontSize: 16,
+							lineHeight: 21,
+							fontFamily: "Inter_600SemiBold",
+							color: "#FFFFFF",
 						}}>
-						<AlertCircle
-							size={16}
-							color={
-								isDark
-									? Colors.dark.border
-									: Colors.light.border
-							}
-						/>
-						<Text
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}>
-							Aucune mission programmée aujourd'hui
-						</Text>
-					</HStack>
-				) : (
-					todayJobs.map((job, idx) => {
-						const info = todayApps[job.id];
-						const filled = info?.filled ?? false;
-						const appCount = info?.count ?? 0;
-						return (
-							<TouchableOpacity
-								key={job.id}
-								onPress={() => router.push(`/job?id=${job.id}`)}
-								activeOpacity={0.7}>
-								<HStack
-									space='sm'
-									style={{
-										paddingHorizontal: 14,
-										paddingVertical: 12,
-										alignItems: "center",
-										borderTopWidth: idx > 0 ? 1 : 0,
-										borderTopColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.background,
-									}}>
-									{/* Icône statut */}
-									<Box
+						Publier une offre
+					</Text>
+					<Text style={{ fontSize: 13, lineHeight: 18, color: "#FFFFFFCC" }}>
+						Classique ou Last Minute
+					</Text>
+				</View>
+				<ChevronRight size={20} color='#FFFFFF' />
+			</PressableScale>
+
+			{!loaded ? (
+				<View style={{ gap: 28 }}>
+					{[3, 2].map((rows, g) => (
+						<View key={g} style={{ gap: 12 }}>
+							<Skeleton width={160} height={20} />
+							<View style={{ ...groupCard(palette), padding: 16, gap: 18 }}>
+								{Array.from({ length: rows }).map((_, i) => (
+									<View
+										key={i}
 										style={{
-											width: 30,
-											height: 30,
-											borderRadius: 8,
-											backgroundColor: isDark
-												? Colors.dark.background
-												: Colors.light.background,
-											justifyContent: "center",
+											flexDirection: "row",
+											gap: 12,
 											alignItems: "center",
 										}}>
-										{filled ? (
-											<CheckCircle
-												size={15}
-												color={
-													isDark
-														? Colors.dark.success
-														: Colors.light.success
-												}
-											/>
-										) : (
-											<Briefcase
-												size={15}
-												color={
-													isDark
-														? Colors.dark.warning
-														: Colors.light.warning
-												}
-											/>
-										)}
-									</Box>
-									{/* Infos */}
-									<VStack style={{ flex: 1 }} space='xs'>
-										<Text
-											size='sm'
-											style={{
-												fontWeight: "600",
-												color: isDark
-													? Colors.dark.text
-													: Colors.light.text,
-											}}
-											numberOfLines={1}>
-											{job.title}
-										</Text>
-										<HStack
-											space='xs'
-											style={{ alignItems: "center" }}>
-											{job.city && (
-												<>
-													<MapPin
-														size={11}
-														color={
-															isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted
-														}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														{job.city}
-														{job.postcode
-															? ` (${job.postcode.slice(0, 2)})`
-															: ""}
-													</Text>
-												</>
-											)}
-											{job.isLastMinute && (
-												<Badge
-													size='sm'
-													variant='solid'
-													action='warning'
-													style={{ marginLeft: 4 }}>
-													<BadgeText>LM</BadgeText>
-												</Badge>
-											)}
-										</HStack>
-									</VStack>
-									{/* Nb candidatures */}
-									<VStack
-										style={{ alignItems: "flex-end" }}
-										space='xs'>
-										<Text
-											size='xs'
-											style={{
-												fontWeight: "700",
-												color: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-											}}>
-											{appCount} cand.
-										</Text>
-										<ChevronRight
-											size={14}
-											color={
-												isDark
-													? Colors.dark.border
-													: Colors.light.border
-											}
-										/>
-									</VStack>
-								</HStack>
-							</TouchableOpacity>
-						);
-					})
-				)}
-			</Box>
-
-			{/* Candidatures à traiter */}
-			{(() => {
-				const appliedCount = pendingApps.filter(
-					(a) => a.current_status === "applied",
-				).length;
-				const selectedCount = pendingApps.filter(
-					(a) => a.current_status === "selected",
-				).length;
-				return (
-					<Box
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							borderRadius: 14,
-							borderWidth: 1,
-							borderColor: isDark
-								? Colors.dark.border
-								: Colors.light.border,
-							marginBottom: 16,
-							padding: 16,
-						}}>
-						<HStack
-							space='sm'
-							style={{
-								alignItems: "center",
-								marginBottom: 12,
-							}}>
-							<Box
-								style={{
-									width: 32,
-									height: 32,
-									borderRadius: 9,
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.background,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Users
-									size={16}
-									color={
-										isDark
-											? Colors.dark.tint
-											: Colors.light.tint
-									}
-								/>
-							</Box>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 18,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								{pendingApps.length} candidature
-								{pendingApps.length !== 1 ? "s" : ""} à traiter
-							</Text>
-						</HStack>
-
-						<VStack space='xs' style={{ marginBottom: 16 }}>
-							{appliedCount > 0 && (
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Clock
-										size={14}
-										color={
-											isDark
-												? Colors.dark.muted
-												: Colors.light.muted
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										<Text style={{ fontWeight: "700" }}>
-											{appliedCount}
-										</Text>{" "}
-										nouvelle
-										{appliedCount !== 1 ? "s" : ""}
-									</Text>
-								</HStack>
-							)}
-							{selectedCount > 0 && (
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<CheckCircle
-										size={14}
-										color={
-											isDark
-												? Colors.dark.tint
-												: Colors.light.tint
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										<Text style={{ fontWeight: "700" }}>
-											{selectedCount}
-										</Text>{" "}
-										en attente de réponse
-									</Text>
-								</HStack>
-							)}
-							{pendingApps.length === 0 && (
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<AlertCircle
-										size={14}
-										color={
-											isDark
-												? Colors.dark.border
-												: Colors.light.border
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										Aucune candidature en attente
-									</Text>
-								</HStack>
-							)}
-						</VStack>
-
-						<TouchableOpacity
-							onPress={() => router.push("/applicationspro")}
-							activeOpacity={0.75}
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-								borderRadius: 10,
-								paddingVertical: 11,
-								alignItems: "center",
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-								flexDirection: "row",
-								justifyContent: "center",
-								gap: 6,
-							}}>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 14,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Voir candidatures
-							</Text>
-							<ChevronRight
-								size={16}
-								color={
-									isDark
-										? Colors.dark.muted
-										: Colors.light.muted
-								}
-							/>
-						</TouchableOpacity>
-					</Box>
-				);
-			})()}
-
-			{/* Crédits Last Minute */}
-			<Box
-				style={{
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.cardBackground,
-					borderRadius: 14,
-					borderWidth: 1,
-					borderColor: isDark
-						? Colors.dark.border
-						: Colors.light.border,
-					marginBottom: 16,
-					padding: 16,
-				}}>
-				<HStack
-					space='sm'
-					style={{
-						alignItems: "center",
-						marginBottom: 10,
-					}}>
-					<Box
-						style={{
-							width: 32,
-							height: 32,
-							borderRadius: 9,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.background,
-							justifyContent: "center",
-							alignItems: "center",
-						}}>
-						<Calendar
-							size={16}
-							color={
-								isDark ? Colors.dark.tint : Colors.light.tint
+										<Skeleton width={32} height={32} radius={8} />
+										<View style={{ flex: 1, gap: 6 }}>
+											<Skeleton width='60%' height={14} />
+											<Skeleton width='35%' height={12} />
+										</View>
+									</View>
+								))}
+							</View>
+						</View>
+					))}
+				</View>
+			) : (
+				<Animated.View entering={FadeIn.duration(200)} style={{ gap: 28 }}>
+					{/* === Missions du jour === */}
+					<View style={{ gap: 12 }}>
+						<SectionHeader
+							title='Aujourd’hui'
+							icon={Calendar}
+							subtitle={
+								todayJobs.length > 0
+									? [
+											pendingCount > 0 ? `${pendingCount} à pourvoir` : null,
+											filledCount > 0
+												? `${filledCount} pourvue${filledCount > 1 ? "s" : ""}`
+												: null,
+										]
+											.filter(Boolean)
+											.join(" · ")
+									: null
 							}
 						/>
-					</Box>
-					<Text
-						style={{
-							fontWeight: "700",
-							fontSize: 15,
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						Crédits Last Minute
-					</Text>
-				</HStack>
+						{todayJobs.length === 0 ? (
+							<SectionEmpty>
+								Aucune mission programmée aujourd’hui.
+							</SectionEmpty>
+						) : (
+							<View style={groupCard(palette)}>
+								{todayJobs.map((job, idx) => {
+									const info = todayApps[job.id];
+									const filled = info?.filled ?? false;
+									const appCount = info?.count ?? 0;
+									return (
+										<Pressable
+											key={job.id}
+											onPress={() => router.push(`/job?id=${job.id}`)}
+											accessibilityRole='button'
+											accessibilityLabel={`${job.title}, ${filled ? "pourvue" : "à pourvoir"}, ${appCount} candidat${appCount > 1 ? "s" : ""}`}
+											style={({ pressed }) => ({
+												backgroundColor: pressed
+													? palette.muted20
+													: "transparent",
+											})}>
+											{idx > 0 && <Hairline inset={60} />}
+											<View
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 12,
+													paddingHorizontal: 16,
+													paddingVertical: 12,
+												}}>
+												<View
+													style={{
+														width: 32,
+														height: 32,
+														borderRadius: 8,
+														alignItems: "center",
+														justifyContent: "center",
+														backgroundColor: filled
+															? palette.success20
+															: palette.warning20,
+													}}>
+													{filled ? (
+														<CheckCircle size={17} color={palette.success} />
+													) : (
+														<Briefcase size={17} color={palette.warning} />
+													)}
+												</View>
+												<View style={{ flex: 1, gap: 2 }}>
+													<Text
+														numberOfLines={1}
+														style={{
+															fontSize: 16,
+															lineHeight: 21,
+															fontFamily: "Inter_500Medium",
+															color: palette.text,
+														}}>
+														{job.title}
+													</Text>
+													<View
+														style={{
+															flexDirection: "row",
+															alignItems: "center",
+															gap: 6,
+														}}>
+														{job.city ? (
+															<>
+																<MapPin size={12} color={palette.muted} />
+																<Text
+																	style={{
+																		fontSize: 13,
+																		lineHeight: 18,
+																		color: palette.muted,
+																	}}>
+																	{job.city}
+																	{job.postcode
+																		? ` (${job.postcode.slice(0, 2)})`
+																		: ""}
+																</Text>
+															</>
+														) : null}
+														{job.isLastMinute && (
+															<Chip label='Last Minute' accent='warning' />
+														)}
+													</View>
+												</View>
+												<Text
+													style={{
+														fontSize: 14,
+														fontFamily: "Inter_500Medium",
+														color: palette.muted,
+													}}>
+													{appCount} cand.
+												</Text>
+												<ChevronRight size={18} color={palette.muted} />
+											</View>
+										</Pressable>
+									);
+								})}
+							</View>
+						)}
+					</View>
 
-				<Text
-					style={{
-						fontSize: 28,
-						fontWeight: "800",
-						color: isDark
-							? Colors.dark.warning
-							: Colors.light.warning,
-						marginBottom: 14,
-						lineHeight: 32,
-					}}>
-					{lmCredits === null ? "—" : lmCredits}{" "}
-					<Text
-						style={{
-							fontSize: 14,
-							fontWeight: "500",
-							color: isDark
-								? Colors.dark.muted
-								: Colors.light.muted,
-						}}>
-						crédit{lmCredits !== 1 ? "s" : ""} restant
-						{lmCredits !== 1 ? "s" : ""}
-					</Text>
-				</Text>
+					{/* === Candidatures à traiter === */}
+					<View style={{ gap: 12 }}>
+						<SectionHeader
+							title='À traiter'
+							icon={Users}
+							onAction={() => router.push("/applicationspro")}
+						/>
+						<View style={{ flexDirection: "row", gap: 8 }}>
+							{[
+								{
+									key: "applied",
+									value: appliedCount,
+									label: appliedCount > 1 ? "Nouvelles" : "Nouvelle",
+									accent: "info",
+								},
+								{
+									key: "selected",
+									value: selectedCount,
+									label: "En attente de réponse",
+									accent: "tint",
+								},
+							].map((tile) => (
+								<PressableScale
+									key={tile.key}
+									onPress={() => router.push("/applicationspro")}
+									pressedScale={0.97}
+									accessibilityRole='button'
+									accessibilityLabel={`${tile.value} ${tile.label}`}
+									style={{
+										flex: 1,
+										padding: 14,
+										gap: 4,
+										borderRadius: 12,
+										borderWidth: 1,
+										borderColor: palette.border,
+										backgroundColor: palette.cardBackground,
+									}}>
+									<Text
+										style={{
+											fontSize: 28,
+											lineHeight: 34,
+											letterSpacing: -0.5,
+											fontFamily: "Inter_700Bold",
+											color:
+												tile.value > 0 ? palette[tile.accent] : palette.muted,
+										}}>
+										{tile.value}
+									</Text>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											fontFamily: "Inter_500Medium",
+											color: palette.muted,
+										}}>
+										{tile.label}
+									</Text>
+								</PressableScale>
+							))}
+						</View>
 
-				<TouchableOpacity
-					onPress={() => router.push("/buycredits")}
-					activeOpacity={0.75}
-					style={{
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 10,
-						paddingVertical: 11,
-						alignItems: "center",
-						borderWidth: 1,
-						borderColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
-						flexDirection: "row",
-						justifyContent: "center",
-						gap: 6,
-					}}>
-					<Zap
-						size={15}
-						color={
-							isDark ? Colors.dark.warning : Colors.light.warning
-						}
-					/>
-					<Text
-						style={{
-							fontWeight: "700",
-							fontSize: 14,
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						Acheter
-					</Text>
-				</TouchableOpacity>
-			</Box>
+						{latestApps.length > 0 ? (
+							<View style={groupCard(palette)}>
+								{latestApps.map((app, idx) => {
+									const name = [app.profiles?.firstname, app.profiles?.lastname]
+										.filter(Boolean)
+										.join(" ");
+									const isNew = app.current_status === "applied";
+									return (
+										<Pressable
+											key={app.id}
+											onPress={() =>
+												router.push({
+													pathname: "/application",
+													params: {
+														id: app.job_id,
+														company_id: user.id,
+														apply_id: app.id,
+													},
+												})
+											}
+											accessibilityRole='button'
+											accessibilityLabel={`${name}, ${app.jobs?.title || ""}, ${isNew ? "nouvelle" : "en attente de réponse"}`}
+											style={({ pressed }) => ({
+												backgroundColor: pressed
+													? palette.muted20
+													: "transparent",
+											})}>
+											{idx > 0 && <Hairline inset={64} />}
+											<View
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 12,
+													paddingHorizontal: 16,
+													paddingVertical: 12,
+												}}>
+												<Avatar size='sm'>
+													<AvatarFallbackText>{name || "?"}</AvatarFallbackText>
+													{app.profiles?.avatar_url ? (
+														<AvatarImage
+															source={{ uri: app.profiles.avatar_url }}
+														/>
+													) : null}
+												</Avatar>
+												<View style={{ flex: 1, gap: 2 }}>
+													<Text
+														numberOfLines={1}
+														style={{
+															fontSize: 16,
+															lineHeight: 21,
+															fontFamily: "Inter_500Medium",
+															color: palette.text,
+														}}>
+														{name || "Candidat"}
+													</Text>
+													<Text
+														numberOfLines={1}
+														style={{
+															fontSize: 13,
+															lineHeight: 18,
+															color: palette.muted,
+														}}>
+														{app.jobs?.isLastMinute ? "Last Minute · " : ""}
+														{app.jobs?.title || "Offre"} ·{" "}
+														{relativeDay(app.created_at)}
+													</Text>
+												</View>
+												<Chip
+													label={isNew ? "Nouvelle" : "Sélectionné"}
+													accent={isNew ? "info" : "tint"}
+												/>
+											</View>
+										</Pressable>
+									);
+								})}
+							</View>
+						) : (
+							<SectionEmpty>
+								Aucune candidature en attente pour le moment.
+							</SectionEmpty>
+						)}
+					</View>
 
-			<HomeChartsProMini />
-		</Box>
+					{/* === Crédits Last Minute === */}
+					<View
+						style={{
+							...groupCard(palette),
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 14,
+							padding: 16,
+						}}>
+						<View
+							style={{
+								width: 40,
+								height: 40,
+								borderRadius: 10,
+								backgroundColor: palette.warning20,
+								alignItems: "center",
+								justifyContent: "center",
+							}}>
+							<Zap size={20} color={palette.warning} />
+						</View>
+						<View style={{ flex: 1, gap: 2 }}>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									fontFamily: "Inter_500Medium",
+									color: palette.muted,
+								}}>
+								Crédits Last Minute
+							</Text>
+							<Text
+								style={{
+									fontSize: 22,
+									lineHeight: 28,
+									letterSpacing: -0.3,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
+								}}>
+								{lmCredits === null ? "—" : lmCredits}
+								<Text
+									style={{
+										fontSize: 14,
+										fontFamily: "Inter_400Regular",
+										color: palette.muted,
+									}}>
+									{" "}
+									restant{lmCredits !== 1 ? "s" : ""}
+								</Text>
+							</Text>
+						</View>
+						<PressableScale
+							onPress={() => router.push("/buycredits")}
+							pressedScale={0.95}
+							accessibilityRole='button'
+							accessibilityLabel='Acheter des crédits Last Minute'
+							style={{
+								height: 36,
+								paddingHorizontal: 16,
+								borderRadius: 18,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: palette.warning20,
+							}}>
+							<Text
+								style={{
+									fontSize: 15,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.warning,
+								}}>
+								Acheter
+							</Text>
+						</PressableScale>
+					</View>
+				</Animated.View>
+			)}
+
+			<HomeChartsProMini refreshKey={refreshKey} />
+		</View>
 	);
 };
 

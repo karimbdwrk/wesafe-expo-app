@@ -1,25 +1,6 @@
-import HomeChartsPro from "../components/HomeChartsPro";
-import { ScrollView } from "react-native-gesture-handler";
-import { useTheme } from "@/context/ThemeContext";
-import Colors from "@/constants/Colors";
+import HomeChartsPro from "@/components/HomeChartsPro";
 
-const Analytics = () => {
-	const { isDark } = useTheme();
-
-	return (
-		<ScrollView
-			style={{
-				flex: 1,
-				padding: 10,
-				paddingTop: 15,
-				paddingBottom: 30,
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.background,
-			}}>
-			<HomeChartsPro />
-		</ScrollView>
-	);
-};
+// Écran Statistiques : défilement, pull-to-refresh et contenu gérés par HomeChartsPro
+const Analytics = () => <HomeChartsPro />;
 
 export default Analytics;
