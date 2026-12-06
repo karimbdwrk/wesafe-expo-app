@@ -2,14 +2,14 @@ import React, { useState, useCallback } from "react";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "@react-navigation/native";
 
-import { TouchableOpacity } from "react-native";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
+import { View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { Text } from "@/components/ui/text";
-import { Box } from "@/components/ui/box";
-import { Button, ButtonText } from "@/components/ui/button";
+import PressableScale from "@/components/PressableScale";
+import { SectionHeader } from "@/components/HomeSection";
 
 import {
+	Briefcase,
 	CheckCircle,
 	FileText,
 	MessageCircle,
@@ -89,186 +89,101 @@ const ApplicationsBlock = () => {
 	if (selectedCount === 0 && contractCount === 0 && totalUnread === 0)
 		return null;
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const rows = [
+		{
+			key: "selected",
+			count: selectedCount,
+			icon: CheckCircle,
+			accent: "tint",
+			label: `candidature${selectedCount > 1 ? "s" : ""} sélectionnée${selectedCount > 1 ? "s" : ""}`,
+		},
+		{
+			key: "contracts",
+			count: contractCount,
+			icon: FileText,
+			accent: "warning",
+			label: `contrat${contractCount > 1 ? "s" : ""} à signer`,
+		},
+		{
+			key: "messages",
+			count: totalUnread,
+			icon: MessageCircle,
+			accent: "info",
+			label: `message${totalUnread > 1 ? "s" : ""} non lu${totalUnread > 1 ? "s" : ""}`,
+		},
+	].filter((row) => row.count > 0);
+
 	return (
-		<Box
-			style={{
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.cardBackground,
-				borderRadius: 12,
-				borderWidth: 1,
-				borderColor: isDark ? Colors.dark.border : Colors.light.border,
-				padding: 14,
-			}}>
-			<VStack space='sm'>
-				{/* Header */}
-				<Text
-					size='md'
-					style={{
-						fontWeight: "700",
-						color: isDark ? Colors.dark.text : Colors.light.text,
-					}}>
-					Candidatures actives
-				</Text>
+		<Animated.View entering={FadeIn.duration(220)} style={{ gap: 12 }}>
+			<SectionHeader
+				title='À faire'
+				icon={Briefcase}
+				accent='tint'
+				onAction={() => router.push("/applications")}
+				actionLabel='Candidatures'
+			/>
 
-				{/* Lignes de comptage */}
-				<VStack space='xs' className='mb-2'>
-					{selectedCount > 0 && (
-						<HStack space='sm' style={{ alignItems: "center" }}>
-							<Box
+			{/* Lignes de comptage : la carte entière ouvre les candidatures */}
+			<PressableScale
+				onPress={() => router.push("/applications")}
+				accessibilityRole='button'
+				accessibilityLabel='Voir mes candidatures'
+				style={{
+					backgroundColor: palette.cardBackground,
+					borderRadius: 12,
+					borderWidth: 1,
+					borderColor: palette.border,
+					paddingHorizontal: 16,
+					paddingVertical: 4,
+				}}>
+				{rows.map((row, index) => {
+					const RowIcon = row.icon;
+					return (
+						<View
+							key={row.key}
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 12,
+								paddingVertical: 12,
+								borderTopWidth: index === 0 ? 0 : 1,
+								borderTopColor: palette.border,
+							}}>
+							<View
 								style={{
-									width: 28,
-									height: 28,
+									width: 32,
+									height: 32,
 									borderRadius: 8,
-									backgroundColor: isDark
-										? "#1e3a5f"
-										: "#eff6ff",
-									justifyContent: "center",
+									backgroundColor: palette[`${row.accent}20`],
 									alignItems: "center",
+									justifyContent: "center",
 								}}>
-								<CheckCircle
-									size={14}
-									color={Colors.light.tint}
-								/>
-							</Box>
+								<RowIcon size={16} color={palette[row.accent]} />
+							</View>
 							<Text
-								size='sm'
 								style={{
 									flex: 1,
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.text,
 								}}>
 								<Text
-									size='sm'
 									style={{
-										fontWeight: "700",
-										color: Colors.light.tint,
+										fontSize: 15,
+										fontFamily: "Inter_700Bold",
+										color: palette[row.accent],
 									}}>
-									{selectedCount}
+									{row.count}
 								</Text>{" "}
-								candidature
-								{selectedCount > 1 ? "s" : ""} sélectionnée
-								{selectedCount > 1 ? "s" : ""}
+								{row.label}
 							</Text>
-						</HStack>
-					)}
-
-					{contractCount > 0 && (
-						<HStack space='sm' style={{ alignItems: "center" }}>
-							<Box
-								style={{
-									width: 28,
-									height: 28,
-									borderRadius: 8,
-									backgroundColor: isDark
-										? "#451a03"
-										: "#fefce8",
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<FileText
-									size={14}
-									color={Colors.dark.warning}
-								/>
-							</Box>
-							<Text
-								size='sm'
-								style={{
-									flex: 1,
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-								}}>
-								<Text
-									size='sm'
-									style={{
-										fontWeight: "700",
-										color: Colors.light.warning,
-									}}>
-									{contractCount}
-								</Text>{" "}
-								contrat{contractCount > 1 ? "s" : ""} à signer
-							</Text>
-						</HStack>
-					)}
-
-					{totalUnread > 0 && (
-						<HStack space='sm' style={{ alignItems: "center" }}>
-							<Box
-								style={{
-									width: 28,
-									height: 28,
-									borderRadius: 8,
-									backgroundColor: isDark
-										? "#1e3a5f"
-										: "#eff6ff",
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<MessageCircle
-									size={14}
-									color={Colors.light.tint}
-								/>
-							</Box>
-							<Text
-								size='sm'
-								style={{
-									flex: 1,
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-								}}>
-								<Text
-									size='sm'
-									style={{
-										fontWeight: "700",
-										color: Colors.light.tint,
-									}}>
-									{totalUnread}
-								</Text>{" "}
-								message{totalUnread > 1 ? "s" : ""} non lu
-								{totalUnread > 1 ? "s" : ""}
-							</Text>
-						</HStack>
-					)}
-				</VStack>
-
-				<TouchableOpacity
-					onPress={() => router.push("/applications")}
-					activeOpacity={0.75}
-					style={{
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 10,
-						paddingVertical: 11,
-						alignItems: "center",
-						borderWidth: 1,
-						borderColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
-						flexDirection: "row",
-						justifyContent: "center",
-						gap: 6,
-					}}>
-					<Text
-						style={{
-							fontWeight: "700",
-							fontSize: 14,
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						Voir candidatures
-					</Text>
-					<ChevronRight
-						size={16}
-						color={isDark ? Colors.dark.muted : Colors.light.muted}
-					/>
-				</TouchableOpacity>
-			</VStack>
-		</Box>
+							<ChevronRight size={16} color={palette.muted} />
+						</View>
+					);
+				})}
+			</PressableScale>
+		</Animated.View>
 	);
 };
 

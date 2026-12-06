@@ -13,6 +13,7 @@ import {
 	Easing,
 } from "react-native";
 import { useRouter, useFocusEffect } from "expo-router";
+import Animated2, { FadeIn } from "react-native-reanimated";
 import { LineChart, BarChart, PieChart } from "react-native-gifted-charts";
 
 import { Box } from "@/components/ui/box";
@@ -61,12 +62,16 @@ import {
 	BadgeEuro,
 	XCircle,
 	ShieldCheck,
+	Moon,
+	Sun,
 } from "lucide-react-native";
 
 import SuggestedJobs from "@/components/SuggestedJobs";
 import LastMinuteJobs from "@/components/LastMinuteJobs";
 import ApplicationsBlock from "@/components/ApplicationsBlock";
 import JobCard from "@/components/JobCard";
+import PressableScale from "@/components/PressableScale";
+import { Skeleton } from "@/components/HomeSection";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useNotifications } from "@/context/NotificationsContext";
@@ -83,6 +88,7 @@ export default function Tab1() {
 	const { user, role, userCompany, userProfile, refreshUser } = useAuth();
 	const { getAll, update } = useDataContext();
 	const { isDark, colorMode, toggleColorMode } = useTheme();
+	const palette = isDark ? Colors.dark : Colors.light;
 	const { unreadCount } = useNotifications();
 
 	const searchInputRef = useRef(null);
@@ -115,43 +121,6 @@ export default function Tab1() {
 		inputRange: [0, 1],
 		outputRange: ["90deg", "0deg"],
 	});
-
-	const skeletonAnim = useRef(new Animated.Value(0.4)).current;
-	useEffect(() => {
-		const pulse = Animated.loop(
-			Animated.sequence([
-				Animated.timing(skeletonAnim, {
-					toValue: 1,
-					duration: 600,
-					useNativeDriver: true,
-				}),
-				Animated.timing(skeletonAnim, {
-					toValue: 0.4,
-					duration: 600,
-					useNativeDriver: true,
-				}),
-			]),
-		);
-		if (searchLoading) pulse.start();
-		else pulse.stop();
-		return () => pulse.stop();
-	}, [searchLoading]);
-
-	const skeletonColor = isDark ? "#374151" : "#e5e7eb";
-	const SkeletonBox = ({ width, height, style, borderRadius = 6 }) => (
-		<Animated.View
-			style={[
-				{
-					width,
-					height,
-					borderRadius,
-					backgroundColor: skeletonColor,
-					opacity: skeletonAnim,
-				},
-				style,
-			]}
-		/>
-	);
 
 	const [availableLoading, setAvailableLoading] = useState(false);
 	const [isAvailable, setIsAvailable] = useState(!!userProfile?.is_available);
@@ -428,6 +397,17 @@ export default function Tab1() {
 		if (hour >= 5 && hour < sunset) return `Bonjour${firstname} 👋`;
 		return `Bonsoir${firstname} 🌙`;
 	};
+
+	// En-tête candidat : « Bonsoir Krimo » en titre, date du jour en légende
+	const getGreetingTitle = () => getGreeting().replace(/\s*\S+$/u, "");
+	const todayLabel = (() => {
+		const label = new Date().toLocaleDateString("fr-FR", {
+			weekday: "long",
+			day: "numeric",
+			month: "long",
+		});
+		return label.charAt(0).toUpperCase() + label.slice(1);
+	})();
 
 	const ActionCard = ({ icon, title, subtitle, onPress, badge }) => (
 		<TouchableOpacity onPress={onPress} activeOpacity={0.7}>
@@ -968,6 +948,35 @@ export default function Tab1() {
 		);
 	}
 
+	// Bandeau de statut du profil candidat (mêmes messages qu'avant)
+	const statusBanner =
+		userProfile?.profile_status === "rejected"
+			? {
+					icon: XCircle,
+					accent: "danger",
+					title: "Profil refusé",
+					message:
+						userProfile?.reject_message ||
+						"Votre dossier n'a pas été validé. Contactez support@wesafe.fr",
+				}
+			: userProfile?.profile_status === "suspended"
+				? {
+						icon: Ban,
+						accent: "muted",
+						title: "Compte suspendu",
+						message:
+							"Votre compte est suspendu. Contactez support@wesafe.fr",
+					}
+				: userProfile?.profile_status === "pending"
+					? {
+							icon: Clock,
+							accent: "warning",
+							title: "Profil en cours de vérification",
+							message:
+								"Vous serez notifié dès que votre profil sera validé (24–48h).",
+						}
+					: null;
+
 	// Version CANDIDAT
 	return (
 		<>
@@ -987,14 +996,16 @@ export default function Tab1() {
 					<RefreshControl
 						refreshing={refreshing}
 						onRefresh={onRefresh}
+						tintColor={palette.tint}
+						colors={[palette.tint]}
 					/>
 				}>
 				<VStack
-					space='xl'
 					style={{
-						padding: 10,
-						paddingBottom: 40,
-						paddingTop: 15,
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: 48,
+						gap: 28,
 					}}>
 					{/* Disponibilité – visible uniquement si profil vérifié */}
 					{/* {userProfile?.profile_status === "verified" && (
@@ -1076,215 +1087,121 @@ export default function Tab1() {
 							/>
 						</HStack>
 					)} */}
-					{/* Statut du profil */}
-					{userProfile?.profile_status === "rejected" ? (
-						<Card
-							style={{
-								padding: 12,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.danger
-									: Colors.light.danger,
-							}}>
-							<HStack
-								space='sm'
-								style={{ alignItems: "flex-start" }}>
-								<Icon
-									as={XCircle}
-									size='sm'
-									style={{
-										marginTop: 3,
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-									}}
-								/>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 13,
-											fontWeight: "700",
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-										}}>
-										Profil refusé
-									</Text>
-									<Text
-										style={{
-											fontSize: 12,
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-											lineHeight: 18,
-										}}>
-										{userProfile?.reject_message ||
-											"Votre dossier n'a pas été validé. Contactez support@wesafe.fr"}
-									</Text>
-								</VStack>
-							</HStack>
-						</Card>
-					) : userProfile?.profile_status === "suspended" ? (
-						<Card
-							style={{
-								padding: 12,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}>
-							<HStack
-								space='sm'
-								style={{ alignItems: "flex-start" }}>
-								<Icon
-									as={Ban}
-									size='sm'
-									style={{
-										marginTop: 3,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}
-								/>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 13,
-											fontWeight: "700",
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										Compte suspendu
-									</Text>
-									<Text
-										style={{
-											fontSize: 12,
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-											lineHeight: 18,
-										}}>
-										Votre compte est suspendu. Contactez
-										support@wesafe.fr
-									</Text>
-								</VStack>
-							</HStack>
-						</Card>
-					) : userProfile?.profile_status === "pending" ? (
-						<Card
-							style={{
-								padding: 12,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.background,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.warning
-									: Colors.light.warning,
-							}}>
-							<HStack
-								space='sm'
-								style={{ alignItems: "flex-start" }}>
-								<Icon
-									as={Clock}
-									size='sm'
-									style={{
-										marginTop: 3,
-										color: isDark
-											? Colors.dark.warning
-											: Colors.light.warning,
-									}}
-								/>
-								<VStack style={{ flex: 1 }}>
-									<Text
-										style={{
-											fontSize: 13,
-											fontWeight: "700",
-											color: isDark
-												? Colors.dark.warning
-												: Colors.light.warning,
-										}}>
-										Profil en cours de vérification
-									</Text>
-									<Text
-										style={{
-											fontSize: 12,
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-											lineHeight: 18,
-										}}>
-										Vous serez notifié dès que votre profil
-										sera validé (24–48h).
-									</Text>
-								</VStack>
-							</HStack>
-						</Card>
-					) : null}
 					{/* Header with Search */}
-					<VStack space='md'>
+					<VStack style={{ gap: 16 }}>
 						<HStack
 							style={{
-								alignItems: "center",
+								alignItems: "flex-start",
 								justifyContent: "space-between",
 							}}>
-							<VStack
-								space='xs'
-								style={{ flex: 1, paddingRight: 12 }}>
+							<VStack style={{ flex: 1, paddingRight: 12, gap: 4 }}>
 								<Text
-									size='sm'
 									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										fontWeight: "500",
+										fontSize: 13,
+										lineHeight: 18,
+										letterSpacing: 0.1,
+										fontFamily: "Inter_500Medium",
+										color: palette.muted,
 									}}>
-									{getGreeting()}
+									{todayLabel}
 								</Text>
-								<Heading
-									size='2xl'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										lineHeight: 34,
-									}}>
-									Trouvez votre emploi
-								</Heading>
 								<Text
-									size='sm'
+									accessibilityRole='header'
 									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
+										fontSize: 32,
+										lineHeight: 38,
+										letterSpacing: -0.6,
+										fontFamily: "Inter_700Bold",
+										color: palette.text,
 									}}>
-									Les meilleures offres dans la sécurité
+									{getGreetingTitle()}
 								</Text>
 							</VStack>
-						</HStack>
+							{/* Bouton de thème (anciennement flottant) */}
+							<PressableScale
+								onPress={toggleColorMode}
+								pressedScale={0.92}
+								hitSlop={8}
+								accessibilityRole='button'
+								accessibilityLabel={
+									isDark ? "Passer en mode clair" : "Passer en mode sombre"
+								}
+								style={{
+									width: 40,
+									height: 40,
+									borderRadius: 20,
+									backgroundColor: palette.cardBackground,
+									borderWidth: 1,
+									borderColor: palette.border,
+									alignItems: "center",
+									justifyContent: "center",
+								}}>
+								<Animated.View
+									style={{
+										position: "absolute",
+										opacity: moonIconOpacity,
+										transform: [{ rotate: moonIconRotate }],
+									}}>
+									<Moon size={18} color={palette.text} />
+								</Animated.View>
+								<Animated.View
+									style={{
+										position: "absolute",
+										opacity: sunIconOpacity,
+										transform: [{ rotate: sunIconRotate }],
+									}}>
+									<Sun size={18} color={palette.text} />
+								</Animated.View>
+							</PressableScale>
+							</HStack>
+
+							{/* Statut du profil */}
+							{statusBanner && (
+								<View
+									style={{
+										flexDirection: "row",
+										alignItems: "flex-start",
+										gap: 12,
+										padding: 16,
+										borderRadius: 12,
+										backgroundColor: palette[`${statusBanner.accent}20`],
+									}}>
+									<statusBanner.icon
+										size={20}
+										color={palette[statusBanner.accent]}
+										style={{ marginTop: 1 }}
+									/>
+									<View style={{ flex: 1, gap: 2 }}>
+										<Text
+											style={{
+												fontSize: 15,
+												lineHeight: 20,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.text,
+											}}>
+											{statusBanner.title}
+										</Text>
+										<Text
+											style={{
+												fontSize: 14,
+												lineHeight: 20,
+												color: palette.muted,
+											}}>
+											{statusBanner.message}
+										</Text>
+									</View>
+								</View>
+							)}
 
 						{/* Search Bar */}
-						<VStack className='mb-4'>
+						<VStack>
 							<View style={{ position: "relative" }}>
 								<Input
 									variant='outline'
 									style={{
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
+										height: 48,
+										backgroundColor: palette.cardBackground,
+										borderColor: palette.border,
 										borderRadius: 12,
 										paddingRight:
 											searchQuery.length > 0 ? 40 : 0,
@@ -1314,6 +1231,8 @@ export default function Tab1() {
 											searchInputRef.current?.blur();
 											setSearchQuery("");
 										}}
+										accessibilityRole='button'
+										accessibilityLabel='Effacer la recherche'
 										hitSlop={{
 											top: 10,
 											bottom: 10,
@@ -1342,18 +1261,16 @@ export default function Tab1() {
 
 							{/* Resultat de la recherche filtrée */}
 							{searchQuery.length >= 2 && (
-								<VStack
+								<Animated2.View
+									entering={FadeIn.duration(180)}
 									style={{
-										marginTop: 15,
-										backgroundColor: isDark
-											? Colors.dark.background
-											: Colors.light.cardBackground,
+										marginTop: 12,
+										backgroundColor: palette.cardBackground,
 										borderRadius: 12,
-										padding: 12,
+										paddingHorizontal: 12,
+										paddingVertical: 4,
 										borderWidth: 1,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
+										borderColor: palette.border,
 									}}>
 									{searchLoading ? (
 										<VStack
@@ -1371,21 +1288,21 @@ export default function Tab1() {
 														gap: 10,
 														paddingVertical: 2,
 													}}>
-													<SkeletonBox
+													<Skeleton
 														width={32}
 														height={32}
-														borderRadius={16}
+														radius={16}
 													/>
 													<View
 														style={{
 															flex: 1,
 															gap: 7,
 														}}>
-														<SkeletonBox
+														<Skeleton
 															width='70%'
 															height={14}
 														/>
-														<SkeletonBox
+														<Skeleton
 															width='50%'
 															height={12}
 														/>
@@ -1396,15 +1313,15 @@ export default function Tab1() {
 																gap: 6,
 																marginTop: 2,
 															}}>
-															<SkeletonBox
+															<Skeleton
 																width={60}
 																height={18}
-																borderRadius={4}
+																radius={4}
 															/>
-															<SkeletonBox
+															<Skeleton
 																width={50}
 																height={18}
-																borderRadius={4}
+																radius={4}
 															/>
 														</View>
 													</View>
@@ -1414,22 +1331,20 @@ export default function Tab1() {
 									) : filteredJobs.length > 0 ? (
 										<>
 											{filteredJobs.map((job) => (
-												<Pressable
+												<PressableScale
 													key={job.id}
+													pressedScale={0.98}
 													onPress={() =>
 														router.push(
 															`/job?id=${job.id}`,
 														)
 													}
+													accessibilityRole='button'
 													style={{
-														paddingVertical: 10,
+														paddingVertical: 12,
 														borderBottomWidth: 1,
 														borderBottomColor:
-															isDark
-																? Colors.dark
-																		.cardBackground
-																: Colors.light
-																		.background,
+															palette.border,
 													}}>
 													<HStack
 														space='sm'
@@ -1468,7 +1383,9 @@ export default function Tab1() {
 																		size={
 																			13
 																		}
-																		color='#FFA94D'
+																		color={
+																			palette.warning
+																		}
 																	/>
 																)}
 																<Text
@@ -1696,9 +1613,9 @@ export default function Tab1() {
 															}}
 														/>
 													</HStack>
-												</Pressable>
-											))}
-											<Button
+												</PressableScale>
+												))}
+												<Button
 												onPress={() => {
 													const q = searchQuery;
 													setSearchQuery("");
@@ -1712,19 +1629,16 @@ export default function Tab1() {
 												style={{ marginTop: 8 }}>
 												<ButtonText
 													style={{
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-														fontSize: 13,
+														color: palette.tint,
+														fontSize: 15,
+														fontFamily: "Inter_600SemiBold",
 													}}>
 													Voir tous les résultats
 												</ButtonText>
 												<ButtonIcon
 													as={ChevronRight}
 													style={{
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
+														color: palette.tint,
 													}}
 												/>
 											</Button>
@@ -1758,16 +1672,16 @@ export default function Tab1() {
 											</Text>
 										</VStack>
 									) : null}
+								</Animated2.View>
+								)}
 								</VStack>
-							)}
-						</VStack>
-					</VStack>
+								</VStack>
+
+					{/* À faire : candidatures actives (masqué s'il n'y a rien) */}
+					<ApplicationsBlock />
 
 					{/* Offres last minute suggérées */}
 					<LastMinuteJobs />
-
-					{/* Espace candidatures */}
-					<ApplicationsBlock />
 
 					{/* Offres suggérées (procards + localisation) */}
 					<SuggestedJobs />
@@ -1930,39 +1844,6 @@ export default function Tab1() {
 				</VStack> */}
 			</ScrollView>
 		</KeyboardAvoidingView>
-		<Fab
-			onPress={toggleColorMode}
-			style={{ position: "absolute", bottom: 6, right: 6 }}
-			size='md'>
-			<View
-				style={{
-					width: 18,
-					height: 18,
-					alignItems: "center",
-					justifyContent: "center",
-				}}>
-				<Animated.View
-					style={{
-						position: "absolute",
-						top: 0,
-						left: 0,
-						opacity: moonIconOpacity,
-						transform: [{ rotate: moonIconRotate }],
-					}}>
-					<FabIcon as={MoonIcon} />
-				</Animated.View>
-				<Animated.View
-					style={{
-						position: "absolute",
-						top: 0,
-						left: 0,
-						opacity: sunIconOpacity,
-						transform: [{ rotate: sunIconRotate }],
-					}}>
-					<FabIcon as={SunIcon} />
-				</Animated.View>
-			</View>
-		</Fab>
 		</>
 	);
 }
