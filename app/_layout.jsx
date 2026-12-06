@@ -29,6 +29,7 @@ import { Fab, FabIcon } from "@/components/ui/fab";
 import { MoonIcon, SunIcon } from "@/components/ui/icon";
 
 import MyHeader from "@/components/MyHeader";
+import Colors from "@/constants/Colors";
 import { Zap } from "lucide-react-native";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
@@ -266,6 +267,7 @@ function RootLayoutNav() {
 										showBack={props.back}
 										titleBadge={props.options.titleBadge}
 										titleIcon={props.options.titleIcon}
+										headerStyle={props.options.headerStyle}
 									/>
 								),
 								headerShown: false,
@@ -523,7 +525,11 @@ function RootLayoutNav() {
 									headerShown: true,
 									headerTitle: "Offres Last Minute",
 									titleIcon: (
-										<Zap size={18} color='#f97316' />
+										<Zap
+											size={18}
+											color={Colors[colorMode].warning}
+											fill={Colors[colorMode].warning}
+										/>
 									),
 								}}
 							/>

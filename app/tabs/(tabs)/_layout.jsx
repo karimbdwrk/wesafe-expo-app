@@ -60,6 +60,7 @@ import {
 	Box,
 	House,
 	Bell,
+	Info,
 	Settings,
 	BookmarkCheck,
 } from "lucide-react-native";
@@ -74,7 +75,10 @@ import { useDataContext } from "@/context/DataContext";
 import { useNotifications } from "@/context/NotificationsContext";
 
 import LoggedInAppInitializer from "@/context/LoggedInAppInitializer";
-import MyHeader from "@/components/MyHeader";
+import MyHeader, {
+	HeaderIconButton,
+	HeaderAvatar,
+} from "@/components/MyHeader";
 import LogoTitle from "@/assets/icons/Logo";
 import { useTheme } from "@/context/ThemeContext";
 import { toast } from "sonner-native";
@@ -240,355 +244,126 @@ export default function TabLayout({ theme = "light" }) {
 								/>
 							}
 							headerRight={() => (
-								<HStack space='md' alignItems='center'>
+								<>
 									{!accessToken && (
-										<Link href='/signin' asChild>
-											<Pressable>
-												{({ pressed }) => (
-													<FontAwesome
-														name='info-circle'
-														size={25}
-														color={
-															Colors[
-																colorScheme ??
-																	"light"
-															].text
-														}
-														style={{
-															marginRight: 15,
-															opacity: pressed
-																? 0.5
-																: 1,
-														}}
-													/>
-												)}
-											</Pressable>
-										</Link>
+										<HeaderIconButton
+											icon={Info}
+											label='Se connecter'
+											onPress={() => router.push("/signin")}
+										/>
 									)}
-									<VStack>
-										{contextUnreadCount > 0 && (
-											<View
-												style={{
-													position: "absolute",
-													left: -5,
-													top: -4,
-													width: 17,
-													height: 17,
-													borderRadius: 9,
-													backgroundColor: "#dc2626",
-													justifyContent: "center",
-													alignItems: "center",
-													zIndex: 10,
-												}}>
-												<RNText
-													style={{
-														color: "#ffffff",
-														fontSize: 10,
-														fontWeight: "700",
-														includeFontPadding: false,
-														textAlignVertical:
-															"center",
-													}}>
-													{contextUnreadCount > 9
-														? "9+"
-														: contextUnreadCount}
-												</RNText>
-											</View>
-										)}
-										<Pressable
-											// variant='outline'
-											// size='sm'
-											className='rounded-full active:opacity-50'
-											style={{
-												width: 28,
-												height: 28,
-												padding: 0,
-												justifyContent: "center",
-												alignItems: "center",
-												borderColor: isDark
-													? "#4b5563"
-													: "#d1d5db",
-												borderWidth: 1,
-											}}
-											onPress={() =>
-												router.push("/notifications")
-											}>
-											{({ pressed }) => (
-												<Bell
-													size={16}
-													color={
-														colorScheme === "dark"
-															? "#f3f4f6"
-															: "#111827"
-													}
-													style={{
-														opacity: pressed
-															? 0.7
-															: 1,
-													}}
-												/>
-											)}
-										</Pressable>
-									</VStack>
+									<HeaderIconButton
+										icon={Bell}
+										label='Notifications'
+										badge={contextUnreadCount}
+										onPress={() => router.push("/notifications")}
+									/>
 									{role === "candidat" && (
-										<VStack>
-											<Pressable
-												onPress={() =>
-													router.push("/account")
-												}>
-												{({ pressed }) => (
-													<Avatar
-														size='sm'
-														style={{
-															opacity: pressed
-																? 0.7
-																: 1,
-														}}>
-														<AvatarFallbackText>
-															{userProfile?.firstname +
-																" " +
-																userProfile?.lastname}
-														</AvatarFallbackText>
-														<AvatarImage
-															source={{
-																uri: userProfile?.avatar_url,
-															}}
-														/>
-													</Avatar>
-												)}
-											</Pressable>
-											{userProfile &&
-											userProfile?.profile_status ===
-												"pending" ? (
-												<Badge
-													className='z-10 h-[16px] w-[16px] bg-yellow-500 rounded-full'
-													style={{
-														display: "flex",
-														justifyContent:
-															"center",
-														alignItems: "center",
-														position: "absolute",
-														left: -5,
-														top: -5,
-														padding: 0,
-													}}
-													variant='solid'>
-													<BadgeText
-														className='text-white font-semibold'
-														style={{
-															position:
-																"absolute",
-															top: 1,
-														}}>
-														!
-													</BadgeText>
-												</Badge>
-											) : userProfile?.profile_status ===
-											  "rejected" ? (
-												<Badge
-													className='z-10 h-[16px] w-[16px] bg-red-600 rounded-full'
-													style={{
-														display: "flex",
-														justifyContent:
-															"center",
-														alignItems: "center",
-														position: "absolute",
-														left: -5,
-														top: -5,
-														padding: 0,
-													}}
-													variant='solid'>
-													<BadgeText
-														className='text-white font-semibold'
-														style={{
-															position:
-																"absolute",
-															top: 1,
-														}}>
-														!
-													</BadgeText>
-												</Badge>
-											) : userProfile?.profile_status ===
-											  "suspended" ? (
-												<Badge
-													className='z-10 h-[16px] w-[16px] bg-red-600 rounded-full'
-													style={{
-														display: "flex",
-														justifyContent:
-															"center",
-														alignItems: "center",
-														position: "absolute",
-														left: -5,
-														top: -5,
-														padding: 0,
-													}}
-													variant='solid'>
-													<BadgeText
-														className='text-white font-semibold'
-														style={{
-															position:
-																"absolute",
-															top: 1,
-														}}>
-														!
-													</BadgeText>
-												</Badge>
-											) : userProfile?.profile_status ===
-											  "verified" ? (
-												<View
-													style={{
-														position: "absolute",
-														right: -2,
-														bottom: -2,
-														width: 10,
-														height: 10,
-														borderRadius: 5,
-														backgroundColor:
-															userProfile?.is_available
-																? "#10b981"
-																: "#9ca3af",
-														borderWidth: 1.5,
-														borderColor: isDark
-															? "#111827"
-															: "#f9fafb",
-														zIndex: 10,
-													}}
-												/>
-											) : null}
-										</VStack>
+										<HeaderAvatar
+											name={[
+												userProfile?.firstname,
+												userProfile?.lastname,
+											]
+												.filter(Boolean)
+												.join(" ")}
+											uri={userProfile?.avatar_url}
+											label='Mon compte'
+											onPress={() => router.push("/account")}
+											indicator={
+												!userProfile
+													? null
+													: userProfile.profile_status ===
+														  "pending"
+														? {
+																type: "alert",
+																accent: "warning",
+																label: "Profil à compléter",
+															}
+														: userProfile.profile_status ===
+																	"rejected" ||
+															  userProfile.profile_status ===
+																	"suspended"
+															? {
+																	type: "alert",
+																	accent: "danger",
+																	label:
+																		userProfile.profile_status ===
+																		"rejected"
+																			? "Profil refusé"
+																			: "Profil suspendu",
+																}
+															: userProfile.profile_status ===
+																  "verified"
+																? {
+																		type: "dot",
+																		accent: userProfile.is_available
+																			? "success"
+																			: "muted",
+																		label: userProfile.is_available
+																			? "Disponible"
+																			: "Indisponible",
+																	}
+																: null
+											}
+										/>
 									)}
 									{role === "pro" && (
-										<VStack>
-											<Pressable
-												onPress={() =>
-													router.push("/dashboard")
-												}>
-												{({ pressed }) => (
-													<Avatar
-														size='sm'
-														style={{
-															opacity: pressed
-																? 0.7
-																: 1,
-														}}>
-														<AvatarFallbackText>
-															{userCompany?.name}
-														</AvatarFallbackText>
-														<AvatarImage
-															source={{
-																uri: userCompany?.logo_url,
-															}}
-														/>
-													</Avatar>
-												)}
-											</Pressable>
-											{userCompany &&
-											userCompany?.company_status ===
-												"pending" ? (
-												<Badge
-													className='z-10 h-[16px] w-[16px] bg-yellow-500 rounded-full'
-													style={{
-														display: "flex",
-														justifyContent:
-															"center",
-														alignItems: "center",
-														position: "absolute",
-														left: -5,
-														top: -5,
-														padding: 0,
-													}}
-													variant='solid'>
-													<BadgeText
-														className='text-white font-semibold'
-														style={{
-															position:
-																"absolute",
-															top: 1,
-														}}>
-														!
-													</BadgeText>
-												</Badge>
-											) : userCompany?.company_status ===
-											  "rejected" ? (
-												<Badge
-													className='z-10 h-[16px] w-[16px] bg-red-600 rounded-full'
-													style={{
-														display: "flex",
-														justifyContent:
-															"center",
-														alignItems: "center",
-														position: "absolute",
-														left: -5,
-														top: -5,
-														padding: 0,
-													}}
-													variant='solid'>
-													<BadgeText
-														className='text-white font-semibold'
-														style={{
-															position:
-																"absolute",
-															top: 1,
-														}}>
-														!
-													</BadgeText>
-												</Badge>
-											) : userCompany?.company_status ===
-											  "suspended" ? (
-												<Badge
-													className='z-10 h-[16px] w-[16px] bg-red-600 rounded-full'
-													style={{
-														display: "flex",
-														justifyContent:
-															"center",
-														alignItems: "center",
-														position: "absolute",
-														left: -5,
-														top: -5,
-														padding: 0,
-													}}
-													variant='solid'>
-													<BadgeText
-														className='text-white font-semibold'
-														style={{
-															position:
-																"absolute",
-															top: 1,
-														}}>
-														!
-													</BadgeText>
-												</Badge>
-											) : userCompany?.company_status ===
-													"verified" ||
-											  userCompany?.company_status ===
-													"active" ? (
-												<View
-													style={{
-														position: "absolute",
-														right: -2,
-														bottom: -2,
-														width: 10,
-														height: 10,
-														borderRadius: 5,
-														backgroundColor:
-															userCompany?.subscription_status ===
-															"premium"
-																? "#10b981"
-																: userCompany?.subscription_status ===
-																	  "standard_plus"
-																	? "#3b82f6"
-																	: "#9ca3af",
-														borderWidth: 1.5,
-														borderColor: isDark
-															? "#111827"
-															: "#f9fafb",
-														zIndex: 10,
-													}}
-												/>
-											) : null}
-										</VStack>
+										<HeaderAvatar
+											name={userCompany?.name}
+											uri={userCompany?.logo_url}
+											label='Mon dashboard'
+											onPress={() => router.push("/dashboard")}
+											indicator={
+												!userCompany
+													? null
+													: userCompany.company_status ===
+														  "pending"
+														? {
+																type: "alert",
+																accent: "warning",
+																label: "Entreprise en attente de validation",
+															}
+														: userCompany.company_status ===
+																	"rejected" ||
+															  userCompany.company_status ===
+																	"suspended"
+															? {
+																	type: "alert",
+																	accent: "danger",
+																	label:
+																		userCompany.company_status ===
+																		"rejected"
+																			? "Entreprise refusée"
+																			: "Entreprise suspendue",
+																}
+															: userCompany.company_status ===
+																		"verified" ||
+																  userCompany.company_status ===
+																		"active"
+																? {
+																		type: "dot",
+																		accent:
+																			userCompany.subscription_status ===
+																			"premium"
+																				? "success"
+																				: userCompany.subscription_status ===
+																					  "standard_plus"
+																					? "info"
+																					: "muted",
+																		label:
+																			userCompany.subscription_status ===
+																			"premium"
+																				? "Premium"
+																				: userCompany.subscription_status ===
+																					  "standard_plus"
+																					? "Standard+"
+																					: "Standard",
+																	}
+																: null
+											}
+										/>
 									)}
-								</HStack>
+								</>
 							)}
 						/>
 					),

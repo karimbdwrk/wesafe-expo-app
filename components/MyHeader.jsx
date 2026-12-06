@@ -1,115 +1,186 @@
-import {
-	View,
-	Text,
-	ScrollView,
-	TouchableOpacity,
-	StyleSheet,
-	Animated,
-	Easing,
-} from "react-native";
+import React, { useState } from "react";
+import { View, Text, Pressable, StyleSheet } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import { useRef, useState, useEffect } from "react";
+import { ChevronLeft } from "lucide-react-native";
+
+import {
+	Avatar,
+	AvatarImage,
+	AvatarFallbackText,
+} from "@/components/ui/avatar";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
-import { Zap } from "lucide-react-native";
 
-function MarqueeTitle({ title, style, isDark }) {
-	const translateX = useRef(new Animated.Value(0)).current;
-	const [containerWidth, setContainerWidth] = useState(0);
-	const [textWidth, setTextWidth] = useState(0);
-	const animationRef = useRef(null);
+/** Hauteur de la barre (hors zone de sécurité), comme une barre de navigation iOS. */
+const BAR_HEIGHT = 52;
 
-	const needsScroll = textWidth > containerWidth && containerWidth > 0;
+const usePalette = () => {
+	const { isDark } = useTheme();
+	return isDark ? Colors.dark : Colors.light;
+};
 
-	useEffect(() => {
-		if (animationRef.current) {
-			animationRef.current.stop();
-			animationRef.current = null;
-		}
-		translateX.setValue(0);
+/** Pastille de compteur (titre ou icône). */
+const CountBadge = ({ palette, count, max = 99, small }) => (
+	<View
+		style={{
+			minWidth: small ? 18 : 20,
+			height: small ? 18 : 20,
+			paddingHorizontal: small ? 5 : 6,
+			borderRadius: small ? 9 : 10,
+			backgroundColor: small ? palette.danger : palette.tint,
+			alignItems: "center",
+			justifyContent: "center",
+		}}>
+		<Text
+			allowFontScaling={false}
+			style={{
+				fontSize: 11,
+				lineHeight: 14,
+				fontFamily: "Inter_700Bold",
+				color: "#FFFFFF",
+			}}>
+			{count > max ? `${max}+` : count}
+		</Text>
+	</View>
+);
 
-		if (needsScroll) {
-			const offset = textWidth - containerWidth;
-			animationRef.current = Animated.loop(
-				Animated.sequence([
-					Animated.delay(800),
-					Animated.timing(translateX, {
-						toValue: -offset,
-						duration: Math.max(4500, offset * 8),
-						easing: Easing.inOut(Easing.ease),
-						useNativeDriver: true,
-					}),
-					Animated.delay(800),
-					Animated.timing(translateX, {
-						toValue: 0,
-						duration: Math.max(4500, offset * 8),
-						easing: Easing.inOut(Easing.ease),
-						useNativeDriver: true,
-					}),
-				]),
-			);
-			animationRef.current.start();
-		}
-
-		return () => {
-			if (animationRef.current) {
-				animationRef.current.stop();
-				animationRef.current = null;
-			}
-		};
-	}, [textWidth, containerWidth]);
-
+/**
+ * Bouton d'icône rond pour la droite de la barre (notifications, infos…).
+ * Compteur optionnel en haut à droite.
+ */
+export const HeaderIconButton = ({ icon: IconCmp, onPress, label, badge }) => {
+	const palette = usePalette();
 	return (
-		<View
-			style={style}
-			onLayout={(e) => setContainerWidth(e.nativeEvent.layout.width)}>
-			{/* ScrollView horizontal pour mesurer la largeur naturelle du texte —
-			    onContentSizeChange retourne la taille du CONTENU (non contrainte par le flex parent) */}
-			<ScrollView
-				horizontal
-				scrollEnabled={false}
-				pointerEvents='none'
-				style={{ position: "absolute", opacity: 0 }}
-				onContentSizeChange={(w) => setTextWidth(w)}>
-				<Text
-					style={[
-						styles.title,
-						{
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						},
-					]}>
-					{title}
-				</Text>
-			</ScrollView>
-			{/* Conteneur de clip */}
-			<View style={{ width: "100%", overflow: "hidden" }}>
-				<Animated.Text
-					style={[
-						styles.title,
-						{
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						},
-						needsScroll
-							? {
-									transform: [{ translateX }],
-									alignSelf: "flex-start",
-									width: textWidth,
-								}
-							: { textAlign: "center" },
-					]}>
-					{title}
-				</Animated.Text>
+		<Pressable
+			onPress={onPress}
+			hitSlop={6}
+			accessibilityRole='button'
+			accessibilityLabel={
+				badge > 0
+					? `${label}, ${badge} non lue${badge > 1 ? "s" : ""}`
+					: label
+			}
+			style={({ pressed }) => ({
+				width: 36,
+				height: 36,
+				borderRadius: 18,
+				backgroundColor: pressed ? palette.muted50 : palette.muted20,
+			})}>
+			<View
+				style={{
+					flex: 1,
+					alignItems: "center",
+					justifyContent: "center",
+				}}>
+				<IconCmp size={18} color={palette.text} />
 			</View>
-		</View>
+			{badge > 0 && (
+				<View style={{ position: "absolute", top: -4, right: -6 }}>
+					<CountBadge palette={palette} count={badge} max={9} small />
+				</View>
+			)}
+		</Pressable>
 	);
-}
+};
 
+/**
+ * Avatar cliquable (compte candidat / dashboard pro) avec un indicateur d'état :
+ * - `alert` : pastille « ! » (à compléter, refusé, suspendu) ;
+ * - `dot` : petit point de statut (disponibilité, abonnement).
+ */
+export const HeaderAvatar = ({ name, uri, onPress, label, indicator }) => {
+	const palette = usePalette();
+	return (
+		<Pressable
+			onPress={onPress}
+			hitSlop={6}
+			accessibilityRole='button'
+			accessibilityLabel={[label, indicator?.label]
+				.filter(Boolean)
+				.join(", ")}
+			style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+			<Avatar size='sm'>
+				<AvatarFallbackText>{name || "?"}</AvatarFallbackText>
+				{uri ? <AvatarImage source={{ uri }} /> : null}
+			</Avatar>
+			{indicator?.type === "alert" && (
+				<View
+					style={{
+						position: "absolute",
+						top: -4,
+						left: -4,
+						width: 16,
+						height: 16,
+						borderRadius: 8,
+						borderWidth: 1.5,
+						borderColor: palette.background,
+						backgroundColor: palette[indicator.accent],
+						alignItems: "center",
+						justifyContent: "center",
+					}}>
+					<Text
+						allowFontScaling={false}
+						style={{
+							fontSize: 10,
+							lineHeight: 12,
+							fontFamily: "Inter_700Bold",
+							color: "#FFFFFF",
+						}}>
+						!
+					</Text>
+				</View>
+			)}
+			{indicator?.type === "dot" && (
+				<View
+					style={{
+						position: "absolute",
+						right: -1,
+						bottom: -1,
+						width: 11,
+						height: 11,
+						borderRadius: 6,
+						borderWidth: 2,
+						borderColor: palette.background,
+						backgroundColor: palette[indicator.accent],
+					}}
+				/>
+			)}
+		</Pressable>
+	);
+};
+
+/** Bouton retour : chevron violet, cible de 44 pt. */
+const BackButton = ({ palette, onPress }) => (
+	<Pressable
+		onPress={onPress}
+		hitSlop={8}
+		accessibilityRole='button'
+		accessibilityLabel='Retour'
+		style={({ pressed }) => ({ opacity: pressed ? 0.4 : 1 })}>
+		<View
+			style={{
+				width: 44,
+				height: 44,
+				marginLeft: -12,
+				alignItems: "center",
+				justifyContent: "center",
+			}}>
+			<ChevronLeft size={28} color={palette.tint} strokeWidth={2.25} />
+		</View>
+	</Pressable>
+);
+
+/**
+ * En-tête commun à toutes les piles de navigation.
+ * Formes possibles :
+ * - logo centré (onglets) ;
+ * - titre seul, tronqué s'il est trop long ;
+ * - titre + compteur (`titleBadge`, ex. notifications non lues) ;
+ * - titre précédé d'une icône (`titleIcon`, ex. Last Minute) ;
+ * avec, en option, un bouton retour (`showBack`), des actions à droite
+ * (`headerRight`) et une couleur de fond (`headerStyle.backgroundColor`).
+ */
 export default function MyHeader({
 	title,
 	logo,
@@ -117,167 +188,133 @@ export default function MyHeader({
 	showBack,
 	titleBadge,
 	titleIcon,
+	headerStyle,
 }) {
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
-	const { isDark } = useTheme();
+	const palette = usePalette();
+	// Largeur commune aux deux côtés : le titre reste centré sur l'écran
+	// même si le côté droit (actions) est plus large que le côté gauche (retour).
+	const [leftWidth, setLeftWidth] = useState(0);
+	const [rightWidth, setRightWidth] = useState(0);
+	const sideWidth = Math.max(44, leftWidth, rightWidth);
+
+	const titleText = title ? (
+		<Text
+			numberOfLines={1}
+			maxFontSizeMultiplier={1.3}
+			style={[styles.title, { color: palette.text, flexShrink: 1 }]}>
+			{title}
+		</Text>
+	) : null;
 
 	return (
 		<View
-			style={[
-				styles.container,
-				{
-					paddingTop: insets.top,
-					backgroundColor: isDark
-						? Colors.dark.cardBackground
-						: Colors.light.cardBackground,
-					borderBottomColor: isDark
-						? Colors.dark.border
-						: Colors.light.border,
-				},
-			]}>
-			{/* LEFT */}
-			<View style={styles.left}>
-				{showBack && (
-					<TouchableOpacity onPress={() => router.back()}>
-						<Ionicons
-							name='chevron-back'
-							size={18}
-							color={
-								isDark ? Colors.dark.text : Colors.light.text
-							}
-						/>
-					</TouchableOpacity>
-				)}
-			</View>
-
-			{/* CENTER — position absolute pour être vraiment centré indépendamment des côtés */}
-			<View
-				style={[styles.titleWrapper, { top: insets.top }]}
-				pointerEvents='none'>
-				{logo ? (
-					logo
-				) : titleBadge > 0 ? (
+			style={{
+				paddingTop: insets.top,
+				backgroundColor:
+					headerStyle?.backgroundColor ?? palette.background,
+				borderBottomWidth: StyleSheet.hairlineWidth,
+				borderBottomColor: palette.border,
+			}}>
+			<View style={styles.bar}>
+				{/* Gauche */}
+				<View style={[styles.side, { width: sideWidth }]}>
 					<View
-						style={{
-							flexDirection: "row",
-							alignItems: "center",
-							gap: 6,
-						}}>
-						<Text
-							style={[
-								styles.title,
-								{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								},
-							]}>
-							{title}
-						</Text>
-						<View
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.tint
-									: Colors.light.tint,
-								borderRadius: 10,
-								minWidth: 20,
-								height: 20,
-								paddingHorizontal: 5,
-								alignItems: "center",
-								justifyContent: "center",
-							}}>
-							<Text
-								style={{
-									color: "#ffffff",
-									fontSize: 11,
-									fontWeight: "700",
-								}}>
-								{titleBadge > 99 ? "99+" : titleBadge}
-							</Text>
+						style={styles.sideContent}
+						onLayout={(e) =>
+							setLeftWidth(Math.ceil(e.nativeEvent.layout.width))
+						}>
+						{showBack && (
+							<BackButton
+								palette={palette}
+								onPress={() => router.back()}
+							/>
+						)}
+					</View>
+				</View>
+
+				{/* Centre — entre deux côtés de même largeur, donc centré sur l'écran */}
+				<View
+					style={styles.center}
+					pointerEvents='none'
+					accessible
+					accessibilityRole='header'
+					accessibilityLabel={
+						logo
+							? "WeSafe"
+							: titleBadge > 0
+								? `${title}, ${titleBadge} non lue${titleBadge > 1 ? "s" : ""}`
+								: title
+					}>
+					{logo ? (
+						logo
+					) : (
+						<View style={styles.titleRow}>
+							{titleIcon}
+							{titleText}
+							{titleBadge > 0 && (
+								<CountBadge
+									palette={palette}
+									count={titleBadge}
+								/>
+							)}
 						</View>
-					</View>
-				) : titleIcon ? (
-					<View
-						style={{
-							flexDirection: "row",
-							alignItems: "center",
-							gap: 6,
-						}}>
-						{titleIcon}
-						<Text
-							style={[
-								styles.title,
-								{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								},
-							]}>
-							{title}
-						</Text>
-					</View>
-				) : (
-					<MarqueeTitle
-						title={title}
-						style={styles.titleContainer}
-						isDark={isDark}
-					/>
-				)}
-			</View>
+					)}
+				</View>
 
-			{/* RIGHT */}
-			<View style={styles.right}>
-				{headerRight ? headerRight() : null}
+				{/* Droite */}
+				<View style={[styles.side, styles.right, { width: sideWidth }]}>
+					<View
+						style={[styles.sideContent, { gap: 12 }]}
+						onLayout={(e) =>
+							setRightWidth(Math.ceil(e.nativeEvent.layout.width))
+						}>
+						{headerRight ? headerRight() : null}
+					</View>
+				</View>
 			</View>
 		</View>
 	);
 }
 
 const styles = StyleSheet.create({
-	container: {
-		height: 100,
+	bar: {
+		height: BAR_HEIGHT,
 		paddingHorizontal: 16,
 		flexDirection: "row",
 		alignItems: "center",
-		backgroundColor: "#FFF",
-		gap: 5,
-		borderBottomWidth: 1,
-		borderBottomColor: "#e7e7e7",
-		shadowColor: "#000",
-		shadowOffset: { width: 0, height: 1 },
-		shadowOpacity: 0.04,
-		shadowRadius: 6,
-		elevation: 2,
 	},
-	left: {
-		width: 50,
-		zIndex: 1,
-	},
-	right: {
-		flexShrink: 0,
+	side: {
+		height: "100%",
 		flexDirection: "row",
 		alignItems: "center",
-		zIndex: 1,
-		marginLeft: "auto",
 	},
-	titleWrapper: {
-		position: "absolute",
-		top: 0,
-		bottom: 0,
-		left: 0,
-		right: 0,
+	sideContent: {
+		flexDirection: "row",
+		alignItems: "center",
+	},
+	right: {
+		justifyContent: "flex-end",
+	},
+	center: {
+		flex: 1,
+		height: "100%",
 		alignItems: "center",
 		justifyContent: "center",
-		paddingHorizontal: 70,
+		paddingHorizontal: 8,
 	},
-	titleContainer: {
-		width: "100%",
+	titleRow: {
+		flexDirection: "row",
 		alignItems: "center",
+		gap: 6,
+		maxWidth: "100%",
 	},
 	title: {
 		textAlign: "center",
-		fontSize: 16,
-		fontWeight: "600",
+		fontSize: 17,
+		lineHeight: 22,
+		letterSpacing: -0.2,
+		fontFamily: "Inter_600SemiBold",
 	},
 });
