@@ -1,22 +1,24 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
+	View,
 	ScrollView,
 	Platform,
 	KeyboardAvoidingView,
-	TouchableOpacity,
+	Pressable,
+	TextInput,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 
 import {
-	Check,
-	Building2,
-	FileText,
-	Hash,
 	CheckCircle,
+	CircleCheck,
 	AlertCircle,
-	Mail,
+	Lock,
 	MapPin,
+	Search,
+	X,
 } from "lucide-react-native";
 
 import { useDataContext } from "@/context/DataContext";
@@ -24,19 +26,87 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
-import { Input, InputField, InputSlot, InputIcon } from "@/components/ui/input";
-import { Textarea, TextareaInput } from "@/components/ui/textarea";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Divider } from "@/components/ui/divider";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
-import { Icon } from "@/components/ui/icon";
+import {
+	FormSection,
+	FormRow,
+	RowInput,
+	FieldNote,
+	Hairline,
+	PrimaryButton,
+	groupCard,
+} from "@/components/FormKit";
+import { Skeleton } from "@/components/HomeSection";
+
+/** Suggestion d'adresse affichée dans la carte, sous le champ de recherche. */
+const AddressSuggestion = ({ palette, item, onPress }) => (
+	<Pressable
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={`Choisir ${item.label}`}
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 52,
+				paddingHorizontal: 16,
+				paddingVertical: 10,
+			}}>
+			<MapPin size={18} color={palette.muted} />
+			<View style={{ flex: 1 }}>
+				<Text
+					numberOfLines={1}
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.text,
+					}}>
+					{item.street || item.label}
+				</Text>
+				<Text
+					numberOfLines={1}
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+					}}>
+					{[item.postcode, item.city].filter(Boolean).join(" ")}
+				</Text>
+			</View>
+		</View>
+	</Pressable>
+);
+
+/** Squelette pendant le chargement des données de l'entreprise. */
+const UpdateCompanySkeleton = ({ palette }) => (
+	<View
+		style={{
+			flex: 1,
+			backgroundColor: palette.background,
+			padding: 20,
+			gap: 28,
+		}}>
+		{[2, 2, 2, 1].map((count, g) => (
+			<View key={g} style={{ gap: 8 }}>
+				<Skeleton width={110} height={12} />
+				<View style={{ ...groupCard(palette), padding: 16, gap: 22 }}>
+					{Array.from({ length: count }).map((_, i) => (
+						<View key={i} style={{ flexDirection: "row", gap: 16 }}>
+							<Skeleton width={90} height={16} />
+							<Skeleton width='45%' height={16} />
+						</View>
+					))}
+				</View>
+			</View>
+		))}
+	</View>
+);
 
 const UpdateCompany = () => {
 	const router = useRouter();
@@ -45,14 +115,9 @@ const UpdateCompany = () => {
 	const { isDark } = useTheme();
 	const toast = useToast();
 
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const cardBorder = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textSecondary = isDark ? Colors.dark.muted : Colors.light.muted;
-	const tint = isDark ? Colors.dark.tint : Colors.light.tint;
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const footerHeight = 52 + 12 + Math.max(insets.bottom, 16);
 
 	const [name, setName] = useState("");
 	// const [siret, setSiret] = useState("");
@@ -284,378 +349,186 @@ const UpdateCompany = () => {
 		loadCompanyData();
 	}, [user?.id]);
 
+	// Saisie de recherche d'adresse (même comportement qu'avant : vider le champ efface l'adresse)
+	const handleAddressChange = (text) => {
+		setAddressQuery(text);
+		if (!text) {
+			setStreet("");
+			setPostcode("");
+			setCity("");
+			setSelectedAddress(null);
+		}
+		searchAddress(text);
+	};
+
+	const handleSelectAddress = (item) => {
+		setStreet(item.street || "");
+		setPostcode(item.postcode || "");
+		setCity(item.city || "");
+		setAddressQuery("");
+		setSelectedAddress(item);
+		setAddressResults([]);
+	};
+
+	if (isLoading) {
+		return <UpdateCompanySkeleton palette={palette} />;
+	}
+
 	return (
-		<KeyboardAvoidingView
-			behavior={Platform.OS === "ios" ? "padding" : "height"}
-			style={{ flex: 1 }}
-			keyboardVerticalOffset={100}>
-			<ScrollView
-				ref={scrollViewRef}
-				keyboardShouldPersistTaps='handled'
-				style={{
-					flex: 1,
-					backgroundColor: bg,
-				}}
-				contentContainerStyle={{ paddingBottom: 100 }}>
-				<VStack space='lg' style={{ padding: 20 }}>
-					{/* Header Card */}
-					<Text
-						size='sm'
-						style={{
-							color: textSecondary,
-							marginTop: 4,
-						}}>
-						Mettez à jour les informations de votre entreprise
-					</Text>
-
-					{/* Form Card */}
-					<Card
-						style={{
-							backgroundColor: cardBg,
-							borderRadius: 12,
-							padding: 20,
-							paddingBottom: 40,
-						}}>
-						<VStack space='lg'>
-							{/* Nom de l'entreprise */}
-							<VStack space='sm' ref={nameInputRef}>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<KeyboardAvoidingView
+				behavior={Platform.OS === "ios" ? "padding" : undefined}
+				style={{ flex: 1 }}
+				keyboardVerticalOffset={100}>
+				<ScrollView
+					ref={scrollViewRef}
+					style={{ flex: 1 }}
+					keyboardShouldPersistTaps='handled'
+					contentContainerStyle={{
+						paddingHorizontal: 20,
+						paddingTop: 16,
+						paddingBottom: footerHeight + 24,
+					}}>
+					<Animated.View
+						entering={FadeIn.duration(200)}
+						style={{ gap: 28 }}>
+						{/* === Entreprise === */}
+						<FormSection
+							palette={palette}
+							title='Entreprise'
+							footer={
+								<FieldNote palette={palette} icon={Lock}>
+									L'e-mail de l'entreprise ne peut pas être
+									modifié.
+								</FieldNote>
+							}>
+							<FormRow
+								palette={palette}
+								label='Nom'
+								required
+								rowRef={nameInputRef}
+								error={!name.trim()}>
+								<RowInput
+									palette={palette}
+									placeholder="Nom de l'entreprise"
+									value={name}
+									onChangeText={setName}
+									onFocus={() => scrollToInput(nameInputRef)}
+									autoCapitalize='words'
+									textContentType='organizationName'
+									returnKeyType='done'
+								/>
+							</FormRow>
+							<FormRow
+								palette={palette}
+								label='E-mail'
+								rowRef={emailInputRef}
+								last>
 								<Text
-									size='sm'
+									numberOfLines={1}
+									accessibilityLabel={`E-mail, ${email || "non renseigné"}, non modifiable`}
 									style={{
-										color: textPrimary,
-										fontWeight: "600",
+										flex: 1,
+										fontSize: 16,
+										lineHeight: 21,
+										color: palette.muted,
 									}}>
-									Nom de l'entreprise *
+									{email || "Non renseigné"}
 								</Text>
-								<Input
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-									}}>
-									<InputSlot style={{ paddingLeft: 12 }}>
-										<InputIcon
-											as={Building2}
-											size={20}
-											color={textSecondary}
-										/>
-									</InputSlot>
-									<InputField
-										type='text'
-										placeholder='Entrez le nom de votre entreprise'
-										value={name}
-										onChangeText={setName}
-										onFocus={() =>
-											scrollToInput(nameInputRef)
-										}
-										style={{
-											color: textPrimary,
-										}}
-									/>
-								</Input>
-							</VStack>
+								<Lock size={16} color={palette.muted} />
+							</FormRow>
+						</FormSection>
 
-							<Divider
-								style={{
-									backgroundColor: cardBorder,
-								}}
-							/>
+						{/* === Représentant légal === */}
+						<FormSection
+							palette={palette}
+							title='Représentant légal'
+							footer={
+								<FieldNote palette={palette}>
+									Utilisé dans les contrats générés depuis
+									l'app.
+								</FieldNote>
+							}>
+							<FormRow
+								palette={palette}
+								label='Prénom'
+								rowRef={legalFirstnameInputRef}>
+								<RowInput
+									palette={palette}
+									placeholder='Prénom'
+									value={legalFirstname}
+									onChangeText={setLegalFirstname}
+									onFocus={() =>
+										scrollToInput(legalFirstnameInputRef)
+									}
+									autoCapitalize='words'
+									textContentType='givenName'
+								/>
+							</FormRow>
+							<FormRow
+								palette={palette}
+								label='Nom'
+								rowRef={legalLastnameInputRef}
+								last>
+								<RowInput
+									palette={palette}
+									placeholder='Nom'
+									value={legalLastname}
+									onChangeText={setLegalLastname}
+									onFocus={() =>
+										scrollToInput(legalLastnameInputRef)
+									}
+									autoCapitalize='words'
+									textContentType='familyName'
+								/>
+							</FormRow>
+						</FormSection>
 
-							{/* Nom du représentant légal */}
-							<VStack space='sm' ref={legalLastnameInputRef}>
-								<Text
-									size='sm'
-									style={{
-										color: textPrimary,
-										fontWeight: "600",
-									}}>
-									Nom du représentant légal
-								</Text>
-								<Input
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-									}}>
-									<InputField
-										type='text'
-										placeholder='Nom'
-										value={legalLastname}
-										onChangeText={setLegalLastname}
-										onFocus={() =>
-											scrollToInput(legalLastnameInputRef)
-										}
-										style={{
-											color: textPrimary,
-										}}
-									/>
-								</Input>
-							</VStack>
-
-							<Divider
-								style={{
-									backgroundColor: cardBorder,
-								}}
-							/>
-
-							{/* Prénom du représentant légal */}
-							<VStack space='sm' ref={legalFirstnameInputRef}>
-								<Text
-									size='sm'
-									style={{
-										color: textPrimary,
-										fontWeight: "600",
-									}}>
-									Prénom du représentant légal
-								</Text>
-								<Input
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-									}}>
-									<InputField
-										type='text'
-										placeholder='Prénom'
-										value={legalFirstname}
-										onChangeText={setLegalFirstname}
-										onFocus={() =>
-											scrollToInput(
-												legalFirstnameInputRef,
-											)
-										}
-										style={{
-											color: textPrimary,
-										}}
-									/>
-								</Input>
-							</VStack>
-
-							<Divider
-								style={{
-									backgroundColor: cardBorder,
-								}}
-							/>
-
-							{/* SIRET */}
-							{/* <VStack space='sm' ref={siretInputRef}>
-								<Text
-									size='sm'
-									style={{
-										color: textPrimary,
-										fontWeight: "600",
-									}}>
-									SIRET *
-								</Text>
-								<Input
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-									}}>
-									<InputSlot style={{ paddingLeft: 12 }}>
-										<InputIcon
-											as={Hash}
-											size={20}
-											color={
-												textSecondary
-											}
-										/>
-									</InputSlot>
-									<InputField
-										type='text'
-										placeholder='123 456 789 00013'
-										value={formatSiret(siret)}
-										onChangeText={handleSiretChange}
-										onFocus={() =>
-											scrollToInput(siretInputRef)
-										}
-										keyboardType='numeric'
-										style={{
-											color: textPrimary,
-										}}
-									/>
-								</Input>
-							</VStack> */}
-							{/* 
-							<Divider
-								style={{
-									backgroundColor: cardBorder,
-								}}
-							/> */}
-
-							{/* Email */}
-							<VStack space='sm' ref={emailInputRef}>
-								<Text
-									size='sm'
-									style={{
-										color: textPrimary,
-										fontWeight: "600",
-									}}>
-									Email *
-								</Text>
-								<Input
-									isReadOnly
-									isDisabled
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-									}}>
-									<InputSlot style={{ paddingLeft: 12 }}>
-										<InputIcon
-											as={Mail}
-											size={20}
-											color={textSecondary}
-										/>
-									</InputSlot>
-									<InputField
-										type='text'
-										placeholder='contact@entreprise.com'
-										value={email}
-										onChangeText={setEmail}
-										onFocus={() =>
-											scrollToInput(emailInputRef)
-										}
-										keyboardType='email-address'
-										autoCapitalize='none'
-										style={{
-											color: textPrimary,
-										}}
-									/>
-								</Input>
-							</VStack>
-
-							<Divider
-								style={{
-									backgroundColor: cardBorder,
-								}}
-							/>
-
-							{/* Adresse */}
-							<VStack space='sm' ref={addressInputRef}>
-								<Text
-									size='sm'
-									style={{
-										color: textPrimary,
-										fontWeight: "600",
-									}}>
-									Adresse
-								</Text>
-								<Input
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-									}}>
-									<InputSlot style={{ paddingLeft: 12 }}>
-										<InputIcon
-											as={MapPin}
-											size={20}
-											color={textSecondary}
-										/>
-									</InputSlot>
-									<InputField
-										type='text'
-										placeholder='Rechercher une adresse...'
-										value={addressQuery}
-										onChangeText={(text) => {
-											setAddressQuery(text);
-											if (!text) {
-												setStreet("");
-												setPostcode("");
-												setCity("");
-												setSelectedAddress(null);
-											}
-											searchAddress(text);
-										}}
-										onFocus={() =>
-											scrollToInput(addressInputRef)
-										}
-										autoCapitalize='none'
-										style={{
-											color: textPrimary,
-										}}
-									/>
-								</Input>
-								{addressResults.length > 0 && (
-									<Box
-										style={{
-											backgroundColor: cardBg,
-											borderRadius: 8,
-											borderWidth: 1,
-											borderColor: cardBorder,
-											overflow: "hidden",
-										}}>
-										{addressResults.map((item, i) => (
-											<TouchableOpacity
-												key={i}
-												onPress={() => {
-													setStreet(
-														item.street || "",
-													);
-													setPostcode(
-														item.postcode || "",
-													);
-													setCity(item.city || "");
-													setAddressQuery("");
-													setSelectedAddress(item);
-													setAddressResults([]);
-												}}
-												style={{
-													paddingHorizontal: 14,
-													paddingVertical: 12,
-													borderBottomWidth:
-														i <
-														addressResults.length -
-															1
-															? 1
-															: 0,
-													borderBottomColor:
-														cardBorder,
-												}}>
-												<Text
-													style={{
-														color: textPrimary,
-														fontSize: 14,
-													}}>
-													{item.label}
-												</Text>
-											</TouchableOpacity>
-										))}
-									</Box>
-								)}
+						{/* === Adresse === */}
+						<FormSection palette={palette} title='Adresse'>
+							<View ref={addressInputRef}>
 								{selectedAddress && (
-									<Box
-										style={{
-											backgroundColor: isDark
-												? Colors.dark.elevated
-												: "#eff6ff",
-											borderRadius: 10,
-											borderWidth: 1,
-											borderColor: tint,
-											padding: 12,
-											marginTop: 4,
-										}}>
-										<HStack
-											space='sm'
+									<>
+										<View
+											accessible
+											accessibilityLabel={`Adresse enregistrée : ${selectedAddress.street}, ${[selectedAddress.postcode, selectedAddress.city].filter(Boolean).join(" ")}`}
 											style={{
-												alignItems: "flex-start",
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 12,
+												minHeight: 60,
+												paddingHorizontal: 16,
+												paddingVertical: 10,
 											}}>
-											<Icon
-												as={MapPin}
-												size={14}
-												color={tint}
-												style={{ marginTop: 4 }}
-											/>
-											<VStack>
+											<View
+												style={{
+													width: 32,
+													height: 32,
+													borderRadius: 8,
+													alignItems: "center",
+													justifyContent: "center",
+													backgroundColor:
+														palette.tint20,
+												}}>
+												<MapPin
+													size={18}
+													color={palette.tint}
+												/>
+											</View>
+											<View style={{ flex: 1 }}>
 												<Text
 													style={{
-														fontSize: 14,
-														color: tint,
-														flexShrink: 1,
+														fontSize: 16,
+														lineHeight: 21,
+														color: palette.text,
 													}}>
 													{selectedAddress.street}
 												</Text>
 												<Text
 													style={{
-														fontSize: 14,
-														color: tint,
-														flexShrink: 1,
+														fontSize: 13,
+														lineHeight: 18,
+														color: palette.muted,
 													}}>
 													{[
 														selectedAddress.postcode,
@@ -664,98 +537,158 @@ const UpdateCompany = () => {
 														.filter(Boolean)
 														.join(" ")}
 												</Text>
-											</VStack>
-										</HStack>
-									</Box>
+											</View>
+											<CircleCheck
+												size={20}
+												color={palette.success}
+											/>
+										</View>
+										<Hairline palette={palette} />
+									</>
 								)}
-							</VStack>
 
-							<Divider
-								style={{
-									backgroundColor: cardBorder,
-								}}
-							/>
-
-							{/* Description */}
-							<VStack space='sm' ref={descriptionInputRef}>
-								<Text
-									size='sm'
+								{/* Champ de recherche */}
+								<View
 									style={{
-										color: textPrimary,
-										fontWeight: "600",
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 10,
+										minHeight: 52,
+										paddingHorizontal: 16,
 									}}>
-									Description
-								</Text>
-								<Textarea
-									style={{
-										backgroundColor: bg,
-										borderColor: cardBorder,
-										minHeight: 120,
-									}}>
-									<TextareaInput
-										placeholder='Description de votre entreprise...'
-										value={description}
-										onChangeText={setDescription}
-										onFocus={() =>
-											scrollToInput(descriptionInputRef)
+									<Search size={18} color={palette.muted} />
+									<TextInput
+										placeholder={
+											selectedAddress
+												? "Changer d'adresse"
+												: "Rechercher une adresse"
 										}
+										placeholderTextColor={palette.muted}
+										value={addressQuery}
+										onChangeText={handleAddressChange}
+										onFocus={() =>
+											scrollToInput(addressInputRef)
+										}
+										autoCapitalize='none'
+										autoCorrect={false}
+										returnKeyType='search'
+										accessibilityLabel='Rechercher une adresse'
 										style={{
-											color: textPrimary,
+											flex: 1,
+											paddingVertical: 14,
+											fontSize: 16,
+											fontFamily: "Inter_400Regular",
+											color: palette.text,
 										}}
 									/>
-								</Textarea>
-								<Text
-									size='xs'
-									style={{
-										color: textSecondary,
-									}}>
-									Une brève description de votre activité
-								</Text>
-							</VStack>
-						</VStack>
-					</Card>
-				</VStack>
-			</ScrollView>
+									{addressQuery.length > 0 && (
+										<Pressable
+											onPress={() => {
+												setAddressQuery("");
+												setAddressResults([]);
+											}}
+											hitSlop={12}
+											accessibilityRole='button'
+											accessibilityLabel='Effacer la recherche'
+											style={({ pressed }) => ({
+												width: 20,
+												height: 20,
+												borderRadius: 10,
+												alignItems: "center",
+												justifyContent: "center",
+												backgroundColor:
+													palette.muted50,
+												opacity: pressed ? 0.6 : 1,
+											})}>
+											<X
+												size={12}
+												color={palette.cardBackground}
+												strokeWidth={3}
+											/>
+										</Pressable>
+									)}
+								</View>
 
-			{/* Bouton fixe en bas */}
-			<Box
+								{/* Suggestions */}
+								{addressResults.map((item, i) => (
+									<View key={i}>
+										<Hairline
+											palette={palette}
+											inset={46}
+										/>
+										<AddressSuggestion
+											palette={palette}
+											item={item}
+											onPress={() =>
+												handleSelectAddress(item)
+											}
+										/>
+									</View>
+								))}
+							</View>
+						</FormSection>
+
+						{/* === Description === */}
+						<FormSection
+							palette={palette}
+							title='Description'
+							footer={
+								<FieldNote palette={palette}>
+									Une brève description de votre activité,
+									visible par les candidats.
+								</FieldNote>
+							}>
+							<View ref={descriptionInputRef}>
+								<TextInput
+									multiline
+									placeholder='Présentez votre entreprise…'
+									placeholderTextColor={palette.muted}
+									value={description}
+									onChangeText={setDescription}
+									onFocus={() =>
+										scrollToInput(descriptionInputRef)
+									}
+									textAlignVertical='top'
+									accessibilityLabel="Description de l'entreprise"
+									style={{
+										minHeight: 132,
+										paddingHorizontal: 16,
+										paddingTop: 14,
+										paddingBottom: 14,
+										fontSize: 16,
+										lineHeight: 22,
+										fontFamily: "Inter_400Regular",
+										color: palette.text,
+									}}
+								/>
+							</View>
+						</FormSection>
+					</Animated.View>
+				</ScrollView>
+			</KeyboardAvoidingView>
+
+			{/* Bouton fixe bas de page */}
+			<View
 				style={{
 					position: "absolute",
 					bottom: 0,
 					left: 0,
 					right: 0,
-					padding: 16,
-					paddingBottom: 32,
-					backgroundColor: bg,
+					paddingHorizontal: 20,
+					paddingTop: 12,
+					paddingBottom: Math.max(insets.bottom, 16),
+					backgroundColor: palette.background,
 					borderTopWidth: 1,
-					borderTopColor: cardBorder,
+					borderTopColor: palette.border,
 				}}>
-				<Button
+				<PrimaryButton
+					palette={palette}
+					label={isSubmitting ? "Enregistrement…" : "Enregistrer"}
+					loading={isSubmitting}
 					onPress={handleUpdateCompany}
-					disabled={isSubmitting}
-					style={{
-						backgroundColor: tint,
-						width: "100%",
-					}}>
-					{isSubmitting ? (
-						<ButtonText style={{ color: "#ffffff" }}>
-							Enregistrement...
-						</ButtonText>
-					) : (
-						<>
-							<ButtonIcon
-								as={CheckCircle}
-								size={20}
-								color='#ffffff'
-							/>
-							<ButtonText style={{ color: "#ffffff" }}>
-								Enregistrer
-							</ButtonText>
-						</>
-					)}
-				</Button>
-			</Box>
-		</KeyboardAvoidingView>
+				/>
+			</View>
+		</View>
 	);
 };
 

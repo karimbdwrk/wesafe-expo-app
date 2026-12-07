@@ -334,7 +334,7 @@ function RootLayoutNav() {
 								name='updatecompany'
 								options={{
 									headerShown: true,
-									headerTitle: "Mettre à jour mon entreprise",
+									headerTitle: "Mon entreprise",
 								}}
 							/>
 							<Stack.Screen
