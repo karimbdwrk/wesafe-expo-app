@@ -2378,7 +2378,8 @@ const ApplicationScreen = () => {
 				<ActionsheetContent
 					style={{
 						padding: 0,
-						backgroundColor: palette.cardBackground,
+						borderWidth: 0,
+						backgroundColor: palette.background,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
 						<ActionsheetDragIndicator

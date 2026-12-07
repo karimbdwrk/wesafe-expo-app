@@ -1517,7 +1517,11 @@ const AccountScreen = () => {
 				}}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
-					style={{ padding: 0, backgroundColor: palette.cardBackground }}>
+					style={{
+						padding: 0,
+						borderWidth: 0,
+						backgroundColor: palette.background,
+					}}>
 					<View style={{ height: SCREEN_HEIGHT * 0.85, width: "100%" }}>
 						<ActionsheetDragIndicatorWrapper>
 							<ActionsheetDragIndicator
