@@ -1,31 +1,28 @@
 import React, { useState, useCallback, useRef, useMemo } from "react";
 import {
 	SectionList,
-	TouchableOpacity,
-	TouchableHighlight,
+	Pressable,
 	RefreshControl,
-	ActivityIndicator,
 	View,
-	Text as RNText,
+	TextInput,
+	Image,
 } from "react-native";
-import {
-	useRouter,
-	useFocusEffect,
-} from "expo-router";
+import { useRouter, useFocusEffect } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui/text";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Badge, BadgeText } from "@/components/ui/badge";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Box } from "@/components/ui/box";
-import {
-	Avatar,
-	AvatarFallbackText,
-	AvatarImage,
-} from "@/components/ui/avatar";
+import PressableScale from "@/components/PressableScale";
+import { PrimaryButton } from "@/components/FormKit";
+import { Skeleton } from "@/components/HomeSection";
 
-import { ChevronRight, Info, QrCode } from "lucide-react-native";
+import {
+	ChevronRight,
+	QrCode,
+	Search,
+	SearchX,
+	Users,
+	X,
+} from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
@@ -94,6 +91,152 @@ const getEligibleJobs = (profileData) => {
 		.map(([key]) => CATEGORY.find((c) => c.id === key))
 		.filter(Boolean);
 };
+
+// Nombre maximum de pastilles métier affichées sur une ligne
+const MAX_JOB_PILLS = 3;
+const AVATAR_SIZE = 44;
+const ROW_INSET = 20 + AVATAR_SIZE + 12;
+
+/** Avatar rond : photo, sinon initiales sur fond violet clair. */
+const ContactAvatar = ({ palette, uri, initials }) => (
+	<View
+		style={{
+			width: AVATAR_SIZE,
+			height: AVATAR_SIZE,
+			borderRadius: AVATAR_SIZE / 2,
+			overflow: "hidden",
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: palette.tint20,
+		}}>
+		{uri ? (
+			<Image
+				source={{ uri }}
+				style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
+				accessibilityIgnoresInvertColors
+			/>
+		) : (
+			<Text
+				style={{
+					fontSize: 16,
+					fontFamily: "Inter_600SemiBold",
+					color: palette.tint,
+				}}>
+				{initials || "?"}
+			</Text>
+		)}
+	</View>
+);
+
+/** Pastille d'un métier accessible (acronyme). */
+const JobPill = ({ palette, label, muted }) => (
+	<View
+		style={{
+			paddingHorizontal: 7,
+			height: 20,
+			borderRadius: 10,
+			justifyContent: "center",
+			backgroundColor: muted ? palette.muted20 : palette.tint20,
+		}}>
+		<Text
+			style={{
+				fontSize: 11,
+				lineHeight: 14,
+				letterSpacing: 0.2,
+				fontFamily: "Inter_600SemiBold",
+				color: muted ? palette.muted : palette.tint,
+			}}>
+			{label}
+		</Text>
+	</View>
+);
+
+/** Champ de recherche façon iOS. */
+const SearchField = ({ palette, value, onChangeText }) => (
+	<View
+		style={{
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 8,
+			height: 40,
+			paddingHorizontal: 10,
+			borderRadius: 10,
+			backgroundColor: palette.muted20,
+		}}>
+		<Search size={17} color={palette.muted} />
+		<TextInput
+			value={value}
+			onChangeText={onChangeText}
+			placeholder='Rechercher un contact'
+			placeholderTextColor={palette.muted}
+			autoCorrect={false}
+			autoCapitalize='none'
+			returnKeyType='search'
+			clearButtonMode='never'
+			accessibilityLabel='Rechercher un contact'
+			style={{
+				flex: 1,
+				paddingVertical: 0,
+				fontSize: 16,
+				fontFamily: "Inter_400Regular",
+				color: palette.text,
+			}}
+		/>
+		{value.length > 0 && (
+			<Pressable
+				onPress={() => onChangeText("")}
+				hitSlop={12}
+				accessibilityRole='button'
+				accessibilityLabel='Effacer la recherche'
+				style={({ pressed }) => ({
+					width: 18,
+					height: 18,
+					borderRadius: 9,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette.muted50,
+					opacity: pressed ? 0.6 : 1,
+				})}>
+				<X size={11} color={palette.cardBackground} strokeWidth={3} />
+			</Pressable>
+		)}
+	</View>
+);
+
+/** Squelette de la liste pendant le premier chargement. */
+const ContactsSkeleton = ({ palette }) => (
+	<View
+		style={{
+			flex: 1,
+			backgroundColor: palette.background,
+			paddingTop: 12,
+		}}>
+		<View style={{ paddingHorizontal: 20, marginBottom: 20 }}>
+			<Skeleton width='100%' height={40} radius={10} />
+		</View>
+		{Array.from({ length: 7 }).map((_, i) => (
+			<View
+				key={i}
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 12,
+					paddingHorizontal: 20,
+					paddingVertical: 10,
+				}}>
+				<Skeleton
+					width={AVATAR_SIZE}
+					height={AVATAR_SIZE}
+					radius={AVATAR_SIZE / 2}
+				/>
+				<View style={{ flex: 1, gap: 8 }}>
+					<Skeleton width='55%' height={15} />
+					<Skeleton width='30%' height={12} />
+				</View>
+			</View>
+		))}
+	</View>
+);
 
 const ProfileListScreen = () => {
 	const sectionListRef = useRef(null);
@@ -231,20 +374,33 @@ const ProfileListScreen = () => {
 		return { sections, letters };
 	}, [profileList]);
 
-	// Styles couleurs
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const elevated = isDark ? Colors.dark.elevated : Colors.light.elevated;
-	const borderColor = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textMuted = isDark ? Colors.dark.muted : Colors.light.muted;
-	const tint = isDark ? Colors.dark.tint : Colors.light.tint;
-	const warning = isDark ? Colors.dark.warning : Colors.light.warning;
-	const sectionBg = isDark ? Colors.dark.background : Colors.light.background;
-	const sectionText = isDark ? Colors.dark.muted : Colors.light.muted;
-	const indexText = isDark ? Colors.dark.tint : Colors.light.tint;
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const [query, setQuery] = useState("");
+
+	// Filtre local par nom/prénom (sans accents), appliqué aux sections triées
+	const { visibleSections, visibleLetters } = useMemo(() => {
+		const q = normalize(query.trim());
+		if (!q) return { visibleSections: sections, visibleLetters: letters };
+		const filtered = sections
+			.map((s) => ({
+				...s,
+				data: s.data.filter((pro) => {
+					const full = normalize(
+						`${pro.profiles?.firstname || ""} ${pro.profiles?.lastname || ""}`,
+					);
+					const reversed = normalize(
+						`${pro.profiles?.lastname || ""} ${pro.profiles?.firstname || ""}`,
+					);
+					return full.includes(q) || reversed.includes(q);
+				}),
+			}))
+			.filter((s) => s.data.length > 0);
+		return {
+			visibleSections: filtered,
+			visibleLetters: filtered.map((s) => s.title),
+		};
+	}, [sections, letters, query]);
 
 	const renderItem = ({ item: pro, index, section }) => {
 		const isLast = index === section.data.length - 1;
@@ -255,241 +411,346 @@ const ProfileListScreen = () => {
 			.join("")
 			.toUpperCase();
 		const eligibleJobs = getEligibleJobs(pro.profiles);
+		const shownJobs = eligibleJobs.slice(0, MAX_JOB_PILLS);
+		const extraJobs = eligibleJobs.length - shownJobs.length;
+		const fullName =
+			[firstname, lastname].filter(Boolean).join(" ") || "Sans nom";
 
 		return (
-			<TouchableHighlight
-				underlayColor={elevated}
+			<Pressable
 				onPress={() =>
 					router.push({
 						pathname: "/profile",
 						params: { profile_id: pro.candidate_id },
 					})
-				}>
+				}
+				accessibilityRole='button'
+				accessibilityLabel={`${fullName}, ${
+					eligibleJobs.length
+						? `métiers : ${eligibleJobs.map((j) => j.acronym).join(", ")}`
+						: "aucun métier qualifié"
+				}`}
+				accessibilityHint='Ouvre le profil du candidat'
+				style={({ pressed }) => ({
+					backgroundColor: pressed
+						? palette.muted20
+						: palette.background,
+				})}>
 				<View
 					style={{
-						backgroundColor: cardBg,
-						paddingHorizontal: 16,
-						paddingVertical: 11,
 						flexDirection: "row",
 						alignItems: "center",
 						gap: 12,
+						minHeight: 64,
+						paddingLeft: 20,
+						paddingRight: profileList.length >= 10 ? 28 : 16,
+						paddingVertical: 10,
 					}}>
-					<Avatar size='md'>
-						{pro.profiles?.avatar_url ? (
-							<AvatarImage
-								source={{ uri: pro.profiles.avatar_url }}
-							/>
-						) : null}
-						<AvatarFallbackText>{initials}</AvatarFallbackText>
-					</Avatar>
+					<ContactAvatar
+						palette={palette}
+						uri={pro.profiles?.avatar_url}
+						initials={initials}
+					/>
 
-					<VStack style={{ flex: 1, gap: 2 }}>
+					<View style={{ flex: 1, gap: 5 }}>
+						{/* Prénom puis Nom en gras, comme l'app Contacts */}
 						<Text
+							numberOfLines={1}
 							style={{
-								fontSize: 16,
-								fontWeight: "500",
-								color: textPrimary,
+								fontSize: 17,
+								lineHeight: 22,
+								color: palette.text,
 							}}>
-							{lastname
-								? lastname + (firstname ? " " + firstname : "")
-								: "—"}
+							{firstname ? `${firstname} ` : ""}
+							<Text
+								style={{
+									fontSize: 17,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+								}}>
+								{lastname || (!firstname ? "Sans nom" : "")}
+							</Text>
 						</Text>
 						{eligibleJobs.length > 0 ? (
-							<HStack style={{ flexWrap: "wrap", gap: 5 }}>
-								{eligibleJobs.map((job) => (
-									<Badge
+							<View style={{ flexDirection: "row", gap: 5 }}>
+								{shownJobs.map((job) => (
+									<JobPill
 										key={job.id}
-										size='sm'
-										variant='solid'
-										action='info'>
-										<BadgeText>{job.acronym}</BadgeText>
-									</Badge>
+										palette={palette}
+										label={job.acronym}
+									/>
 								))}
-							</HStack>
+								{extraJobs > 0 && (
+									<JobPill
+										palette={palette}
+										label={`+${extraJobs}`}
+										muted
+									/>
+								)}
+							</View>
 						) : (
-							<Text style={{ fontSize: 12, color: warning }}>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+								}}>
 								Aucun métier qualifié
 							</Text>
 						)}
-					</VStack>
+					</View>
 
-					<ChevronRight size={16} color={textMuted} />
-
-					{/* Séparateur interne (sauf dernier) */}
-					{!isLast && (
-						<View
-							style={{
-								position: "absolute",
-								bottom: 0,
-								left: 74,
-								right: 0,
-								height: 0.5,
-								backgroundColor: borderColor,
-							}}
-						/>
-					)}
+					<ChevronRight size={18} color={palette.muted50} />
 				</View>
-			</TouchableHighlight>
+
+				{/* Séparateur aligné sur le texte (sauf dernier de la section) */}
+				{!isLast && (
+					<View
+						style={{
+							height: 1,
+							marginLeft: ROW_INSET,
+							backgroundColor: palette.border,
+						}}
+					/>
+				)}
+			</Pressable>
 		);
 	};
 
 	const renderSectionHeader = ({ section }) => (
 		<View
+			accessibilityRole='header'
 			style={{
-				backgroundColor: sectionBg,
-				paddingHorizontal: 16,
-				paddingVertical: 4,
+				backgroundColor: palette.background,
+				paddingHorizontal: 20,
+				paddingTop: 10,
+				paddingBottom: 4,
 			}}>
-			<RNText
+			<Text
 				style={{
 					fontSize: 13,
-					fontWeight: "700",
-					color: sectionText,
-					letterSpacing: 0.5,
+					lineHeight: 18,
+					letterSpacing: 0.2,
+					fontFamily: "Inter_600SemiBold",
+					color: palette.muted,
 				}}>
 				{section.title}
-			</RNText>
+			</Text>
 		</View>
 	);
 
+	const listHeader = (
+		<View
+			style={{
+				paddingHorizontal: 20,
+				paddingTop: 12,
+				paddingBottom: 8,
+				gap: 10,
+			}}>
+			<SearchField
+				palette={palette}
+				value={query}
+				onChangeText={setQuery}
+			/>
+			<Text
+				style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+				{profileList.length} contact{profileList.length > 1 ? "s" : ""}
+				{query.trim()
+					? ` · ${visibleSections.reduce((n, s) => n + s.data.length, 0)} résultat${
+							visibleSections.reduce(
+								(n, s) => n + s.data.length,
+								0,
+							) > 1
+								? "s"
+								: ""
+						}`
+					: ""}
+			</Text>
+		</View>
+	);
+
+	if (isLoading && !refreshing && !profileList.length) {
+		return <ContactsSkeleton palette={palette} />;
+	}
+
+	// État vide : aucun profil scanné
+	if (!profileList.length) {
+		return (
+			<View
+				style={{
+					flex: 1,
+					alignItems: "center",
+					justifyContent: "center",
+					paddingHorizontal: 32,
+					backgroundColor: palette.background,
+				}}>
+				<View
+					style={{
+						width: 72,
+						height: 72,
+						borderRadius: 36,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.tint20,
+					}}>
+					<Users size={32} color={palette.tint} />
+				</View>
+				<Text
+					style={{
+						marginTop: 16,
+						fontSize: 22,
+						lineHeight: 28,
+						letterSpacing: -0.3,
+						fontFamily: "Inter_700Bold",
+						color: palette.text,
+						textAlign: "center",
+					}}>
+					Aucun contact
+				</Text>
+				<Text
+					style={{
+						marginTop: 6,
+						fontSize: 15,
+						lineHeight: 21,
+						color: palette.muted,
+						textAlign: "center",
+					}}>
+					Scannez le QR code d'un candidat pour l'ajouter à votre
+					répertoire.
+				</Text>
+				<PrimaryButton
+					palette={palette}
+					label='Scanner un profil'
+					onPress={() => router.push("/scanner")}
+					style={{ marginTop: 24, alignSelf: "stretch" }}
+				/>
+			</View>
+		);
+	}
+
 	return (
-		<View style={{ flex: 1, backgroundColor: bg }}>
-			{isLoading && !refreshing ? (
-				<View
-					style={{
-						flex: 1,
-						alignItems: "center",
-						justifyContent: "center",
-					}}>
-					<ActivityIndicator size='large' color={tint} />
-				</View>
-			) : !profileList.length ? (
-				<View
-					style={{
-						flex: 1,
-						alignItems: "center",
-						justifyContent: "center",
-					}}>
-					<Info size={40} color={textMuted} />
-					<Text
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<SectionList
+				ref={sectionListRef}
+				sections={visibleSections}
+				keyExtractor={(item) => item.id}
+				renderItem={renderItem}
+				renderSectionHeader={renderSectionHeader}
+				ListHeaderComponent={listHeader}
+				ListEmptyComponent={
+					<View
 						style={{
-							marginTop: 12,
-							color: textMuted,
-							fontSize: 15,
+							alignItems: "center",
+							paddingTop: 48,
+							paddingHorizontal: 32,
+							gap: 8,
 						}}>
-						Aucun profil scanné
-					</Text>
-					<Button
-						style={{ marginTop: 20, borderRadius: 12 }}
-						onPress={() => router.push("/scanner")}>
-						<ButtonIcon as={QrCode} />
-						<ButtonText style={{ marginLeft: 8 }}>
-							Scanner un profil
-						</ButtonText>
-					</Button>
-				</View>
-			) : (
-				<View style={{ flex: 1 }}>
-					<SectionList
-						ref={sectionListRef}
-						sections={sections}
-						keyExtractor={(item) => item.id}
-						renderItem={renderItem}
-						renderSectionHeader={renderSectionHeader}
-						stickySectionHeadersEnabled
-						refreshControl={
-							<RefreshControl
-								refreshing={refreshing}
-								onRefresh={onRefresh}
-							/>
-						}
-						contentContainerStyle={{ paddingBottom: 100 }}
-						// Séparateur entre sections (ligne complète)
-						SectionSeparatorComponent={() => (
-							<View
-								style={{
-									height: 0.5,
-									backgroundColor: borderColor,
-								}}
-							/>
-						)}
-					/>
-
-					{/* Index alphabétique latéral — masqué si moins de 10 contacts */}
-					{profileList.length >= 10 && (
-						<View
+						<SearchX size={32} color={palette.muted} />
+						<Text
 							style={{
-								position: "absolute",
-								right: 4,
-								top: 0,
-								bottom: 80,
-								justifyContent: "center",
-								alignItems: "center",
-								gap: 1,
+								fontSize: 17,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
+								textAlign: "center",
 							}}>
-							{letters.map((letter, i) => (
-								<TouchableOpacity
-									key={letter}
-									hitSlop={{
-										top: 4,
-										bottom: 4,
-										left: 8,
-										right: 8,
-									}}
-									onPress={() => {
-										sectionListRef.current?.scrollToLocation(
-											{
-												sectionIndex: i,
-												itemIndex: 0,
-												animated: true,
-												viewOffset: 0,
-											},
-										);
-									}}>
-									<RNText
-										style={{
-											fontSize: 11,
-											fontWeight: "600",
-											color: indexText,
-											lineHeight: 14,
-										}}>
-										{letter}
-									</RNText>
-								</TouchableOpacity>
-							))}
-						</View>
-					)}
-				</View>
-			)}
+							Aucun résultat
+						</Text>
+						<Text
+							style={{
+								fontSize: 15,
+								lineHeight: 21,
+								color: palette.muted,
+								textAlign: "center",
+							}}>
+							Aucun contact ne correspond à « {query.trim()} ».
+						</Text>
+					</View>
+				}
+				stickySectionHeadersEnabled
+				keyboardShouldPersistTaps='handled'
+				keyboardDismissMode='on-drag'
+				refreshControl={
+					<RefreshControl
+						refreshing={refreshing}
+						onRefresh={onRefresh}
+						tintColor={palette.muted}
+					/>
+				}
+				contentContainerStyle={{ paddingBottom: 96 + insets.bottom }}
+			/>
 
-			{/* FAB Scanner */}
-			{!!profileList.length && (
-				<Box
+			{/* Index alphabétique latéral — masqué si moins de 10 contacts */}
+			{profileList.length >= 10 && visibleLetters.length > 1 && (
+				<View
 					style={{
 						position: "absolute",
-						bottom: 24,
-						right: 24,
+						right: 2,
+						top: 60,
+						bottom: 96 + insets.bottom,
+						justifyContent: "center",
+						alignItems: "center",
 					}}>
-					<Button
-						size='lg'
-						onPress={() => router.push("/scanner")}
-						style={{
-							borderRadius: 50,
-							paddingHorizontal: 20,
-							paddingVertical: 0,
-							shadowColor: textMuted,
-							shadowOffset: { width: 0, height: 2 },
-							shadowOpacity: 0.15,
-							shadowRadius: 8,
-							elevation: 6,
-						}}>
-						<ButtonIcon as={QrCode} />
-						<ButtonText style={{ marginLeft: 8, fontSize: 16 }}>
-							Scanner
-						</ButtonText>
-					</Button>
-				</Box>
+					{visibleLetters.map((letter, i) => (
+						<Pressable
+							key={letter}
+							hitSlop={{ top: 2, bottom: 2, left: 12, right: 6 }}
+							accessibilityRole='button'
+							accessibilityLabel={`Aller à la lettre ${letter}`}
+							onPress={() => {
+								sectionListRef.current?.scrollToLocation({
+									sectionIndex: i,
+									itemIndex: 0,
+									animated: true,
+									viewOffset: 0,
+								});
+							}}
+							style={{ paddingHorizontal: 6 }}>
+							<Text
+								style={{
+									fontSize: 11,
+									lineHeight: 15,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.tint,
+								}}>
+								{letter}
+							</Text>
+						</Pressable>
+					))}
+				</View>
 			)}
+
+			{/* Bouton flottant Scanner */}
+			<PressableScale
+				onPress={() => router.push("/scanner")}
+				accessibilityRole='button'
+				accessibilityLabel='Scanner un profil'
+				style={{
+					position: "absolute",
+					right: 20,
+					bottom: Math.max(insets.bottom, 16) + 8,
+					height: 52,
+					paddingHorizontal: 20,
+					borderRadius: 26,
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 8,
+					backgroundColor: palette.tint,
+					shadowColor: "#000000",
+					shadowOffset: { width: 0, height: 4 },
+					shadowOpacity: 0.18,
+					shadowRadius: 12,
+					elevation: 6,
+				}}>
+				<QrCode size={20} color='#FFFFFF' />
+				<Text
+					style={{
+						fontSize: 17,
+						fontFamily: "Inter_600SemiBold",
+						color: "#FFFFFF",
+					}}>
+					Scanner
+				</Text>
+			</PressableScale>
 		</View>
 	);
 };
