@@ -47,6 +47,22 @@ import {
 
 export { ErrorBoundary } from "expo-router";
 
+// Thèmes de navigation alignés sur la palette de l'app : fond des écrans
+// pendant les transitions, barre d'onglets (card) et ses séparateurs
+const buildNavigationTheme = (base, palette) => ({
+	...base,
+	colors: {
+		...base.colors,
+		primary: palette.tint,
+		background: palette.background,
+		card: palette.cardBackground,
+		text: palette.text,
+		border: palette.border,
+	},
+});
+const NAV_THEME_LIGHT = buildNavigationTheme(DefaultTheme, Colors.light);
+const NAV_THEME_DARK = buildNavigationTheme(DarkTheme, Colors.dark);
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -257,7 +273,7 @@ function RootLayoutNav() {
 				<GluestackUIProvider mode={colorMode}>
 					<Toaster />
 					<ThemeProvider
-						value={colorMode === "dark" ? DarkTheme : DefaultTheme}>
+						value={colorMode === "dark" ? NAV_THEME_DARK : NAV_THEME_LIGHT}>
 						<Stack
 							screenOptions={{
 								header: (props) => (
