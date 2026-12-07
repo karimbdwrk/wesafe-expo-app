@@ -65,13 +65,15 @@ const ViewfinderMask = ({ width, height, size, top }) => {
 		"Z",
 	].join(" ");
 	return (
+		// Le SVG remplit tout son conteneur et le voile déborde largement :
+		// sur Android bord à bord, l'écran est plus haut que la fenêtre mesurée.
 		<Svg
-			width={width}
-			height={height}
+			width='100%'
+			height='100%'
 			style={StyleSheet.absoluteFill}
 			pointerEvents='none'>
 			<Path
-				d={`M0,0 H${width} V${height} H0 Z ${hole}`}
+				d={`M-${height},-${height} H${width + height} V${height * 3} H-${height} Z ${hole}`}
 				fill={OVERLAY_COLOR}
 				fillRule='evenodd'
 			/>
