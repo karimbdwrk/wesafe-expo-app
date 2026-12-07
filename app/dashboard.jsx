@@ -949,9 +949,10 @@ const DashboardScreen = () => {
 	];
 
 	const renderRows = (rows) =>
-		rows.map((row, i) => (
+		// La clé est extraite de l'objet : React refuse une prop « key » passée par spread
+		rows.map(({ key, ...row }, i) => (
 			<ListRow
-				key={row.key}
+				key={key}
 				palette={palette}
 				{...row}
 				last={i === rows.length - 1}
