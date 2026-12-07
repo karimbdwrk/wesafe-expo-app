@@ -1,17 +1,23 @@
-import React, { useRef } from "react";
-import { View } from "react-native";
+import React, { useRef, useState } from "react";
+import { View, Pressable } from "react-native";
 import Signature from "react-native-signature-canvas";
+import { RotateCcw } from "lucide-react-native";
 
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Icon } from "@/components/ui/icon";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Check, Trash2 } from "lucide-react-native";
+import { Text } from "@/components/ui/text";
+import { PrimaryButton } from "@/components/FormKit";
 import { useTheme } from "@/context/ThemeContext";
+import Colors from "@/constants/Colors";
+
+// La zone de dessin reste blanche quel que soit le thème : c'est le « papier »
+const PAPER = "#FFFFFF";
+const INK = "#111827";
+const GUIDE = "#CBD5E1";
 
 const SignatureCapture = ({ onSave }) => {
 	const ref = useRef();
 	const { isDark } = useTheme();
+	const palette = isDark ? Colors.dark : Colors.light;
+	const [hasDrawn, setHasDrawn] = useState(false);
 
 	const handleOK = (signature) => {
 		onSave(signature);
@@ -19,6 +25,7 @@ const SignatureCapture = ({ onSave }) => {
 
 	const handleClear = () => {
 		ref.current.clearSignature();
+		setHasDrawn(false);
 	};
 
 	const handleConfirm = () => {
@@ -26,16 +33,21 @@ const SignatureCapture = ({ onSave }) => {
 	};
 
 	return (
-		<VStack>
-			{/* Canvas */}
+		<View style={{ gap: 16 }}>
+			{/* Papier : ligne de signature et consigne tant que rien n'est dessiné */}
 			<View
 				style={{
-					height: 180,
-					width: "100%",
+					height: 220,
+					borderRadius: 12,
+					overflow: "hidden",
+					backgroundColor: PAPER,
+					borderWidth: 1,
+					borderColor: palette.border,
 				}}>
 				<Signature
 					ref={ref}
 					onOK={handleOK}
+					onBegin={() => setHasDrawn(true)}
 					style={{ flex: 1 }}
 					webStyle={`
 						.m-signature-pad--footer { display: none; }
@@ -44,50 +56,83 @@ const SignatureCapture = ({ onSave }) => {
 						.m-signature-pad--body { border: none; width: 100%; height: 100%; background: #ffffff; }
 						canvas { background: #ffffff; }`}
 					backgroundColor='#ffffff'
-					penColor='#111827'
+					penColor={INK}
+					minWidth={1.5}
+					maxWidth={3}
 				/>
+				<View
+					pointerEvents='none'
+					style={{
+						position: "absolute",
+						left: 24,
+						right: 24,
+						bottom: 48,
+						flexDirection: "row",
+						alignItems: "flex-end",
+						gap: 8,
+					}}>
+					<Text
+						style={{ fontSize: 20, lineHeight: 22, color: GUIDE }}>
+						×
+					</Text>
+					<View
+						style={{ flex: 1, height: 1, backgroundColor: GUIDE }}
+					/>
+				</View>
+				{!hasDrawn && (
+					<Text
+						pointerEvents='none'
+						style={{
+							position: "absolute",
+							left: 0,
+							right: 0,
+							top: 64,
+							textAlign: "center",
+							fontSize: 15,
+							color: "#94A3B8",
+						}}>
+						Signez ici avec votre doigt
+					</Text>
+				)}
 			</View>
 
-			{/* Boutons */}
-			<HStack
-				space='sm'
-				style={{
-					paddingHorizontal: 16,
-					paddingVertical: 12,
-					borderTopWidth: 1,
-					borderTopColor: isDark ? "#4b5563" : "#e5e7eb",
-				}}>
-				<Button
-					variant='outline'
+			{/* Actions */}
+			<View
+				style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+				<Pressable
 					onPress={handleClear}
-					style={{
-						flex: 1,
-						borderRadius: 8,
-						borderColor: isDark ? "#4b5563" : "#d1d5db",
-					}}>
-					<ButtonIcon
-						as={Trash2}
-						style={{ color: isDark ? "#9ca3af" : "#6b7280" }}
-					/>
-					<ButtonText
-						style={{ color: isDark ? "#9ca3af" : "#6b7280" }}>
+					disabled={!hasDrawn}
+					accessibilityRole='button'
+					accessibilityLabel='Effacer la signature'
+					style={({ pressed }) => ({
+						height: 52,
+						paddingHorizontal: 16,
+						borderRadius: 12,
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 6,
+						backgroundColor: palette.muted20,
+						opacity: !hasDrawn ? 0.4 : pressed ? 0.6 : 1,
+					})}>
+					<RotateCcw size={18} color={palette.text} />
+					<Text
+						style={{
+							fontSize: 16,
+							fontFamily: "Inter_600SemiBold",
+							color: palette.text,
+						}}>
 						Effacer
-					</ButtonText>
-				</Button>
-				<Button
+					</Text>
+				</Pressable>
+				<PrimaryButton
+					palette={palette}
+					label='Enregistrer'
 					onPress={handleConfirm}
-					style={{
-						flex: 2,
-						borderRadius: 8,
-						backgroundColor: "#3b82f6",
-					}}>
-					<ButtonIcon as={Check} style={{ color: "#ffffff" }} />
-					<ButtonText style={{ color: "#ffffff" }}>
-						Enregistrer la signature
-					</ButtonText>
-				</Button>
-			</HStack>
-		</VStack>
+					disabled={!hasDrawn}
+					style={{ flex: 1 }}
+				/>
+			</View>
+		</View>
 	);
 };
 
