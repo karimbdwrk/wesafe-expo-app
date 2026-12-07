@@ -1,21 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ScrollView, View, RefreshControl } from "react-native";
-import {
-	useLocalSearchParams,
-	useFocusEffect,
-} from "expo-router";
-
-import { VStack } from "@/components/ui/vstack";
-import { Text } from "@/components/ui/text";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
-import { Spinner } from "@/components/ui/spinner";
+import { useLocalSearchParams, useFocusEffect, useRouter } from "expo-router";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import JobCard from "@/components/JobCard";
+import { JobCardSkeleton } from "@/components/HomeSection";
+import {
+	ListSummary,
+	ListEmpty,
+	PaginationBar,
+	PAGINATION_SPACE,
+} from "@/components/ApplicationsListUI";
 
-import { ChevronLeft, ChevronRight, Info } from "lucide-react-native";
+import { Briefcase, Zap } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
@@ -87,50 +84,62 @@ const OffersScreen = () => {
 		scrollRef.current?.scrollTo({ y: 0, animated: true });
 	};
 
+	const router = useRouter();
+	const { userCompany } = useAuth();
+	const palette = isDark ? Colors.dark : Colors.light;
+	const lastMinuteOnly = isLastMinute === "true";
+	const canPublish = userCompany?.company_status === "active";
+
+	const summary = `${totalCount} offre${totalCount > 1 ? "s" : ""}${
+		lastMinuteOnly ? " Last Minute" : ""
+	}${totalPages > 1 ? ` · page ${page} sur ${totalPages}` : ""}`;
+
 	return (
-		<VStack
-			style={{
-				flex: 1,
-				backgroundColor: bg,
-			}}>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
 			<ScrollView
 				ref={scrollRef}
-				style={{
-					width: "100%",
-					paddingHorizontal: 10,
-					backgroundColor: bg,
-				}}
+				style={{ flex: 1 }}
 				contentContainerStyle={{
-					paddingBottom: totalPages > 1 ? 80 : 0,
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					paddingBottom: totalPages > 1 ? PAGINATION_SPACE + 16 : 32,
 				}}
 				refreshControl={
 					<RefreshControl
 						refreshing={refreshing}
 						onRefresh={onRefresh}
+						tintColor={palette.muted}
 					/>
 				}>
-				{isLoading ? (
-					<Spinner />
+				{isLoading && !refreshing ? (
+					<View style={{ gap: 12 }}>
+						{[0, 1, 2].map((i) => (
+							<JobCardSkeleton key={i} />
+						))}
+					</View>
+				) : !offers.length ? (
+					<ListEmpty
+						icon={lastMinuteOnly ? Zap : Briefcase}
+						title={
+							lastMinuteOnly
+								? "Aucune offre Last Minute"
+								: "Aucune offre publiée"
+						}
+						actionLabel='Publier une offre'
+						onAction={
+							canPublish
+								? () => router.push("/postjob")
+								: undefined
+						}>
+						{canPublish
+							? "Publiez votre première offre pour recevoir des candidatures."
+							: "Vous pourrez publier des offres dès que votre entreprise sera validée."}
+					</ListEmpty>
 				) : (
-					<VStack
-						style={{
-							gap: 5,
-							width: "100%",
-							marginVertical: 10,
-						}}>
-						{!offers.length && (
-							<HStack
-								justifyContent='center'
-								style={{ paddingVertical: 90 }}>
-								<Badge
-									size='md'
-									variant='solid'
-									action='warning'>
-									<BadgeIcon as={Info} className='mr-2' />
-									<BadgeText>Aucun résultat</BadgeText>
-								</Badge>
-							</HStack>
-						)}
+					<Animated.View
+						entering={FadeIn.duration(200)}
+						style={{ gap: 12 }}>
+						<ListSummary>{summary}</ListSummary>
 						{offers.map((offer) => (
 							<JobCard
 								key={offer?.id}
@@ -168,64 +177,18 @@ const OffersScreen = () => {
 								sponsorship_date={offer?.sponsorship_date}
 							/>
 						))}
-					</VStack>
+					</Animated.View>
 				)}
 			</ScrollView>
 			{totalPages > 1 && (
-				<Box
-					style={{
-						position: "absolute",
-						left: 0,
-						right: 0,
-						bottom: 0,
-						backgroundColor: cardBg,
-						shadowColor: "#000",
-						shadowOffset: { width: 0, height: -2 },
-						shadowOpacity: 0.08,
-						shadowRadius: 8,
-						elevation: 8,
-						borderTopLeftRadius: 16,
-						borderTopRightRadius: 16,
-						paddingVertical: 12,
-						paddingHorizontal: 24,
-						paddingBottom: 40,
-						alignItems: "center",
-					}}>
-					<HStack
-						space='md'
-						className='w-full justify-between items-center'>
-						<Button
-							isDisabled={page === 1}
-							onPress={handlePrev}
-							variant='outline'
-							style={{
-								borderColor: border,
-								borderRadius: 12,
-							}}>
-							<ButtonIcon as={ChevronLeft} color={textPrimary} />
-						</Button>
-						<Text
-							style={{
-								color: textPrimary,
-								fontWeight: "600",
-								fontSize: 16,
-							}}>
-							Page {page} / {totalPages}
-						</Text>
-						<Button
-							isDisabled={page >= totalPages}
-							onPress={handleNext}
-							variant='outline'
-							style={{
-								borderColor: border,
-								borderRadius: 12,
-							}}>
-							<ButtonIcon as={ChevronRight} color={textPrimary} />
-						</Button>
-					</HStack>
-				</Box>
+				<PaginationBar
+					page={page}
+					totalPages={totalPages}
+					onPrev={handlePrev}
+					onNext={handleNext}
+				/>
 			)}
-		</VStack>
+		</View>
 	);
 };
 
