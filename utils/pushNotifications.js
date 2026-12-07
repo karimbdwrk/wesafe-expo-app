@@ -12,6 +12,39 @@ Notifications.setNotificationHandler({
 	}),
 });
 
+/**
+ * Crée le canal Android « default ». À faire avant la demande de permission :
+ * sur Android 13+, la fenêtre de permission n'apparaît qu'une fois un canal créé.
+ * L'appel est attendu et ses erreurs interceptées (sinon promesse rejetée non gérée).
+ */
+async function ensureAndroidNotificationChannel() {
+	if (Platform.OS !== "android") return;
+	try {
+		await Notifications.setNotificationChannelAsync("default", {
+			name: "Notifications",
+			importance: Notifications.AndroidImportance.MAX,
+			vibrationPattern: [0, 250, 250, 250],
+		});
+	} catch (error) {
+		console.warn(
+			"Canal de notifications Android : nouvel essai sans vibration personnalisée :",
+			error?.message || error,
+		);
+		// Second essai avec les seules options obligatoires
+		try {
+			await Notifications.setNotificationChannelAsync("default", {
+				name: "Notifications",
+				importance: Notifications.AndroidImportance.MAX,
+			});
+		} catch (retryError) {
+			console.warn(
+				"Impossible de créer le canal de notifications Android :",
+				retryError?.message || retryError,
+			);
+		}
+	}
+}
+
 export async function registerForPushNotificationsAsync(
 	userId,
 	userCompanyId,
@@ -39,6 +72,8 @@ export async function registerForPushNotificationsAsync(
 		);
 		return;
 	}
+
+	await ensureAndroidNotificationChannel();
 
 	const { status: existingStatus } =
 		await Notifications.getPermissionsAsync();
@@ -95,15 +130,6 @@ export async function registerForPushNotificationsAsync(
 			"Erreur lors de l'envoi du token:",
 			error?.response?.data || error?.message || error,
 		);
-	}
-
-	if (Platform.OS === "android") {
-		Notifications.setNotificationChannelAsync("default", {
-			name: "default",
-			importance: Notifications.AndroidImportance.MAX,
-			vibrationPattern: [0, 250, 250, 250],
-			lightColor: "#FF231F7C",
-		});
 	}
 
 	return token;
