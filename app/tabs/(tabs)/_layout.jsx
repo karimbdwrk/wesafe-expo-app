@@ -41,6 +41,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import AppTabBar from "@/components/AppTabBar";
 
 import {
 	AlertTriangle,
@@ -229,12 +230,45 @@ export default function TabLayout({ theme = "light" }) {
 	// 	userCompany && registerForPushNotificationsAsync(userCompany.id);
 	// }, [userCompany]);
 
+	// Bouton « + » (pro) : publication si l'entreprise est active, sinon avertissement
+	const handlePublishPress = () => {
+		if (userCompany?.company_status === "active") {
+			router.push("/postjob");
+			return;
+		}
+		toast.show({
+			placement: "top",
+			render: ({ id }) => (
+				<CustomToast
+					id={id}
+					icon={AlertTriangle}
+					color={isDark ? Colors.dark.warning : Colors.light.warning}
+					title='Entreprise pas encore validée'
+					description='Votre entreprise est en cours de validation.'
+				/>
+			),
+		});
+	};
+
 	return (
 		<>
 			{user && <LoggedInAppInitializer />}
 			<Tabs
+				tabBar={(props) => (
+					<AppTabBar
+						{...props}
+						centerAction={
+							role === "pro" && userCompany
+								? {
+										enabled: userCompany.company_status === "active",
+										label: "Publier une offre",
+										onPress: handlePublishPress,
+									}
+								: null
+						}
+					/>
+				)}
 				screenOptions={{
-					tabBarActiveTintColor: Colors[colorScheme ?? "light"].tint,
 					headerShown: true,
 					header: ({ options }) => (
 						<MyHeader
@@ -380,96 +414,13 @@ export default function TabLayout({ theme = "light" }) {
 				<Tabs.Screen
 					name='tab2'
 					options={{
-						title: "Toutes nos offres",
+						title: "Offres",
 						tabBarIcon: ({ color }) => (
 							<Layers color={color} size={24} strokeWidth={2} />
 						),
 					}}
 				/>
 			</Tabs>
-			{role === "pro" && userCompany && (
-				<View style={styles.floatingButtonContainer}>
-					{userCompany.company_status === "active" && (
-						<Button
-							size='xl'
-							className='rounded-full p-3.5'
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.tint
-									: Colors.light.tint,
-								transform: [
-									{
-										translateY:
-											Platform.OS === "android" ? 10 : 0,
-									},
-								],
-							}}
-							onPress={() => {
-								router.push("/postjob");
-							}}>
-							<ButtonIcon size='xl' as={Plus} color='#ffffff' />
-						</Button>
-					)}
-					{userCompany.company_status !== "active" && (
-						<Button
-							size='xl'
-							className='rounded-full p-3.5'
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								transform: [
-									{
-										translateY:
-											Platform.OS === "android" ? 10 : 0,
-									},
-								],
-							}}
-							onPress={() => {
-								toast.show({
-									placement: "top",
-									render: ({ id }) => (
-										<CustomToast
-											id={id}
-											icon={AlertTriangle}
-											color={
-												isDark
-													? Colors.dark.warning
-													: Colors.light.warning
-											}
-											title='Entreprise pas encore validée'
-											description='Votre entreprise est en cours de validation.'
-										/>
-									),
-								});
-							}}>
-							<ButtonIcon size='xl' as={Plus} color='#ffffff' />
-						</Button>
-					)}
-				</View>
-			)}
 		</>
 	);
 }
-
-const styles = StyleSheet.create({
-	floatingButtonContainer: {
-		position: "absolute",
-		bottom: 60,
-		alignSelf: "center",
-		zIndex: 99,
-	},
-	floatingButton: {
-		backgroundColor: "pink",
-		width: 90,
-		height: 90,
-		borderRadius: 30,
-		justifyContent: "center",
-		alignItems: "center",
-		shadowColor: "#000",
-		shadowOffset: { width: 0, height: 2 },
-		shadowOpacity: 0.3,
-		shadowRadius: 3,
-		elevation: 5,
-	},
-});
