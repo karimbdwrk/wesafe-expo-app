@@ -988,7 +988,7 @@ const DashboardScreen = () => {
 					{loading && !company ? (
 						<View style={{ gap: 28 }}>
 							<View style={{ alignItems: "center", gap: 12 }}>
-								<Skeleton width={120} height={120} radius={60} />
+								<Skeleton width={112} height={112} radius={28} />
 								<Skeleton width={180} height={24} radius={8} />
 								<Skeleton width={90} height={20} radius={10} />
 							</View>

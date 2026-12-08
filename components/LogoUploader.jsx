@@ -1,17 +1,34 @@
+/**
+ * Logo de l'entreprise (dashboard), sur le modèle de l'avatar du compte
+ * candidat : carré arrondi (un logo n'est pas une personne et ses coins ne
+ * doivent pas être rognés), initiales si pas de logo, pastille appareil photo,
+ * voile de chargement pendant l'envoi, feuille de choix de la source.
+ */
 import React, { useState, useEffect } from "react";
 import Constants from "expo-constants";
 import axios from "axios";
+import { useRouter } from "expo-router";
 
-import { View, Image, Modal, useWindowDimensions } from "react-native";
+import {
+	ActivityIndicator,
+	View,
+	Image,
+	Modal,
+	Pressable,
+	useWindowDimensions,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as ImagePicker from "expo-image-picker";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Pressable } from "@/components/ui/pressable";
-import { Spinner } from "@/components/ui/spinner";
-import { Center } from "@/components/ui/center";
-import { Icon } from "@/components/ui/icon";
-import { Heading } from "@/components/ui/heading";
+import { Text } from "@/components/ui/text";
+import {
+	Actionsheet,
+	ActionsheetContent,
+	ActionsheetDragIndicator,
+	ActionsheetDragIndicatorWrapper,
+	ActionsheetBackdrop,
+} from "@/components/ui/actionsheet";
+import PressableScale from "@/components/PressableScale";
+import { FieldNote, Hairline, groupCard } from "@/components/FormKit";
 
 import { useDataContext } from "@/context/DataContext";
 import { useAuth } from "@/context/AuthContext";
@@ -19,11 +36,76 @@ import { useImage } from "@/context/ImageContext";
 import { useTheme } from "@/context/ThemeContext";
 import CropPreview from "@/components/CropPreview";
 import Colors from "@/constants/Colors";
-import { Camera, Pen, User, Upload } from "lucide-react-native";
+import { Building2, Camera, Images, X } from "lucide-react-native";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "logos";
 const STORAGE_URL = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}`;
+
+const LOGO_SIZE = 112;
+const LOGO_RADIUS = 28;
+const BADGE_SIZE = 34;
+
+/** Initiales du nom de l'entreprise (ex. « Aizen Sécurité » → « AS »). */
+const getInitials = (name) =>
+	(name || "")
+		.split(/\s+/)
+		.filter(Boolean)
+		.slice(0, 2)
+		.map((word) => word.charAt(0))
+		.join("")
+		.toUpperCase();
+
+/** Ligne de la feuille : pastille d'icône, titre, sous-titre. */
+const SourceRow = ({ palette, icon: IconCmp, title, subtitle, onPress }) => (
+	<Pressable
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={title}
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 60,
+				paddingHorizontal: 16,
+				paddingVertical: 10,
+			}}>
+			<View
+				style={{
+					width: 36,
+					height: 36,
+					borderRadius: 8,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette.tint20,
+				}}>
+				<IconCmp size={18} color={palette.tint} />
+			</View>
+			<View style={{ flex: 1 }}>
+				<Text
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
+				<Text
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+					}}>
+					{subtitle}
+				</Text>
+			</View>
+		</View>
+	</Pressable>
+);
 
 const LogoUploader = ({ image }) => {
 	const { user, userCompany, accessToken, fetchCompanyFromSession } =
@@ -71,6 +153,7 @@ const LogoUploader = ({ image }) => {
 
 	const handleUpload = async (values) => {
 		// setAvatarLoading(true);
+		setLoading(true); // voile de chargement sur le logo
 		console.log("handleUpload values", values, accessToken);
 
 		try {
@@ -100,75 +183,201 @@ const LogoUploader = ({ image }) => {
 			setImage(null);
 		} catch (error) {
 			console.error("Error upload:", error);
+		} finally {
+			setLoading(false);
 		}
 	};
 
+	const router = useRouter();
+	const insets = useSafeAreaInsets();
+	const palette = isDark ? Colors.dark : Colors.light;
+	const [showSheet, setShowSheet] = useState(false);
+	const initials = getInitials(userCompany?.name);
+
 	return (
 		<>
-			<Center>
-				<Pressable onPress={pickImage}>
-					<VStack space='lg' alignItems='center'>
-						{logoUrl ? (
-							<View
+			<PressableScale
+				onPress={() => setShowSheet(true)}
+				pressedScale={0.95}
+				accessibilityRole='button'
+				accessibilityLabel={
+					logoUrl
+						? "Modifier le logo de l'entreprise"
+						: "Ajouter un logo"
+				}
+				accessibilityState={{ busy: loading }}
+				style={{ width: LOGO_SIZE, height: LOGO_SIZE }}>
+				<View
+					style={{
+						width: LOGO_SIZE,
+						height: LOGO_SIZE,
+						borderRadius: LOGO_RADIUS,
+						borderCurve: "continuous",
+						overflow: "hidden",
+						alignItems: "center",
+						justifyContent: "center",
+						// Fond blanc derrière un logo (souvent conçu pour fond clair)
+						backgroundColor: logoUrl ? "#FFFFFF" : palette.tint20,
+						borderWidth: logoUrl ? 1 : 0,
+						borderColor: palette.border,
+					}}>
+					{logoUrl ? (
+						<Image
+							accessibilityIgnoresInvertColors
+							source={{ uri: logoUrl }}
+							style={{ width: "100%", height: "100%" }}
+							resizeMode='cover'
+						/>
+					) : initials ? (
+						<Text
+							style={{
+								fontSize: 40,
+								lineHeight: 48,
+								letterSpacing: -0.5,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.tint,
+							}}>
+							{initials}
+						</Text>
+					) : (
+						<Building2 size={44} color={palette.tint} />
+					)}
+
+					{/* Voile pendant l'envoi */}
+					{loading && (
+						<View
+							style={{
+								position: "absolute",
+								top: 0,
+								left: 0,
+								right: 0,
+								bottom: 0,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: "rgba(0,0,0,0.45)",
+							}}>
+							<ActivityIndicator color='#FFFFFF' />
+						</View>
+					)}
+				</View>
+
+				{/* Pastille appareil photo, détourée par un anneau couleur du fond */}
+				<View
+					style={{
+						position: "absolute",
+						right: -6,
+						bottom: -6,
+						width: BADGE_SIZE,
+						height: BADGE_SIZE,
+						borderRadius: BADGE_SIZE / 2,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.tint,
+						borderWidth: 3,
+						borderColor: palette.background,
+					}}>
+					<Camera size={15} color='#FFFFFF' strokeWidth={2.25} />
+				</View>
+			</PressableScale>
+
+			{/* Feuille : choix de la source */}
+			<Actionsheet isOpen={showSheet} onClose={() => setShowSheet(false)}>
+				<ActionsheetBackdrop />
+				<ActionsheetContent
+					style={{
+						padding: 0,
+						borderWidth: 0,
+						backgroundColor: palette.background,
+					}}>
+					<ActionsheetDragIndicatorWrapper>
+						<ActionsheetDragIndicator
+							style={{ backgroundColor: palette.border }}
+						/>
+					</ActionsheetDragIndicatorWrapper>
+					<View
+						style={{
+							width: "100%",
+							paddingHorizontal: 20,
+							paddingBottom: Math.max(insets.bottom, 16) + 8,
+							gap: 16,
+						}}>
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								justifyContent: "space-between",
+								paddingTop: 4,
+							}}>
+							<Text
+								accessibilityRole='header'
 								style={{
-									width: 120,
-									height: 120,
-									borderRadius: 15,
-									overflow: "hidden",
+									fontSize: 22,
+									lineHeight: 28,
+									letterSpacing: -0.3,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
 								}}>
-								<Image
-									alt='company logo'
-									source={{ uri: logoUrl }}
-									style={{
-										width: "100%",
-										height: "100%",
+								Logo de l'entreprise
+							</Text>
+							<PressableScale
+								onPress={() => setShowSheet(false)}
+								pressedScale={0.9}
+								hitSlop={8}
+								accessibilityRole='button'
+								accessibilityLabel='Fermer'
+								style={{
+									width: 32,
+									height: 32,
+									borderRadius: 16,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.muted20,
+								}}>
+								<X size={18} color={palette.text} />
+							</PressableScale>
+						</View>
+
+						<View style={{ gap: 8 }}>
+							<View style={groupCard(palette)}>
+								<SourceRow
+									palette={palette}
+									icon={Images}
+									title='Choisir dans la photothèque'
+									subtitle='Recadrez ensuite votre logo en carré'
+									onPress={() => {
+										setShowSheet(false);
+										// Laisser la feuille se fermer avant d'ouvrir le sélecteur
+										setTimeout(pickImage, 350);
 									}}
-									resizeMode='cover'
+								/>
+								<Hairline
+									palette={palette}
+									inset={16 + 36 + 12}
+								/>
+								<SourceRow
+									palette={palette}
+									icon={Camera}
+									title='Prendre une photo'
+									subtitle="Photographiez votre logo avec l'appareil photo"
+									onPress={() => {
+										router.push("/camera");
+										setShowSheet(false);
+									}}
 								/>
 							</View>
-						) : (
-							<View
-								style={{
-									width: 120,
-									height: 120,
-									borderWidth: 2,
-									borderRadius: 15,
-									borderColor: border,
-									borderStyle: "dashed",
-									justifyContent: "center",
-									alignItems: "center",
-									backgroundColor: elevated,
-								}}>
-								<Upload size={40} color={muted} />
+							<View style={{ paddingHorizontal: 4 }}>
+								<FieldNote palette={palette}>
+									Utilisez une image nette, de préférence sur
+									fond blanc. Le logo apparaît sur vos offres
+									et vos contrats.
+								</FieldNote>
 							</View>
-						)}
-					</VStack>
-					<Button
-						onPress={pickImage}
-						size='md'
-						className='rounded-full p-2'
-						style={{
-							position: "absolute",
-							bottom: -8,
-							right: -8,
-							backgroundColor: tint,
-							shadowColor: "#000",
-							shadowOffset: { width: 0, height: 2 },
-							shadowOpacity: 0.25,
-							shadowRadius: 3.84,
-							elevation: 5,
-							height: 32,
-							width: 32,
-							justifyContent: "center",
-							alignItems: "center",
-							borderRadius: 16,
-						}}>
-						<ButtonIcon as={Pen} size={16} color='#ffffff' />
-					</Button>
-				</Pressable>
-			</Center>
+						</View>
+					</View>
+				</ActionsheetContent>
+			</Actionsheet>
 
-			{/* Crop Modal */}
+			{/* Recadrage */}
 			<Modal
 				visible={showCropModal}
 				animationType='slide'
