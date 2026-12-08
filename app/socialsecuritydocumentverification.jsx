@@ -12,8 +12,17 @@ import {
 	Platform,
 	useWindowDimensions,
 } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
-import { AlertCircle, CreditCard, FileText } from "lucide-react-native";
+import Animated, {
+	FadeIn,
+	LinearTransition,
+	ZoomIn,
+} from "react-native-reanimated";
+import {
+	AlertCircle,
+	CircleCheck,
+	CreditCard,
+	FileText,
+} from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { FormSection, FieldNote, RowInput } from "@/components/FormKit";
@@ -24,7 +33,10 @@ import {
 	DocumentCameraView,
 	DocumentSlot,
 	DocumentStatusHero,
+	DocIllustration,
 	InfoRow,
+	SegmentedControl,
+	StepSection,
 } from "@/components/DocumentKit";
 
 import { useDataContext } from "@/context/DataContext";
@@ -245,6 +257,8 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 	/* ------------------ */
 
 	const palette = isDark ? Colors.dark : Colors.light;
+	const ssnDigits = socialSecurityNumber.replace(/\D/g, "").length;
+	const ssnComplete = ssnDigits === 15;
 
 	return (
 		<>
@@ -344,58 +358,88 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 						{/* === Formulaire === */}
 						{documentType && (
 							<>
-								<FormSection
+								{/* Type : contrôle segmenté (même effet que la liste de choix) */}
+								<SegmentedControl
 									palette={palette}
-									title='Type de document'>
-									<ChoiceRow
+									value={documentType}
+									onChange={(key) => setDocumentType(key)}
+									options={[
+										{
+											key: "carte_vitale",
+											label: "Carte Vitale",
+										},
+										{
+											key: "social_security_certificate",
+											label: "Attestation",
+										},
+									]}
+								/>
+
+								{/* Étape 1 : photo */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}>
+									<StepSection
 										palette={palette}
-										icon={
+										step={1}
+										title={
 											documentType === "carte_vitale"
-												? CreditCard
-												: FileText
+												? "Photo de la carte"
+												: "Photo de l'attestation"
 										}
-										title={docLabel(documentType)}
-										trailing={
-											<Text
-												style={{
-													fontSize: 16,
-													fontFamily:
-														"Inter_500Medium",
-													color: palette.tint,
-												}}>
-												Changer
-											</Text>
-										}
-										onPress={() => setDocumentType(null)}
-										last
-									/>
-								</FormSection>
+										done={!!documentImage}
+										footer={
+											<FieldNote palette={palette}>
+												{documentType === "carte_vitale"
+													? "Face avec votre numéro, nette et sans reflet."
+													: "Page entière, à plat, bien éclairée et lisible."}
+											</FieldNote>
+										}>
+										<DocumentSlot
+											palette={palette}
+											label={docLabel(documentType)}
+											image={documentImage}
+											aspectRatio={frameRatio}
+											placeholder={
+												<DocIllustration
+													palette={palette}
+													variant={
+														documentType ===
+														"carte_vitale"
+															? "vitale"
+															: "certificate"
+													}
+													caption={
+														documentType ===
+														"carte_vitale"
+															? "Face avec la puce et votre numéro"
+															: "Attestation de droits, en entier"
+													}
+												/>
+											}
+											onPick={pickImage}
+											onCamera={() => {
+												setPickSource("camera");
+												setRawPhoto(null);
+												setShowCameraSheet(true);
+											}}
+											onRemove={() =>
+												setDocumentImage(null)
+											}
+										/>
+									</StepSection>
+								</Animated.View>
 
-								<FormSection
-									palette={palette}
-									title='Photo du document'>
-									<DocumentSlot
-										palette={palette}
-										label={docLabel(documentType)}
-										image={documentImage}
-										aspectRatio={frameRatio}
-										onPick={pickImage}
-										onCamera={() => {
-											setPickSource("camera");
-											setRawPhoto(null);
-											setShowCameraSheet(true);
-										}}
-										onRemove={() => setDocumentImage(null)}
-									/>
-								</FormSection>
-
-								<View
+								{/* Étape 2 : numéro */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}
 									onLayout={(e) =>
 										setSsnInputY(e.nativeEvent.layout.y)
 									}>
-									<FormSection
+									<StepSection
 										palette={palette}
+										step={2}
 										title='Numéro de sécurité sociale'
+										done={ssnComplete}
 										footer={
 											ssnError ? (
 												<FieldNote
@@ -406,13 +450,19 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 												</FieldNote>
 											) : (
 												<FieldNote palette={palette}>
-													15 chiffres, indiqués sur
+													Les 15 chiffres indiqués sur
 													votre carte Vitale ou votre
-													attestation.
+													attestation, clé comprise.
 												</FieldNote>
 											)
 										}>
-										<View style={{ paddingHorizontal: 16 }}>
+										<View
+											style={{
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 8,
+												paddingHorizontal: 16,
+											}}>
 											<RowInput
 												palette={palette}
 												placeholder='1 23 45 67 890 123 45'
@@ -421,6 +471,7 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 												keyboardType='number-pad'
 												maxLength={21}
 												accessibilityLabel='Numéro de sécurité sociale'
+												accessibilityHint={`${ssnDigits} chiffres sur 15`}
 												onFocus={() => {
 													setTimeout(() => {
 														scrollViewRef.current?.scrollTo(
@@ -434,15 +485,43 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 													}, 150);
 												}}
 												style={{
+													fontFamily:
+														"Inter_500Medium",
+													fontVariant: [
+														"tabular-nums",
+													],
 													letterSpacing: 1,
 													color: ssnError
 														? palette.danger
 														: palette.text,
 												}}
 											/>
+											{ssnComplete ? (
+												<Animated.View
+													entering={ZoomIn.duration(
+														180,
+													)}>
+													<CircleCheck
+														size={20}
+														color={palette.success}
+														strokeWidth={2.25}
+													/>
+												</Animated.View>
+											) : (
+												<Text
+													style={{
+														fontSize: 13,
+														fontVariant: [
+															"tabular-nums",
+														],
+														color: palette.muted,
+													}}>
+													{ssnDigits}/15
+												</Text>
+											)}
 										</View>
-									</FormSection>
-								</View>
+									</StepSection>
+								</Animated.View>
 							</>
 						)}
 					</Animated.View>

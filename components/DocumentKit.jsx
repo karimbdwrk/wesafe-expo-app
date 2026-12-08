@@ -349,11 +349,118 @@ const Bar = ({ palette, width, height = 5, strong }) => (
 	/>
 );
 
+/** Schémas carte Vitale (puce, photo, numéro) et attestation (page portrait). */
+const HealthIllustration = ({ palette, variant, caption }) => {
+	const isCard = variant === "vitale";
+	return (
+		<View style={{ alignItems: "center", gap: 10 }}>
+			{isCard ? (
+				<View
+					style={{
+						width: 150,
+						aspectRatio: 1.586,
+						borderRadius: 8,
+						borderWidth: 1.5,
+						borderColor: palette.muted50,
+						padding: 10,
+						justifyContent: "space-between",
+					}}>
+					<View
+						style={{
+							flexDirection: "row",
+							justifyContent: "space-between",
+							alignItems: "flex-start",
+						}}>
+						{/* Puce */}
+						<View
+							style={{
+								width: 22,
+								height: 17,
+								marginTop: 10,
+								borderRadius: 4,
+								borderWidth: 1.5,
+								borderColor: palette.muted50,
+								backgroundColor: palette.muted20,
+							}}
+						/>
+						{/* Photo */}
+						<View
+							style={{
+								width: 26,
+								height: 32,
+								borderRadius: 4,
+								backgroundColor: palette.muted20,
+							}}
+						/>
+					</View>
+					<View style={{ gap: 5 }}>
+						<Bar palette={palette} width='75%' height={4} strong />
+						<Bar palette={palette} width='50%' />
+					</View>
+				</View>
+			) : (
+				<View
+					style={{
+						width: 84,
+						aspectRatio: 0.707,
+						borderRadius: 4,
+						borderWidth: 1.5,
+						borderColor: palette.muted50,
+						padding: 8,
+						gap: 5,
+					}}>
+					<View
+						style={{
+							flexDirection: "row",
+							justifyContent: "space-between",
+							marginBottom: 4,
+						}}>
+						<View
+							style={{
+								width: 16,
+								height: 16,
+								borderRadius: 3,
+								backgroundColor: palette.muted50,
+							}}
+						/>
+						<Bar palette={palette} width='45%' height={4} />
+					</View>
+					<Bar palette={palette} width='80%' height={4} strong />
+					<Bar palette={palette} width='100%' height={3} />
+					<Bar palette={palette} width='90%' height={3} />
+					<Bar palette={palette} width='100%' height={3} />
+					<Bar palette={palette} width='60%' height={3} />
+				</View>
+			)}
+			{caption ? (
+				<Text
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+						textAlign: "center",
+					}}>
+					{caption}
+				</Text>
+			) : null}
+		</View>
+	);
+};
+
 /**
  * Schéma du document attendu (recto, verso ou page du passeport), affiché dans
  * l'emplacement vide pour montrer quelle face photographier.
  */
 export const DocIllustration = ({ palette, variant, caption }) => {
+	if (variant === "vitale" || variant === "certificate") {
+		return (
+			<HealthIllustration
+				palette={palette}
+				variant={variant}
+				caption={caption}
+			/>
+		);
+	}
 	const isPassport = variant === "passport";
 	const showPhoto = variant !== "id_back";
 	const mrzLines = variant === "id_back" ? 3 : isPassport ? 2 : 0;
