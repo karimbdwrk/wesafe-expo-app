@@ -175,7 +175,7 @@ Extension du SaaS WESAFE Recruitment (marketplace recrutement sécurité privée
 - **Le formateur s'inscrit lui-même** (« Je suis aussi formateur ») et peut exister sans centre. Il est **rattaché** à un ou **plusieurs centres**, par invitation du centre ou par recrutement (offre « Formateur … »).
 - **Seul un formateur rattaché (actif) à un centre peut être assigné aux formations de ce centre.**
 - Un formateur est vérifié **par catégorie de formation** (vérifié SSIAP mais pas encore APS, par ex.).
-- Une formation n'est **visible publiquement** que si le centre est vérifié ET tous les formateurs assignés sont vérifiés pour la catégorie de la formation. Cette règle est appliquée **en base** (vue/RPC + RLS), pas seulement dans l'app.
+- Une formation n'est **visible publiquement** que si le centre est vérifié ET tous les formateurs assignés sont vérifiés pour la catégorie de la formation. **Assigner un formateur est facultatif** : une formation sans formateur assigné reste publiable (le centre peut gérer ses formateurs en interne, hors de l'app). Cette règle est appliquée **en base** (vue/RPC + RLS), pas seulement dans l'app.
 - Documents expirés (URSSAF > 6 mois, carte CNAPS échue…) → repassent « à renouveler » → les formations concernées sont dépubliées automatiquement (tâche planifiée côté serveur).
 - Vérification des documents manuelle par un admin WESAFE, même logique que la vérification CNAPS des agents (réutiliser le flow).
 - Statuts : réutiliser les valeurs existantes `pending` → `verified` | `rejected` (pas `en_attente` / `vérifié`).
@@ -231,7 +231,7 @@ Documents spécifiques formateur : varient fortement par catégorie — carte pr
 2. **Formateur** : un candidat s'inscrit comme formateur → pièce d'identité + documents par catégorie → `pending` → validation admin → `verified` pour la catégorie.
 3. **Rattachement** : le centre invite un formateur (email, Edge Function à créer type `invite-trainer`) ou le recrute via une offre « Formateur … » (flux d'offres/candidatures existant ; sélection → rattachement).
 4. **Catalogue** : le centre crée une formation → l'app affiche les documents formateur requis selon la catégorie → assignation de formateurs rattachés.
-5. **Publication** : visible publiquement uniquement si centre + tous formateurs assignés sont vérifiés pour la catégorie.
+5. **Publication** : visible publiquement uniquement si centre + tous formateurs assignés (s'il y en a) sont vérifiés pour la catégorie.
 6. **Réservation** : un candidat réserve une session → le centre confirme ou refuse → paiement au centre.
 
 ### Abonnements centres (`training_centers.subscription_status`, achat sur le dashboard web)
