@@ -1,6 +1,6 @@
 /**
  * Bannière de notification in-app (temps réel), façon notification iOS :
- * descend du haut avec un ressort, se ferme en la balayant vers le haut
+ * descend du haut avec un ressort sans rebond, se ferme en la balayant vers le haut
  * (avec élan), s'ouvre d'un toucher. Rendue hors du SafeAreaProvider,
  * d'où l'usage des marges initiales de la fenêtre.
  */
@@ -8,8 +8,8 @@ import React from "react";
 import { View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, {
+	FadeIn,
 	FadeOut,
-	SlideInUp,
 	runOnJS,
 	useAnimatedStyle,
 	useReducedMotion,
@@ -32,6 +32,34 @@ import Colors from "@/constants/Colors";
 
 const SPRING = { duration: 350, dampingRatio: 1 };
 const DISMISS_DISTANCE = -60;
+
+/**
+ * Entrée : la bannière part juste au-dessus de l'écran (sa propre hauteur +
+ * la marge du haut, pas toute la hauteur de la fenêtre) et se pose avec un
+ * ressort critique, sans rebond — rien ne la « lance », donc pas d'overshoot.
+ */
+const bannerEntering = (values) => {
+	"worklet";
+	return {
+		initialValues: {
+			opacity: 0,
+			transform: [
+				{ translateY: -(values.targetOriginY + values.targetHeight) },
+			],
+		},
+		animations: {
+			opacity: withTiming(1, { duration: 180 }),
+			transform: [
+				{
+					translateY: withSpring(0, {
+						duration: 450,
+						dampingRatio: 1,
+					}),
+				},
+			],
+		},
+	};
+};
 
 // Projection d'élan (formule Apple, décélération 0.998)
 const project = (velocity) => {
@@ -140,11 +168,7 @@ const NotificationToast = ({ notification, onPress, onDismiss }) => {
 	return (
 		<Animated.View
 			pointerEvents='box-none'
-			entering={
-				reduceMotion
-					? undefined
-					: SlideInUp.springify().damping(20).stiffness(220)
-			}
+			entering={reduceMotion ? FadeIn.duration(200) : bannerEntering}
 			exiting={FadeOut.duration(180)}
 			style={{
 				position: "absolute",
