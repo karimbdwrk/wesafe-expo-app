@@ -1,33 +1,35 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Constants from "expo-constants";
 
-import { ScrollView, View, TouchableOpacity } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	useRouter,
 	useLocalSearchParams,
 	useFocusEffect,
 	Stack,
 } from "expo-router";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
-import { Divider } from "@/components/ui/divider";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
-import { Icon } from "@/components/ui/icon";
+import PressableScale from "@/components/PressableScale";
+import {
+	FormSection,
+	FieldNote,
+	Hairline,
+	groupCard,
+} from "@/components/FormKit";
 import {
 	Building2,
-	User,
-	Calendar,
 	MapPin,
-	Banknote,
 	Clock,
 	FileText,
-	CheckCircle,
+	Check,
+	CircleCheck,
 	Download,
 	Pen,
+	PenLine,
 	Signature,
 	AlertCircle,
 } from "lucide-react-native";
@@ -35,9 +37,7 @@ import {
 	Modal,
 	ModalBackdrop,
 	ModalContent,
-	ModalHeader,
 	ModalBody,
-	ModalFooter,
 } from "@/components/ui/modal";
 
 import { useAuth } from "@/context/AuthContext";
@@ -110,95 +110,280 @@ const fmtH = (n) =>
 			})
 		: "—";
 
-// ── Shared display sub-components ────────────────────────────────────────────
-const InfoRow = ({ label, value, cardBorder, textSecondary, textPrimary }) => {
-	if (value === null || value === undefined || value === "") return null;
-	return (
-		<HStack
+// ── Composants d'affichage (façon Réglages iOS) ─────────────────────────────
+
+/** Ligne libellé / valeur dans une carte groupée. Masquée si la valeur est vide. */
+const ContractRow = ({ palette, label, value, last, tabular }) => (
+	<View>
+		<View
 			style={{
-				justifyContent: "space-between",
-				paddingVertical: 8,
-				borderBottomWidth: 1,
-				borderBottomColor: cardBorder,
+				flexDirection: "row",
+				alignItems: "flex-start",
+				gap: 12,
+				minHeight: 48,
+				paddingHorizontal: 16,
+				paddingVertical: 13,
 			}}>
-			<Text style={{ color: textSecondary, fontSize: 13, flex: 1 }}>
+			<Text
+				style={{
+					flexShrink: 0,
+					maxWidth: "48%",
+					fontSize: 15,
+					lineHeight: 21,
+					color: palette.muted,
+				}}>
 				{label}
 			</Text>
 			<Text
 				style={{
-					color: textPrimary,
-					fontSize: 13,
-					fontWeight: "500",
-					flex: 1.2,
+					flex: 1,
 					textAlign: "right",
+					fontSize: 15,
+					lineHeight: 21,
+					fontFamily: "Inter_500Medium",
+					color: palette.text,
+					fontVariant: tabular ? ["tabular-nums"] : undefined,
 				}}>
 				{String(value)}
 			</Text>
-		</HStack>
+		</View>
+		{!last && <Hairline palette={palette} />}
+	</View>
+);
+
+/** Section groupée : n'affiche que les lignes renseignées, rien si toutes sont vides. */
+const ContractSection = ({ palette, title, rows, footer }) => {
+	const filled = rows.filter(
+		(r) => r && r.value !== null && r.value !== undefined && r.value !== "",
+	);
+	if (!filled.length) return null;
+	return (
+		<FormSection palette={palette} title={title} footer={footer}>
+			{filled.map((r, i) => (
+				<ContractRow
+					key={r.label}
+					palette={palette}
+					label={r.label}
+					value={r.value}
+					tabular={r.tabular}
+					last={i === filled.length - 1}
+				/>
+			))}
+		</FormSection>
 	);
 };
 
-const SectionHeader = ({ icon, title, tint, textPrimary }) => (
-	<HStack space='sm' style={{ alignItems: "center", marginBottom: 14 }}>
-		<Icon as={icon} size='sm' style={{ color: tint }} />
-		<Text style={{ fontSize: 15, fontWeight: "700", color: textPrimary }}>
-			{title}
+/** Paragraphe dans une carte groupée (lieu, clauses, mentions). */
+const ParagraphRow = ({ palette, children, muted, last }) => (
+	<View>
+		<Text
+			style={{
+				paddingHorizontal: 16,
+				paddingVertical: 13,
+				fontSize: 15,
+				lineHeight: 22,
+				color: muted ? palette.muted : palette.text,
+			}}>
+			{children}
 		</Text>
-	</HStack>
+		{!last && <Hairline palette={palette} />}
+	</View>
 );
 
-const SignatureRow = ({
-	label,
-	name,
-	signed,
-	noBorder,
-	cardBorder,
-	textSecondary,
-	textPrimary,
-	signedColor,
-	pendingColor,
+/** Ligne avec pastille d'icône à gauche (lieux multiples, équipement). */
+const IconRow = ({
+	palette,
+	icon: IconCmp,
+	tone = "tint",
+	title,
+	subtitle,
+	last,
 }) => (
-	<HStack
-		style={{
-			justifyContent: "space-between",
-			alignItems: "center",
-			paddingVertical: 12,
-			...(noBorder
-				? {}
-				: { borderBottomWidth: 1, borderBottomColor: cardBorder }),
-		}}>
-		<VStack style={{ gap: 2 }}>
-			<Text
+	<View>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 52,
+				paddingHorizontal: 16,
+				paddingVertical: 10,
+			}}>
+			<View
 				style={{
-					color: textSecondary,
-					fontSize: 11,
-					fontWeight: "700",
-					textTransform: "uppercase",
-					letterSpacing: 0.5,
+					width: 30,
+					height: 30,
+					borderRadius: 8,
+					borderCurve: "continuous",
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette[`${tone}20`],
+				}}>
+				<IconCmp size={16} color={palette[tone]} strokeWidth={2.25} />
+			</View>
+			<View style={{ flex: 1, gap: 2 }}>
+				<Text
+					style={{
+						fontSize: 15,
+						lineHeight: 21,
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
+				{subtitle ? (
+					<Text
+						style={{
+							fontSize: 13,
+							lineHeight: 18,
+							color: palette.muted,
+						}}>
+						{subtitle}
+					</Text>
+				) : null}
+			</View>
+		</View>
+		{!last && <Hairline palette={palette} inset={16 + 30 + 12} />}
+	</View>
+);
+
+/** Partie signataire : initiales, nom, rôle, état de la signature. */
+const SignatureRow = ({ palette, role, name, signed, last }) => (
+	<View>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 60,
+				paddingHorizontal: 16,
+				paddingVertical: 10,
+			}}>
+			<View
+				style={{
+					width: 36,
+					height: 36,
+					borderRadius: 18,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: signed
+						? palette.success20
+						: palette.muted20,
+				}}>
+				{signed ? (
+					<Check
+						size={18}
+						color={palette.success}
+						strokeWidth={2.75}
+					/>
+				) : (
+					<PenLine
+						size={16}
+						color={palette.muted}
+						strokeWidth={2.25}
+					/>
+				)}
+			</View>
+			<View style={{ flex: 1, gap: 1 }}>
+				<Text
+					numberOfLines={1}
+					style={{
+						fontSize: 15,
+						lineHeight: 21,
+						fontFamily: "Inter_500Medium",
+						color: palette.text,
+					}}>
+					{name || "—"}
+				</Text>
+				<Text
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+					}}>
+					{role}
+				</Text>
+			</View>
+			<View
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 4,
+					paddingHorizontal: 10,
+					paddingVertical: 4,
+					borderRadius: 999,
+					backgroundColor: signed
+						? palette.success20
+						: palette.muted20,
+				}}>
+				{signed ? (
+					<CircleCheck
+						size={13}
+						color={palette.success}
+						strokeWidth={2.5}
+					/>
+				) : (
+					<Clock size={13} color={palette.muted} strokeWidth={2.5} />
+				)}
+				<Text
+					style={{
+						fontSize: 12,
+						lineHeight: 16,
+						fontFamily: "Inter_600SemiBold",
+						color: signed ? palette.success : palette.muted,
+					}}>
+					{signed ? "Signé" : "En attente"}
+				</Text>
+			</View>
+		</View>
+		{!last && <Hairline palette={palette} inset={16 + 36 + 12} />}
+	</View>
+);
+
+/** Bouton d'action : plein (action principale) ou teinté (action secondaire). */
+const ActionButton = ({
+	palette,
+	icon: IconCmp,
+	label,
+	onPress,
+	variant = "filled",
+}) => {
+	const filled = variant === "filled";
+	return (
+		<PressableScale
+			onPress={onPress}
+			accessibilityRole='button'
+			accessibilityLabel={label}
+			style={{
+				height: 52,
+				borderRadius: 14,
+				borderCurve: "continuous",
+				flexDirection: "row",
+				alignItems: "center",
+				justifyContent: "center",
+				gap: 8,
+				paddingHorizontal: 16,
+				backgroundColor: filled ? palette.tint : palette.tint20,
+			}}>
+			{IconCmp ? (
+				<IconCmp
+					size={19}
+					color={filled ? "#FFFFFF" : palette.tint}
+					strokeWidth={2.25}
+				/>
+			) : null}
+			<Text
+				numberOfLines={1}
+				style={{
+					fontSize: 17,
+					lineHeight: 22,
+					fontFamily: "Inter_600SemiBold",
+					color: filled ? "#FFFFFF" : palette.tint,
 				}}>
 				{label}
 			</Text>
-			<Text style={{ color: textPrimary, fontSize: 14, fontWeight: "500" }}>
-				{name || "—"}
-			</Text>
-		</VStack>
-		<HStack space='xs' style={{ alignItems: "center" }}>
-			<Icon
-				as={Clock}
-				size='sm'
-				style={{ color: signed ? signedColor : pendingColor }}
-			/>
-			<Text
-				style={{
-					fontSize: 13,
-					fontWeight: "600",
-					color: signed ? signedColor : pendingColor,
-				}}>
-				{signed ? "Signé" : "En attente"}
-			</Text>
-		</HStack>
-	</HStack>
-);
+		</PressableScale>
+	);
+};
 
 // ── Template builders ────────────────────────────────────────────────────────
 const buildContractCss = (ACCENT, ACCENT_LIGHT, footerText) => `
@@ -1737,23 +1922,6 @@ const ContractScreen = () => {
 	const toast = useToast();
 	const { isDark } = useTheme();
 
-	// Style constants
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const cardBorder = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textSecondary = isDark ? Colors.dark.muted : Colors.light.muted;
-	const cardStyle = {
-		backgroundColor: cardBg,
-		borderRadius: 12,
-		borderWidth: 1,
-		borderColor: cardBorder,
-		padding: 16,
-		marginBottom: 12,
-	};
-
 	const [isSigned, setIsSigned] = useState(false);
 	const [isProSigned, setIsProSigned] = useState(false);
 	const [showSignModal, setShowSignModal] = useState(false);
@@ -2402,41 +2570,98 @@ const ContractScreen = () => {
 		}
 	}
 
-	const tint = isDark ? Colors.dark.tint : Colors.light.tint;
-	const colorProps = { cardBorder, textSecondary, textPrimary };
-	const sigColors = {
-		signedColor: isDark ? Colors.dark.success : Colors.light.success,
-		pendingColor: isDark ? Colors.dark.muted : Colors.light.muted,
-	};
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
 
-	// Config badge statut
+	// Pastille de statut (header)
 	const statusLabel =
 		contract?.status === "published"
 			? "Publié"
 			: contract?.status === "draft"
 				? "Brouillon"
 				: contract?.status || "—";
-	const statusColor =
-		contract?.status === "published"
-			? isDark
-				? Colors.dark.tint
-				: Colors.light.tint
-			: isDark
-				? Colors.dark.muted
-				: Colors.light.muted;
-	const statusBg = isDark
-		? contract?.status === "published"
-			? "#1e3a5f"
-			: Colors.dark.border
-		: contract?.status === "published"
-			? "#dbeafe"
-			: Colors.light.background;
+	const statusTone = contract?.status === "published" ? "tint" : "muted";
 
-	const IR = (p) => <InfoRow {...colorProps} {...p} />;
-	const SH = (p) => <SectionHeader tint={tint} textPrimary={textPrimary} {...p} />;
+	// État des signatures, formulé du point de vue de l'utilisateur
+	const bothSigned = isSigned && isProSigned;
+	const progress = bothSigned
+		? {
+				tone: "success",
+				icon: CircleCheck,
+				title: "Contrat signé",
+				subtitle: "Signé par les deux parties. Le PDF est disponible.",
+			}
+		: role === "candidat"
+			? !isSigned
+				? {
+						tone: "warning",
+						icon: PenLine,
+						title: "En attente de votre signature",
+						subtitle:
+							"Relisez le contrat puis signez-le en bas de l'écran.",
+					}
+				: {
+						tone: "info",
+						icon: Clock,
+						title: "En attente de l'entreprise",
+						subtitle:
+							"Vous avez signé. L'entreprise doit maintenant signer à son tour.",
+					}
+			: !isSigned
+				? {
+						tone: "info",
+						icon: Clock,
+						title: "En attente du candidat",
+						subtitle:
+							"Le candidat doit signer en premier, vous signerez ensuite.",
+					}
+				: {
+						tone: "warning",
+						icon: PenLine,
+						title: "À vous de signer",
+						subtitle:
+							"Le candidat a signé. Signez et tamponnez pour finaliser.",
+					};
+	const ProgressIcon = progress.icon;
+
+	const candidateName =
+		`${displayCandidate?.firstname || ""} ${displayCandidate?.lastname || ""}`.trim();
+	const companyAddress = displayCompany?.address
+		? displayCompany.address
+		: [
+				displayCompany?.street,
+				displayCompany?.postcode,
+				displayCompany?.city,
+			]
+				.filter(Boolean)
+				.join(", ");
+	const activeDays = Object.entries(weekSchedule).filter(
+		([, v]) => v?.enabled,
+	);
+
+	// Actions disponibles (mêmes conditions et mêmes destinations qu'avant)
+	const showEdit = role === "pro" && !isSigned && !isProSigned;
+	const showCandidateSign = role === "candidat" && !isSigned;
+	const showProSign = role === "pro" && isSigned && !isProSigned;
+	const showDownload = isSigned && isProSigned;
+	const hasActions =
+		showEdit || showCandidateSign || showProSign || showDownload;
+
+	const sendOtpErrorToast = () =>
+		toast.show({
+			placement: "top",
+			render: ({ id }) => (
+				<CustomToast
+					id={id}
+					icon={AlertCircle}
+					color={palette.danger}
+					title="Erreur lors de l'envoi du code"
+				/>
+			),
+		});
 
 	return (
-		<Box style={{ flex: 1, backgroundColor: bg }}>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
 			<Stack.Screen
 				options={{
 					headerRight: () =>
@@ -2445,14 +2670,15 @@ const ContractScreen = () => {
 								style={{
 									paddingHorizontal: 10,
 									paddingVertical: 4,
-									borderRadius: 20,
-									backgroundColor: statusBg,
+									borderRadius: 999,
+									backgroundColor: palette[`${statusTone}20`],
 								}}>
 								<Text
 									style={{
 										fontSize: 12,
-										fontWeight: "600",
-										color: statusColor,
+										lineHeight: 16,
+										fontFamily: "Inter_600SemiBold",
+										color: palette[statusTone],
 									}}>
 									{statusLabel}
 								</Text>
@@ -2461,734 +2687,579 @@ const ContractScreen = () => {
 				}}
 			/>
 			<ScrollView
-				contentContainerStyle={{ padding: 16, paddingBottom: 48 }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 20,
+					paddingBottom: hasActions
+						? 24
+						: Math.max(insets.bottom, 16) + 24,
+					gap: 28,
+				}}
 				showsVerticalScrollIndicator={false}>
-				{/* Badges : type contrat + statut + signé */}
-				<HStack space='sm' style={{ flexWrap: "wrap", gap: 8 }}>
-					{isSigned && isProSigned ? (
-						<Box
+				{/* En-tête : poste, type de contrat, état des signatures */}
+				<Animated.View
+					entering={FadeIn.duration(200)}
+					style={groupCard(palette)}>
+					<View style={{ padding: 16, gap: 12 }}>
+						<View
 							style={{
-								paddingHorizontal: 12,
-								paddingVertical: 4,
-								borderRadius: 20,
-								backgroundColor: isDark ? "#052e16" : "#dcfce7",
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 8,
+								flexWrap: "wrap",
 							}}>
-							<Text
+							<View
 								style={{
-									fontSize: 12,
-									fontWeight: "600",
-									color: isDark ? Colors.dark.success : Colors.light.success,
+									width: 40,
+									height: 40,
+									borderRadius: 10,
+									borderCurve: "continuous",
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.tint20,
 								}}>
-								Signé
-							</Text>
-						</Box>
-					) : null}
-				</HStack>
-
-				{/* Titre et description du poste */}
-				{contract?.job_title ? (
-					<Box style={{ marginBottom: 16 }}>
-						<Heading
-							className='font-extrabold'
-							style={{
-								fontSize: 22,
-								color: textPrimary,
-								lineHeight: 30,
-							}}>
-							{contract.job_title}
-						</Heading>
-						{contract?.job_description ? (
-							<Text
-								style={{
-									fontSize: 14,
-									color: textSecondary,
-									marginTop: 6,
-									lineHeight: 20,
-								}}>
-								{contract.job_description}
-							</Text>
-						) : null}
-					</Box>
-				) : null}
-
-				{/* Card : Entreprise */}
-				<Box style={cardStyle}>
-					<SH icon={Building2} title='Entreprise' />
-					<IR
-						label='Raison sociale'
-						value={displayCompany?.name}
-					/>
-					<IR
-						label='SIRET'
-						value={formatSiret(displayCompany?.siret)}
-					/>
-					{displayCompany?.address ? (
-						<IR
-							label='Adresse'
-							value={displayCompany.address}
-						/>
-					) : displayCompany?.street ||
-					  displayCompany?.postcode ||
-					  displayCompany?.city ? (
-						<IR
-							label='Adresse'
-							value={[
-								displayCompany.street,
-								displayCompany.postcode,
-								displayCompany.city,
-							]
-								.filter(Boolean)
-								.join(", ")}
-						/>
-					) : null}
-					{displayCompany?.legal_representative ? (
-						<IR
-							label='Représentant légal'
-							value={displayCompany.legal_representative}
-						/>
-					) : null}
-				</Box>
-
-				{/* Card : Candidat */}
-				<Box style={cardStyle}>
-					<SH icon={User} title='Candidat' />
-					<IR
-						label='Nom'
-						value={
-							`${displayCandidate?.firstname || ""} ${displayCandidate?.lastname || ""}`.trim() ||
-							null
-						}
-					/>
-					{displayCandidate?.birth_date ? (
-						<IR
-							label='Date de naissance'
-							value={formatDateFR(displayCandidate.birth_date)}
-						/>
-					) : null}
-					{displayCandidate?.social_security_number ? (
-						<IR
-							label='N° Sécurité sociale'
-							value={displayCandidate.social_security_number}
-						/>
-					) : null}
-					{displayCandidate?.address ? (
-						<IR
-							label='Adresse'
-							value={displayCandidate.address}
-						/>
-					) : null}
-				</Box>
-
-				{/* Card : Informations contractuelles */}
-				<Box style={cardStyle}>
-					<SH icon={Calendar} title='Contrat' />
-					<IR
-						label='Type de contrat'
-						value={contract?.contract_type}
-					/>
-					{contract?.category ? (
-						<IR
-							label='Classification'
-							value={contract.category}
-						/>
-					) : null}
-					{contract?.contract_reason ? (
-						<IR
-							label='Motif de recrutement'
-							value={contract.contract_reason}
-						/>
-					) : null}
-					<IR
-						label='Date de début'
-						value={formatDateFR(
-							contract?.start_date ?? vacations[0]?.date,
-						)}
-					/>
-					{contract?.end_date ? (
-						<IR
-							label='Date de fin'
-							value={formatDateFR(contract.end_date)}
-						/>
-					) : null}
-					{contract?.total_hours != null ? (
-						<IR
-							label='Volume horaire'
-							value={`${contract.total_hours}h`}
-						/>
-					) : null}
-					{contract?.trial_period ? (
-						<IR
-							label="Période d'essai"
-							value={contract.trial_period}
-						/>
-					) : null}
-				</Box>
-
-				{/* Card : Lieu de travail */}
-				{contract?.work_location || contract?.work_location_name ? (
-					<Box style={cardStyle}>
-						<SH icon={MapPin} title='Lieu de travail' />
-						{contract?.work_location_name ? (
-							<Text
-								style={{
-									fontSize: 14,
-									fontWeight: "600",
-									color: textPrimary,
-									marginBottom: 8,
-								}}>
-								{contract.work_location_name}
-							</Text>
-						) : null}
-						{wLocType === "multiple" && multipleLocations ? (
-							<VStack style={{ gap: 6 }}>
-								{multipleLocations.map((loc, i) => (
-									<HStack
-										key={i}
-										style={{
-											alignItems: "center",
-											paddingVertical: 6,
-											borderBottomWidth: 1,
-											borderBottomColor: cardBorder,
-										}}>
-										<Box
-											style={{
-												width: 6,
-												height: 6,
-												borderRadius: 3,
-												backgroundColor:
-													isDark ? Colors.dark.tint : Colors.light.tint,
-												marginRight: 10,
-											}}
-										/>
-										<Text
-											style={{
-												color: textPrimary,
-												fontSize: 14,
-											}}>
-											{loc}
-										</Text>
-									</HStack>
-								))}
-							</VStack>
-						) : wLocType === "zone" ? (
-							<Text
-								style={{
-									color: textPrimary,
-									fontSize: 14,
-									lineHeight: 20,
-								}}>
-								{contract.work_location}
-							</Text>
-						) : (
-							<Text
-								style={{
-									color: textPrimary,
-									fontSize: 14,
-									lineHeight: 20,
-								}}>
-								{contract.work_location}
-							</Text>
-						)}
-					</Box>
-				) : null}
-
-				{/* Card : Rémunération */}
-				<Box style={cardStyle}>
-					<SH icon={Banknote} title='Rémunération' />
-					{contract?.hourly_rate != null ? (
-						<IR
-							label='Taux horaire brut'
-							value={`${contract.hourly_rate} €/h`}
-						/>
-					) : null}
-					{contract?.overtime_rate != null ? (
-						<IR
-							label='Taux heures supplémentaires'
-							value={`${contract.overtime_rate} €/h`}
-						/>
-					) : null}
-					{contract?.meal_bonus != null ? (
-						<IR
-							label='Prime de repas'
-							value={`${contract.meal_bonus} €`}
-						/>
-					) : null}
-					{contract?.transport_bonus != null ? (
-						<IR
-							label='Prime de transport'
-							value={`${contract.transport_bonus} €`}
-						/>
-					) : null}
-					{contract?.is_night && contract?.night_bonus != null ? (
-						<IR
-							label='Majoration nuit'
-							value={`${contract.night_bonus} €`}
-						/>
-					) : null}
-					{contract?.is_sunday && contract?.sunday_bonus != null ? (
-						<IR
-							label='Majoration dimanche'
-							value={`${contract.sunday_bonus} €`}
-						/>
-					) : null}
-					{contract?.is_holiday && contract?.holiday_bonus != null ? (
-						<IR
-							label='Majoration jour férié'
-							value={`${contract.holiday_bonus} €`}
-						/>
-					) : null}
-				</Box>
-
-				{/* Card : Planning */}
-				{scheduleKnown ? (
-					<Box style={cardStyle}>
-						<SH icon={Clock} title='Planning' />
-						{Object.entries(weekSchedule)
-							.filter(([, v]) => v?.enabled)
-							.map(([day, hours]) => (
-								<HStack
-									key={day}
+								<FileText
+									size={20}
+									color={palette.tint}
+									strokeWidth={2.25}
+								/>
+							</View>
+							{contract?.contract_type ? (
+								<View
 									style={{
-										justifyContent: "space-between",
-										paddingVertical: 8,
-										borderBottomWidth: 1,
-										borderBottomColor: cardBorder,
+										paddingHorizontal: 10,
+										paddingVertical: 4,
+										borderRadius: 999,
+										backgroundColor: palette.muted20,
 									}}>
 									<Text
 										style={{
-											color: textSecondary,
-											fontSize: 13,
-											textTransform: "capitalize",
+											fontSize: 12,
+											lineHeight: 16,
+											letterSpacing: 0.2,
+											fontFamily: "Inter_600SemiBold",
+											color: palette.text,
 										}}>
-										{day}
+										{contract.contract_type}
 									</Text>
-									<Text
-										style={{
-											color: textPrimary,
-											fontSize: 13,
-											fontWeight: "500",
-										}}>
-										{hours.start} — {hours.end}
-									</Text>
-								</HStack>
-							))}
-						{vacations.length > 0 ? (
-							<>
+								</View>
+							) : null}
+						</View>
+						{contract?.job_title ? (
+							<View style={{ gap: 4 }}>
 								<Text
+									accessibilityRole='header'
 									style={{
-										color: textSecondary,
-										fontSize: 11,
-										fontWeight: "700",
-										marginTop: 12,
-										marginBottom: 6,
-										textTransform: "uppercase",
-										letterSpacing: 0.5,
+										fontSize: 22,
+										lineHeight: 27,
+										letterSpacing: -0.4,
+										fontFamily: "Inter_700Bold",
+										color: palette.text,
 									}}>
-									Vacations ponctuelles
+									{contract.job_title}
 								</Text>
-								{vacations.map((v, i) => (
-									<HStack
-										key={i}
-										style={{
-											justifyContent: "space-between",
-											paddingVertical: 8,
-											borderBottomWidth: 1,
-											borderBottomColor: cardBorder,
-										}}>
-										<Text
-											style={{
-												color: textSecondary,
-												fontSize: 13,
-											}}>
-											{v.date
-												? formatDateFR(v.date)
-												: "—"}
-										</Text>
-										<Text
-											style={{
-												color: textPrimary,
-												fontSize: 13,
-												fontWeight: "500",
-											}}>
-											{v.start_time} — {v.end_time}
-										</Text>
-									</HStack>
-								))}
-							</>
-						) : null}
-						{Object.entries(weekSchedule).filter(
-							([, v]) => v?.enabled,
-						).length === 0 && vacations.length === 0 ? (
-							<Text
-								style={{
-									color: textSecondary,
-									fontSize: 13,
-									fontStyle: "italic",
-								}}>
-								Horaires à définir
-							</Text>
-						) : null}
-					</Box>
-				) : null}
-
-				{/* Card : Équipement & Clauses */}
-				{contract?.equipment_provided || contract?.custom_clauses ? (
-					<Box style={cardStyle}>
-						<SH icon={FileText} title='Clauses & Équipement' />
-						{contract?.equipment_provided ? (
-							<>
-								<HStack
-									style={{
-										alignItems: "center",
-										paddingVertical: 8,
-										borderBottomWidth: 1,
-										borderBottomColor: cardBorder,
-									}}>
-									<Icon
-										as={CheckCircle}
-										size='xs'
-										style={{
-											color: isDark ? Colors.dark.success : Colors.light.success,
-											marginRight: 8,
-										}}
-									/>
+								{contract?.job_description ? (
 									<Text
 										style={{
-											color: textPrimary,
-											fontSize: 13,
+											fontSize: 15,
+											lineHeight: 21,
+											color: palette.muted,
 										}}>
-										Équipement fourni par l'entreprise
-									</Text>
-								</HStack>
-								{contract?.equipment_details ? (
-									<Text
-										style={{
-											color: textSecondary,
-											fontSize: 13,
-											marginTop: 6,
-											lineHeight: 18,
-										}}>
-										{contract.equipment_details}
+										{contract.job_description}
 									</Text>
 								) : null}
-							</>
+							</View>
 						) : null}
-						{contract?.custom_clauses ? (
-							<>
-								<Text
-									style={{
-										color: textSecondary,
-										fontSize: 11,
-										fontWeight: "700",
-										marginTop: contract?.equipment_provided
-											? 12
-											: 0,
-										marginBottom: 4,
-										textTransform: "uppercase",
-										letterSpacing: 0.5,
-									}}>
-									Clauses particulières
-								</Text>
-								<Text
-									style={{
-										color: textPrimary,
-										fontSize: 13,
-										lineHeight: 20,
-									}}>
-									{contract.custom_clauses}
-								</Text>
-							</>
-						) : null}
-					</Box>
-				) : null}
-
-				{/* Card : Mentions légales */}
-				<Box style={cardStyle}>
-					<SH icon={FileText} title='Mentions légales' />
-					<Text
+					</View>
+					<Hairline palette={palette} inset={0} />
+					<View
+						accessible
+						accessibilityLabel={`${progress.title}. ${progress.subtitle}`}
 						style={{
-							color: textSecondary,
-							fontSize: 13,
-							lineHeight: 20,
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 12,
+							paddingHorizontal: 16,
+							paddingVertical: 12,
 						}}>
-						Convention collective applicable :{"\n"}
-						<Text
+						<View
 							style={{
-								color: textPrimary,
-								fontWeight: "600",
-								fontSize: 13,
+								width: 30,
+								height: 30,
+								borderRadius: 15,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: palette[`${progress.tone}20`],
 							}}>
-							Convention collective nationale des entreprises de
-							sécurité privée
-						</Text>
-					</Text>
-				</Box>
+							<ProgressIcon
+								size={16}
+								color={palette[progress.tone]}
+								strokeWidth={2.5}
+							/>
+						</View>
+						<View style={{ flex: 1, gap: 1 }}>
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 20,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+								}}>
+								{progress.title}
+							</Text>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+								}}>
+								{progress.subtitle}
+							</Text>
+						</View>
+					</View>
+				</Animated.View>
 
-				{/* Card : Signatures */}
-				<Box style={cardStyle}>
-					<SH icon={Signature} title='Signatures' />
+				{/* Signatures (en haut : c'est l'information qu'on vient chercher) */}
+				<FormSection palette={palette} title='Signatures'>
 					<SignatureRow
-						label='Candidat'
-						name={`${displayCandidate?.firstname || ""} ${displayCandidate?.lastname || ""}`.trim()}
+						palette={palette}
+						role='Candidat'
+						name={candidateName}
 						signed={isSigned}
-						{...colorProps}
-						{...sigColors}
 					/>
 					<SignatureRow
-						label='Entreprise'
+						palette={palette}
+						role='Entreprise'
 						name={displayCompany?.name}
 						signed={isProSigned}
-						noBorder
-						{...colorProps}
-						{...sigColors}
+						last
 					/>
-				</Box>
+				</FormSection>
 
-				{/* Action : Modifier le contrat (pro uniquement, pas encore signé des deux côtés) */}
-				{role === "pro" && !isSigned && !isProSigned ? (
-					<Box style={{ marginTop: 4, marginBottom: 8 }}>
-						<TouchableOpacity
+				<ContractSection
+					palette={palette}
+					title='Contrat'
+					rows={[
+						{ label: "Type", value: contract?.contract_type },
+						{ label: "Classification", value: contract?.category },
+						{ label: "Motif", value: contract?.contract_reason },
+						{
+							label: "Début",
+							value: formatDateFR(
+								contract?.start_date ?? vacations[0]?.date,
+							),
+						},
+						{
+							label: "Fin",
+							value: contract?.end_date
+								? formatDateFR(contract.end_date)
+								: null,
+						},
+						{
+							label: "Volume horaire",
+							value:
+								contract?.total_hours != null
+									? `${contract.total_hours} h`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Période d'essai",
+							value: contract?.trial_period,
+						},
+					]}
+				/>
+
+				<ContractSection
+					palette={palette}
+					title='Rémunération'
+					rows={[
+						{
+							label: "Taux horaire brut",
+							value:
+								contract?.hourly_rate != null
+									? `${contract.hourly_rate} €/h`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Heures supplémentaires",
+							value:
+								contract?.overtime_rate != null
+									? `${contract.overtime_rate} €/h`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Prime de repas",
+							value:
+								contract?.meal_bonus != null
+									? `${contract.meal_bonus} €`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Prime de transport",
+							value:
+								contract?.transport_bonus != null
+									? `${contract.transport_bonus} €`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Majoration nuit",
+							value:
+								contract?.is_night &&
+								contract?.night_bonus != null
+									? `${contract.night_bonus} €`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Majoration dimanche",
+							value:
+								contract?.is_sunday &&
+								contract?.sunday_bonus != null
+									? `${contract.sunday_bonus} €`
+									: null,
+							tabular: true,
+						},
+						{
+							label: "Majoration jour férié",
+							value:
+								contract?.is_holiday &&
+								contract?.holiday_bonus != null
+									? `${contract.holiday_bonus} €`
+									: null,
+							tabular: true,
+						},
+					]}
+				/>
+
+				{/* Lieu de travail */}
+				{contract?.work_location || contract?.work_location_name ? (
+					<FormSection palette={palette} title='Lieu de travail'>
+						{contract?.work_location_name ? (
+							<IconRow
+								palette={palette}
+								icon={Building2}
+								title={contract.work_location_name}
+								last={!contract?.work_location}
+							/>
+						) : null}
+						{wLocType === "multiple" && multipleLocations ? (
+							multipleLocations.map((loc, i) => (
+								<IconRow
+									key={i}
+									palette={palette}
+									icon={MapPin}
+									title={loc}
+									last={i === multipleLocations.length - 1}
+								/>
+							))
+						) : contract?.work_location ? (
+							<IconRow
+								palette={palette}
+								icon={MapPin}
+								title={contract.work_location}
+								subtitle={
+									wLocType === "zone"
+										? "Zone d'intervention"
+										: null
+								}
+								last
+							/>
+						) : null}
+					</FormSection>
+				) : null}
+
+				{/* Planning */}
+				{scheduleKnown ? (
+					<FormSection palette={palette} title='Planning'>
+						{activeDays.map(([day, hours], i) => (
+							<ContractRow
+								key={day}
+								palette={palette}
+								label={
+									day.charAt(0).toUpperCase() + day.slice(1)
+								}
+								value={`${hours.start} – ${hours.end}`}
+								tabular
+								last={
+									i === activeDays.length - 1 &&
+									vacations.length === 0
+								}
+							/>
+						))}
+						{vacations.map((v, i) => (
+							<ContractRow
+								key={`vac-${i}`}
+								palette={palette}
+								label={v.date ? formatDateFR(v.date) : "—"}
+								value={`${v.start_time} – ${v.end_time}`}
+								tabular
+								last={i === vacations.length - 1}
+							/>
+						))}
+						{activeDays.length === 0 && vacations.length === 0 ? (
+							<ParagraphRow palette={palette} muted last>
+								Horaires à définir
+							</ParagraphRow>
+						) : null}
+					</FormSection>
+				) : null}
+
+				{/* Clauses & équipement */}
+				{contract?.equipment_provided || contract?.custom_clauses ? (
+					<FormSection
+						palette={palette}
+						title='Clauses et équipement'>
+						{contract?.equipment_provided ? (
+							<IconRow
+								palette={palette}
+								icon={CircleCheck}
+								tone='success'
+								title="Équipement fourni par l'entreprise"
+								subtitle={contract?.equipment_details}
+								last={!contract?.custom_clauses}
+							/>
+						) : null}
+						{contract?.custom_clauses ? (
+							<ParagraphRow palette={palette} last>
+								{contract.custom_clauses}
+							</ParagraphRow>
+						) : null}
+					</FormSection>
+				) : null}
+
+				<ContractSection
+					palette={palette}
+					title='Entreprise'
+					rows={[
+						{
+							label: "Raison sociale",
+							value: displayCompany?.name,
+						},
+						{
+							label: "SIRET",
+							value: formatSiret(displayCompany?.siret),
+							tabular: true,
+						},
+						{ label: "Adresse", value: companyAddress },
+						{
+							label: "Représentant légal",
+							value: displayCompany?.legal_representative,
+						},
+					]}
+				/>
+
+				<ContractSection
+					palette={palette}
+					title='Candidat'
+					rows={[
+						{ label: "Nom", value: candidateName || null },
+						{
+							label: "Date de naissance",
+							value: displayCandidate?.birth_date
+								? formatDateFR(displayCandidate.birth_date)
+								: null,
+						},
+						{
+							label: "N° de sécurité sociale",
+							value: displayCandidate?.social_security_number,
+							tabular: true,
+						},
+						{ label: "Adresse", value: displayCandidate?.address },
+					]}
+					footer={
+						<FieldNote palette={palette}>
+							Convention collective applicable : Convention
+							collective nationale des entreprises de sécurité
+							privée.
+						</FieldNote>
+					}
+				/>
+			</ScrollView>
+
+			{/* Barre d'action fixe : l'action du moment, toujours à portée de pouce */}
+			{hasActions ? (
+				<View
+					style={{
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16),
+						gap: 8,
+						backgroundColor: palette.background,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					{showEdit ? (
+						<ActionButton
+							palette={palette}
+							icon={Pen}
+							variant={
+								contract?.status === "draft"
+									? "filled"
+									: "tinted"
+							}
+							label={
+								contract?.status === "draft"
+									? "Modifier ou finaliser le contrat"
+									: "Modifier le contrat"
+							}
 							onPress={() =>
 								router.push({
 									pathname: "/contractgeneration",
 									params: { application_id: apply_id },
 								})
 							}
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: 8,
-								borderWidth: 1,
-								borderColor: cardBorder,
-								backgroundColor: cardBg,
-								borderRadius: 10,
-								height: 48,
-							}}>
-							<Icon
-								as={Pen}
-								size='sm'
-								style={{ color: textPrimary }}
+						/>
+					) : null}
+
+					{showCandidateSign ? (
+						!candidate?.signature_url ? (
+							<>
+								<Text
+									style={{
+										fontSize: 13,
+										lineHeight: 18,
+										color: palette.muted,
+										textAlign: "center",
+									}}>
+									Enregistrez d'abord votre signature
+									manuscrite.
+								</Text>
+								<ActionButton
+									palette={palette}
+									icon={PenLine}
+									label='Enregistrer une signature'
+									onPress={() =>
+										router.push({
+											pathname: "/signature",
+											params: { type: "profiles" },
+										})
+									}
+								/>
+							</>
+						) : (
+							<ActionButton
+								palette={palette}
+								icon={Signature}
+								label='Signer le contrat'
+								onPress={() => setShowSignModal(true)}
 							/>
-							<Text style={{ color: textPrimary, fontSize: 15 }}>
-								{contract?.status === "draft"
-									? "Modifier ou finaliser le contrat"
-									: "Modifier le contrat"}
-							</Text>
-						</TouchableOpacity>
-					</Box>
-				) : null}
+						)
+					) : null}
 
-				{/* Action : Candidat — signer */}
-				{role === "candidat" && !isSigned ? (
-					<Box style={{ marginTop: 4, marginBottom: 8 }}>
-						{!candidate?.signature_url ? (
-							<TouchableOpacity
-								onPress={() =>
-									router.push({
-										pathname: "/signature",
-										params: { type: "profiles" },
-									})
-								}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									backgroundColor: cardBg,
-									borderRadius: 10,
-									height: 48,
-								}}>
+					{showProSign ? (
+						!company?.signature_url || !company?.stamp_url ? (
+							<>
 								<Text
 									style={{
-										color: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
-										fontSize: 15,
+										fontSize: 13,
+										lineHeight: 18,
+										color: palette.muted,
+										textAlign: "center",
 									}}>
-									Enregistrer une signature
+									Enregistrez d'abord votre signature et votre
+									tampon.
 								</Text>
-							</TouchableOpacity>
-						) : (
-							<TouchableOpacity
-								onPress={() => setShowSignModal(true)}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									gap: 8,
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.success
-										: Colors.light.success,
-									backgroundColor: cardBg,
-									borderRadius: 10,
-									height: 48,
-								}}>
-								<Icon
-									as={Signature}
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.success
-											: Colors.light.success,
-									}}
+								<ActionButton
+									palette={palette}
+									icon={PenLine}
+									label='Enregistrer signature et tampon'
+									onPress={() =>
+										router.push({
+											pathname: "/signature",
+											params: { type: "companies" },
+										})
+									}
 								/>
-								<Text
-									style={{
-										color: isDark
-											? Colors.dark.success
-											: Colors.light.success,
-										fontSize: 15,
-									}}>
-									Signer le contrat
-								</Text>
-							</TouchableOpacity>
-						)}
-					</Box>
-				) : null}
-
-				{/* Action : Pro — signer */}
-				{role === "pro" && isSigned && !isProSigned ? (
-					<Box style={{ marginTop: 4, marginBottom: 8 }}>
-						{!company?.signature_url || !company?.stamp_url ? (
-							<TouchableOpacity
-								onPress={() =>
-									router.push({
-										pathname: "/signature",
-										params: { type: "companies" },
-									})
-								}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									backgroundColor: cardBg,
-									borderRadius: 10,
-									height: 48,
-								}}>
-								<Text
-									style={{
-										color: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
-										fontSize: 15,
-									}}>
-									Enregistrer signature et tampon
-								</Text>
-							</TouchableOpacity>
+							</>
 						) : (
-							<TouchableOpacity
+							<ActionButton
+								palette={palette}
+								icon={Signature}
+								label='Signer et tamponner'
 								onPress={() => setShowSignModal(true)}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									gap: 8,
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.success
-										: Colors.light.success,
-									backgroundColor: cardBg,
-									borderRadius: 10,
-									height: 48,
-								}}>
-								<Icon
-									as={Signature}
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.success
-											: Colors.light.success,
-									}}
-								/>
-								<Text
-									style={{
-										color: isDark
-											? Colors.dark.success
-											: Colors.light.success,
-										fontSize: 15,
-									}}>
-									Signer et tamponner le contrat
-								</Text>
-							</TouchableOpacity>
-						)}
-					</Box>
-				) : null}
+							/>
+						)
+					) : null}
 
-				{/* Action : Télécharger PDF */}
-				{isSigned && isProSigned ? (
-					<Box style={{ marginTop: 4, marginBottom: 8 }}>
-						<TouchableOpacity
+					{showDownload ? (
+						<ActionButton
+							palette={palette}
+							icon={Download}
+							label='Télécharger le PDF'
 							onPress={handleDownloadAndUploadPdf}
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: 8,
-								borderWidth: 1,
-								borderColor: cardBorder,
-								backgroundColor: cardBg,
-								borderRadius: 10,
-								height: 48,
-							}}>
-							<Icon
-								as={Download}
-								size='sm'
-								style={{ color: textPrimary }}
-							/>
-							<Text
-								style={{
-									color: textPrimary,
-									fontSize: 15,
-								}}>
-								Télécharger le contrat en PDF
-							</Text>
-						</TouchableOpacity>
-					</Box>
-				) : null}
-			</ScrollView>
+						/>
+					) : null}
+				</View>
+			) : null}
 
-			{/* Modal signature OTP */}
+			{/* Confirmation de signature par code email */}
 			<Modal
 				isOpen={showSignModal}
 				onClose={() => setShowSignModal(false)}>
 				<ModalBackdrop />
 				<ModalContent
 					style={{
-						backgroundColor: cardBg,
-						borderRadius: 16,
+						backgroundColor: palette.cardBackground,
+						borderRadius: 20,
+						borderCurve: "continuous",
+						borderWidth: 0,
 						marginHorizontal: 24,
+						padding: 24,
 					}}>
-					<ModalHeader>
-						<Heading size='md' style={{ color: textPrimary }}>
-							Confirmer la signature
-						</Heading>
-					</ModalHeader>
 					<ModalBody>
-						<Text
-							style={{
-								fontSize: 14,
-								color: textSecondary,
-								lineHeight: 20,
-							}}>
-							{role === "pro"
-								? "\u00cates-vous sûr de vouloir signer et tamponner ce contrat ? Cette action est définitive."
-								: "\u00cates-vous sûr de vouloir signer ce contrat ? Cette action est définitive."}
-						</Text>
+						<View style={{ alignItems: "center", gap: 12 }}>
+							<View
+								style={{
+									width: 52,
+									height: 52,
+									borderRadius: 26,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.tint20,
+								}}>
+								<Signature
+									size={24}
+									color={palette.tint}
+									strokeWidth={2.25}
+								/>
+							</View>
+							<Text
+								accessibilityRole='header'
+								style={{
+									fontSize: 20,
+									lineHeight: 25,
+									letterSpacing: -0.3,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
+									textAlign: "center",
+								}}>
+								{role === "pro"
+									? "Signer et tamponner"
+									: "Signer le contrat"}
+							</Text>
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									textAlign: "center",
+								}}>
+								{otpSent
+									? "Saisissez le code à 6 chiffres reçu par email. Cette signature est définitive."
+									: "Pour confirmer votre identité, nous vous envoyons un code par email. Cette signature est définitive."}
+							</Text>
+						</View>
 
 						{otpSent ? (
-							<VStack
+							<View
 								style={{
 									marginTop: 20,
-									gap: 10,
+									gap: 12,
 									width: "100%",
 									alignItems: "center",
 								}}>
@@ -3201,14 +3272,16 @@ const ContractScreen = () => {
 								{error ? (
 									<Text
 										style={{
-											color: isDark ? Colors.dark.danger : Colors.light.danger,
+											color: palette.danger,
 											fontSize: 13,
+											lineHeight: 18,
+											textAlign: "center",
 										}}>
 										{error}
 									</Text>
 								) : null}
 								{canResend ? (
-									<TouchableOpacity
+									<Pressable
 										onPress={() => {
 											if (role === "pro") {
 												sendContractOtp(
@@ -3231,118 +3304,93 @@ const ContractScreen = () => {
 												);
 											}
 										}}
-										style={{
-											marginTop: 8,
-											alignSelf: "center",
-										}}>
+										hitSlop={8}
+										accessibilityRole='button'
+										style={({ pressed }) => ({
+											opacity: pressed ? 0.5 : 1,
+										})}>
 										<Text
 											style={{
-												color: isDark
-													? Colors.dark.tint
-													: Colors.light.tint,
-												fontSize: 14,
+												color: palette.tint,
+												fontSize: 15,
+												lineHeight: 20,
+												fontFamily: "Inter_500Medium",
 											}}>
 											Renvoyer le code
 										</Text>
-									</TouchableOpacity>
+									</Pressable>
 								) : (
 									<Text
 										style={{
-											fontSize: 12,
-											color: textSecondary,
+											fontSize: 13,
+											lineHeight: 18,
+											color: palette.muted,
+											fontVariant: ["tabular-nums"],
 										}}>
-										Renvoyer le code dans {resendTimer}s
+										Renvoyer le code dans {resendTimer} s
 									</Text>
 								)}
-							</VStack>
+							</View>
 						) : null}
 
-						{!otpSent ? (
-							<TouchableOpacity
-								onPress={async () => {
-									try {
-										if (role === "pro") {
-											await sendContractOtp(
-												user.email,
-												company.name,
-												company.name,
-												contractId,
-												"pro",
-												job.title,
-												`${candidate.firstname} ${candidate.lastname}`,
+						<View style={{ marginTop: 24, gap: 4 }}>
+							{!otpSent ? (
+								<ActionButton
+									palette={palette}
+									label='Envoyer le code par email'
+									onPress={async () => {
+										try {
+											if (role === "pro") {
+												await sendContractOtp(
+													user.email,
+													company.name,
+													company.name,
+													contractId,
+													"pro",
+													job.title,
+													`${candidate.firstname} ${candidate.lastname}`,
+												);
+											} else {
+												await createContract();
+											}
+										} catch (error) {
+											console.error(
+												"Erreur envoi OTP:",
+												error,
 											);
-										} else {
-											await createContract();
+											sendOtpErrorToast();
 										}
-									} catch (error) {
-										console.error(
-											"Erreur envoi OTP:",
-											error,
-										);
-										toast.show({
-											placement: "top",
-											render: ({ id }) => (
-												<CustomToast
-													id={id}
-													icon={AlertCircle}
-													color={
-														isDark
-															? Colors.dark.danger
-															: Colors.light
-																	.danger
-													}
-													title="Erreur lors de l'envoi du code"
-												/>
-											),
-										});
-									}
-								}}
-								style={{
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									backgroundColor: cardBg,
-									borderRadius: 10,
-									height: 44,
-									marginTop: 16,
-								}}>
-								<Text
+									}}
+								/>
+							) : null}
+							<Pressable
+								onPress={() => setShowSignModal(false)}
+								accessibilityRole='button'
+								style={({ pressed }) => ({
+									opacity: pressed ? 0.5 : 1,
+								})}>
+								<View
 									style={{
-										color: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
+										height: 48,
+										alignItems: "center",
+										justifyContent: "center",
 									}}>
-									Envoyer le code par email
-								</Text>
-							</TouchableOpacity>
-						) : null}
+									<Text
+										style={{
+											fontSize: 17,
+											lineHeight: 22,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										Annuler
+									</Text>
+								</View>
+							</Pressable>
+						</View>
 					</ModalBody>
-					<ModalFooter style={{ gap: 10 }}>
-						<TouchableOpacity
-							onPress={() => setShowSignModal(false)}
-							style={{
-								flex: 1,
-								flexDirection: "row",
-								alignItems: "center",
-								justifyContent: "center",
-								borderWidth: 1,
-								borderColor: cardBorder,
-								backgroundColor: cardBg,
-								borderRadius: 10,
-								height: 44,
-							}}>
-							<Text style={{ color: textSecondary }}>
-								Annuler
-							</Text>
-						</TouchableOpacity>
-					</ModalFooter>
 				</ModalContent>
 			</Modal>
-		</Box>
+		</View>
 	);
 };
 
