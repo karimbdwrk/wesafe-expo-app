@@ -12,7 +12,10 @@ import {
 	Pressable,
 	Animated,
 	Dimensions,
+	Image,
 } from "react-native";
+import Svg, { Circle as SvgCircle } from "react-native-svg";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Reanimated, { FadeIn } from "react-native-reanimated";
 import Constants from "expo-constants";
 import {
@@ -66,6 +69,7 @@ import {
 	PauseCircle,
 	GraduationCap,
 	BadgeCheck,
+	ShieldCheck,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -85,6 +89,16 @@ import {
 } from "@/utils/activityEvents";
 
 const SCREEN_HEIGHT = Dimensions.get("window").height;
+
+// Feuille QR code : taille du code et anneau du compte à rebours
+const QR_SIZE = Math.min(Dimensions.get("window").width - 120, 240);
+const RING_SIZE = 22;
+const RING_STROKE = 2.5;
+const RING_CIRC = 2 * Math.PI * ((RING_SIZE - RING_STROKE) / 2);
+const AnimatedSvgCircle = Animated.createAnimatedComponent(SvgCircle);
+// Couleurs fixes de la carte QR (toujours blanche pour les scanners)
+const QR_INK = "#09090B";
+const QR_INK_MUTED = "#71717A";
 const { SUPERADMIN_ID } = Constants.expoConfig.extra;
 
 const resolveLanguageNames = (raw) => {
@@ -641,6 +655,17 @@ const AccountScreen = () => {
 		};
 	}, [showQRModal]);
 
+	// Secondes restantes avant le prochain code (affichage seulement)
+	const [qrSecondsLeft, setQrSecondsLeft] = useState(30);
+	useEffect(() => {
+		const id = progressAnim.addListener(({ value }) => {
+			const secs = Math.max(0, Math.ceil(value * 30));
+			setQrSecondsLeft((prev) => (prev === secs ? prev : secs));
+		});
+		return () => progressAnim.removeListener(id);
+	}, []);
+	const insets = useSafeAreaInsets();
+
 	const fetchNotifCount = useCallback(async () => {
 		if (!user?.id || !accessToken) return;
 		try {
@@ -936,115 +961,279 @@ const AccountScreen = () => {
 				}}
 			/>
 
-			{/* Feuille QR code */}
-			<Actionsheet isOpen={showQRModal} onClose={() => setShowQRModal(false)}>
+			{/* Feuille QR code : carte façon Wallet */}
+			<Actionsheet
+				isOpen={showQRModal}
+				onClose={() => setShowQRModal(false)}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: palette.cardBackground,
-						paddingBottom: 48,
+						padding: 0,
+						borderWidth: 0,
+						backgroundColor: palette.background,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
-						<ActionsheetDragIndicator />
+						<ActionsheetDragIndicator
+							style={{ backgroundColor: palette.border }}
+						/>
 					</ActionsheetDragIndicatorWrapper>
 
 					<View
 						style={{
-							alignItems: "center",
-							gap: 4,
-							paddingTop: 16,
-							paddingBottom: 24,
-						}}>
-						<Text
-							style={{
-								fontSize: 20,
-								lineHeight: 24,
-								letterSpacing: -0.2,
-								fontFamily: "Inter_600SemiBold",
-								color: palette.text,
-							}}>
-							Mon QR code
-						</Text>
-						<Text
-							style={{
-								fontSize: 15,
-								lineHeight: 21,
-								color: palette.muted,
-								textAlign: "center",
-							}}>
-							Présentez-le au recruteur pour partager votre profil
-						</Text>
-					</View>
-
-					<View
-						style={{
-							alignItems: "center",
 							width: "100%",
-							paddingHorizontal: 24,
+							paddingHorizontal: 20,
+							paddingBottom: Math.max(insets.bottom, 16) + 8,
+							gap: 20,
 						}}>
-						{/* Toujours sombre sur blanc : meilleure lecture par les scanners */}
+						{/* En-tête */}
 						<View
 							style={{
-								backgroundColor: "#FFFFFF",
-								borderRadius: 20,
-								padding: 20,
-								borderWidth: 1,
-								borderColor: palette.border,
+								flexDirection: "row",
+								alignItems: "center",
+								justifyContent: "space-between",
+								paddingTop: 4,
 							}}>
-							{qrUrl ? (
-								<Reanimated.View key={qrToken} entering={FadeIn.duration(200)}>
-									<SvgQRCode
-										value={qrUrl}
-										size={208}
-										color='#09090B'
-										backgroundColor='#FFFFFF'
-									/>
-								</Reanimated.View>
-							) : (
-								<View
+							<View style={{ flex: 1, gap: 2 }}>
+								<Text
+									accessibilityRole='header'
 									style={{
-										width: 208,
-										height: 208,
-										justifyContent: "center",
-										alignItems: "center",
+										fontSize: 22,
+										lineHeight: 28,
+										letterSpacing: -0.3,
+										fontFamily: "Inter_700Bold",
+										color: palette.text,
 									}}>
-									<Skeleton width={208} height={208} radius={8} />
-								</View>
-							)}
+									Mon QR code
+								</Text>
+								<Text
+									style={{
+										fontSize: 15,
+										lineHeight: 20,
+										color: palette.muted,
+									}}>
+									À présenter au recruteur pour partager votre
+									profil
+								</Text>
+							</View>
+							<PressableScale
+								onPress={() => setShowQRModal(false)}
+								pressedScale={0.9}
+								hitSlop={8}
+								accessibilityRole='button'
+								accessibilityLabel='Fermer'
+								style={{
+									width: 32,
+									height: 32,
+									borderRadius: 16,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.muted20,
+									alignSelf: "flex-start",
+								}}>
+								<X size={18} color={palette.text} />
+							</PressableScale>
 						</View>
 
-						{/* Compte à rebours de 30 s */}
+						{/* Carte : toujours blanche, encre sombre (lecture des scanners) */}
 						<View
 							style={{
-								width: 248,
-								height: 4,
-								backgroundColor: palette.tint20,
-								borderRadius: 2,
-								marginTop: 20,
+								alignSelf: "center",
+								width: QR_SIZE + 48,
+								borderRadius: 24,
+								backgroundColor: "#FFFFFF",
+								borderWidth: isDark ? 0 : 1,
+								borderColor: palette.border,
+								shadowColor: "#000000",
+								shadowOffset: { width: 0, height: 12 },
+								shadowOpacity: isDark ? 0.5 : 0.1,
+								shadowRadius: 28,
+								elevation: 8,
 								overflow: "hidden",
 							}}>
-							<Animated.View
+							{/* Identité */}
+							<View
 								style={{
-									height: 4,
-									borderRadius: 2,
-									backgroundColor: palette.tint,
-									width: progressAnim.interpolate({
-										inputRange: [0, 1],
-										outputRange: ["0%", "100%"],
-									}),
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 12,
+									paddingHorizontal: 20,
+									paddingTop: 20,
+								}}>
+								{profile?.avatar_url ? (
+									<Image
+										source={{ uri: profile.avatar_url }}
+										style={{
+											width: 40,
+											height: 40,
+											borderRadius: 20,
+										}}
+									/>
+								) : (
+									<View
+										style={{
+											width: 40,
+											height: 40,
+											borderRadius: 20,
+											alignItems: "center",
+											justifyContent: "center",
+											backgroundColor: "#F1F0FE",
+										}}>
+										<User
+											size={20}
+											color={Colors.light.tint}
+										/>
+									</View>
+								)}
+								<View style={{ flex: 1 }}>
+									<Text
+										numberOfLines={1}
+										style={{
+											fontSize: 16,
+											lineHeight: 21,
+											fontFamily: "Inter_600SemiBold",
+											color: QR_INK,
+										}}>
+										{[profile?.firstname, profile?.lastname]
+											.filter(Boolean)
+											.join(" ") || "Mon profil"}
+									</Text>
+									<View
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 4,
+										}}>
+										{profile?.profile_status ===
+											"verified" && (
+											<BadgeCheck
+												size={13}
+												color={Colors.light.success}
+											/>
+										)}
+										<Text
+											style={{
+												fontSize: 13,
+												lineHeight: 18,
+												color: QR_INK_MUTED,
+											}}>
+											{profile?.profile_status ===
+											"verified"
+												? "Profil vérifié · WeSafe"
+												: "Candidat · WeSafe"}
+										</Text>
+									</View>
+								</View>
+							</View>
+
+							{/* Code */}
+							<View
+								style={{
+									alignItems: "center",
+									justifyContent: "center",
+									paddingVertical: 20,
 								}}
-							/>
+								accessible
+								accessibilityLabel='QR code de votre profil'>
+								{qrUrl ? (
+									<Reanimated.View
+										key={qrToken}
+										entering={FadeIn.duration(200)}>
+										<SvgQRCode
+											value={qrUrl}
+											size={QR_SIZE}
+											color={QR_INK}
+											backgroundColor='#FFFFFF'
+										/>
+									</Reanimated.View>
+								) : (
+									<Skeleton
+										width={QR_SIZE}
+										height={QR_SIZE}
+										radius={8}
+									/>
+								)}
+							</View>
+
+							{/* Compte à rebours */}
+							<View
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									justifyContent: "center",
+									gap: 8,
+									paddingVertical: 14,
+									borderTopWidth: 1,
+									borderTopColor: "#ECECEF",
+								}}
+								accessible
+								accessibilityLiveRegion='none'
+								accessibilityLabel={`Nouveau code dans ${qrSecondsLeft} secondes`}>
+								<Svg
+									width={RING_SIZE}
+									height={RING_SIZE}
+									style={{
+										transform: [{ rotate: "-90deg" }],
+									}}>
+									<SvgCircle
+										cx={RING_SIZE / 2}
+										cy={RING_SIZE / 2}
+										r={(RING_SIZE - RING_STROKE) / 2}
+										stroke='#ECECEF'
+										strokeWidth={RING_STROKE}
+										fill='none'
+									/>
+									<AnimatedSvgCircle
+										cx={RING_SIZE / 2}
+										cy={RING_SIZE / 2}
+										r={(RING_SIZE - RING_STROKE) / 2}
+										stroke={Colors.light.tint}
+										strokeWidth={RING_STROKE}
+										strokeLinecap='round'
+										fill='none'
+										strokeDasharray={RING_CIRC}
+										strokeDashoffset={progressAnim.interpolate(
+											{
+												inputRange: [0, 1],
+												outputRange: [RING_CIRC, 0],
+											},
+										)}
+									/>
+								</Svg>
+								<Text
+									style={{
+										fontSize: 14,
+										lineHeight: 19,
+										fontFamily: "Inter_500Medium",
+										fontVariant: ["tabular-nums"],
+										color: QR_INK_MUTED,
+									}}>
+									{qrUrl
+										? `Nouveau code dans ${qrSecondsLeft} s`
+										: "Génération du code…"}
+								</Text>
+							</View>
 						</View>
-						<Text
+
+						{/* Note de confidentialité */}
+						<View
 							style={{
-								color: palette.muted,
-								fontSize: 13,
-								lineHeight: 18,
-								marginTop: 10,
-								textAlign: "center",
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 8,
+								paddingHorizontal: 8,
 							}}>
-							Valable 30 secondes · Se renouvelle automatiquement
-						</Text>
+							<ShieldCheck size={16} color={palette.muted} />
+							<Text
+								style={{
+									flex: 1,
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+								}}>
+								Le code change toutes les 30 secondes pour
+								protéger votre profil.
+							</Text>
+						</View>
 					</View>
 				</ActionsheetContent>
 			</Actionsheet>
