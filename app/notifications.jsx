@@ -424,22 +424,36 @@ const Notifications = () => {
 										accessibilityRole='button'
 										accessibilityLabel='Tout marquer comme lu'
 										style={({ pressed }) => ({
-											flexDirection: "row",
-											alignItems: "center",
-											gap: 4,
-											paddingHorizontal: 4,
-											paddingVertical: 6,
 											opacity: pressed ? 0.5 : 1,
 										})}>
-										<CheckCheck size={16} color={palette.tint} />
-										<Text
+										{/* Ligne dans une View : un style-fonction sur Pressable
+										    peut être ignoré (NativeWind), l'icône passait au-dessus */}
+										<View
 											style={{
-												color: palette.tint,
-												fontSize: 15,
-												fontFamily: "Inter_500Medium",
+												flexDirection: "row",
+												alignItems: "center",
+												flexWrap: "nowrap",
+												gap: 4,
+												paddingHorizontal: 4,
+												paddingVertical: 6,
 											}}>
-											Tout lire
-										</Text>
+											<CheckCheck
+												size={17}
+												color={palette.tint}
+											/>
+											<Text
+												numberOfLines={1}
+												maxFontSizeMultiplier={1.3}
+												style={{
+													flexShrink: 0,
+													color: palette.tint,
+													fontSize: 15,
+													lineHeight: 20,
+													fontFamily: "Inter_500Medium",
+												}}>
+												Tout lire
+											</Text>
+										</View>
 									</Pressable>
 								)
 							: undefined,

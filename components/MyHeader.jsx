@@ -193,8 +193,10 @@ export default function MyHeader({
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
 	const palette = usePalette();
-	// Largeur commune aux deux côtés : le titre reste centré sur l'écran
+	// Largeur minimale commune aux deux côtés : le titre reste centré sur l'écran
 	// même si le côté droit (actions) est plus large que le côté gauche (retour).
+	// Les côtés prennent la largeur de leur contenu (jamais rétrécis), sinon un
+	// libellé comme « Tout lire » serait mesuré dans 44 pt et passerait à la ligne.
 	const [leftWidth, setLeftWidth] = useState(0);
 	const [rightWidth, setRightWidth] = useState(0);
 	const sideWidth = Math.max(44, leftWidth, rightWidth);
@@ -219,7 +221,7 @@ export default function MyHeader({
 			}}>
 			<View style={styles.bar}>
 				{/* Gauche */}
-				<View style={[styles.side, { width: sideWidth }]}>
+				<View style={[styles.side, { minWidth: sideWidth }]}>
 					<View
 						style={styles.sideContent}
 						onLayout={(e) =>
@@ -264,7 +266,7 @@ export default function MyHeader({
 				</View>
 
 				{/* Droite */}
-				<View style={[styles.side, styles.right, { width: sideWidth }]}>
+				<View style={[styles.side, styles.right, { minWidth: sideWidth }]}>
 					<View
 						style={[styles.sideContent, { gap: 12 }]}
 						onLayout={(e) =>
@@ -287,10 +289,12 @@ const styles = StyleSheet.create({
 	},
 	side: {
 		height: "100%",
+		flexShrink: 0,
 		flexDirection: "row",
 		alignItems: "center",
 	},
 	sideContent: {
+		flexShrink: 0,
 		flexDirection: "row",
 		alignItems: "center",
 	},
