@@ -40,6 +40,7 @@ constants/           Référentiels métier (catégories, diplômes, certificati
 lib/supabase.js      createSupabaseClient(accessToken) — client supabase-js avec le JWT de l'utilisateur
 services/            twilioApi.js (OTP SMS)
 utils/               Push notifications, emails transactionnels, tracking d'activité
+supabase/migrations/ Migrations SQL des nouvelles features (centres de formation…), appliquées à la main
 ACTIONS_UTILISATEUR.md  Inventaire détaillé des actions par écran et par rôle (à consulter pour le détail UI)
 ```
 
@@ -62,7 +63,7 @@ Deux styles coexistent :
    `getAll(table, select, filters, page, limit, order)` (filtres PostgREST bruts, ex. `"&status=eq.published"`, renvoie aussi le total via `content-range`), `getById`, `create`, `update(table, id, data)`, `remove`, plus des helpers métier (`applyToJob`, `selectApplication`, `refuseApplication`, `confirmApplication`, `updateApplicationStatus`, `archiveJob`, `toggleWishlistJob`, `createNotification`, `trackActivity`…).
 2. **`createSupabaseClient(accessToken)`** pour Realtime, RPC, `functions.invoke` et Storage.
 
-Préférer les helpers existants plutôt que de dupliquer des appels. Il n'y a **pas de migrations SQL dans ce repo** : schéma, RLS et Edge Functions vivent côté projet Supabase.
+Préférer les helpers existants plutôt que de dupliquer des appels. Le schéma historique (tables listées ci-dessous), ses RLS et les Edge Functions vivent **uniquement côté projet Supabase**, sans migration dans ce repo. Les **nouvelles** évolutions de schéma sont versionnées dans `supabase/migrations/` (à partir de la feature centres de formation) et s'appliquent à la main dans le SQL Editor : écrire des migrations idempotentes ou un correctif séparé, jamais réexécuter une migration déjà appliquée.
 
 **Tables utilisées** : `profiles`, `companies`, `jobs`, `applications`, `application_status_events`, `contracts`, `wishlists`, `experiences`, `procards`, `user_diplomas`, `user_certifications`, `user_cnaps_cards`, `profilelist`, `messages`, `user_presence`, `notifications`, `support_conversations`, `support_messages`, `subscriptions`, `transactions`, `cities`, `contact_messages`, `user_activity`. RPC : `mark_all_notifications_as_read`.
 
