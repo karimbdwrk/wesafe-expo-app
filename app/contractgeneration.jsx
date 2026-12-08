@@ -272,13 +272,19 @@ const Segmented = ({ palette, options, value, onChange }) => (
 	</View>
 );
 
-/** Interrupteur aux couleurs du thème. */
+/**
+ * Interrupteur façon iOS : rond blanc, piste grise éteinte, violette allumée.
+ * Le rond est fixé en blanc, sinon Android le teinte avec la couleur d'accent
+ * du système (bleu) par-dessus la piste violette.
+ */
 const ThemedSwitch = ({ palette, value, onValueChange, label }) => (
 	<Switch
 		value={value}
 		onValueChange={onValueChange}
 		accessibilityLabel={label}
-		trackColor={{ false: palette.border, true: palette.tint }}
+		trackColor={{ false: palette.muted50, true: palette.tint }}
+		thumbColor='#FFFFFF'
+		ios_backgroundColor={palette.muted50}
 	/>
 );
 
