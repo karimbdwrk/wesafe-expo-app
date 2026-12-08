@@ -268,7 +268,7 @@ export default function MyHeader({
 				{/* Droite */}
 				<View style={[styles.side, styles.right, { minWidth: sideWidth }]}>
 					<View
-						style={[styles.sideContent, { gap: 12 }]}
+						style={[styles.sideContent, { gap: 18 }]}
 						onLayout={(e) =>
 							setRightWidth(Math.ceil(e.nativeEvent.layout.width))
 						}>
