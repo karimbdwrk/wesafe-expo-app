@@ -481,14 +481,14 @@ function RootLayoutNav() {
 								name='iddocumentverification'
 								options={{
 									headerShown: true,
-									headerTitle: "Documents d'identité",
+									headerTitle: "Pièce d'identité",
 								}}
 							/>
 							<Stack.Screen
 								name='socialsecuritydocumentverification'
 								options={{
 									headerShown: true,
-									headerTitle: "Document de sécurité sociale",
+									headerTitle: "Sécurité sociale",
 								}}
 							/>
 							<Stack.Screen
