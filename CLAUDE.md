@@ -48,13 +48,16 @@ Alias d'import : `@/` → racine du projet (babel `module-resolver` + tsconfig).
 ## Architecture — points clés
 
 ### Auth & rôles (`context/AuthContext.js`)
+
 - Auth faite **à la main en REST** (axios sur `/auth/v1/...`), pas via `supabase.auth`. Tokens stockés dans **expo-secure-store** (`access_token`, `refresh_token`), refresh sur 401/403 au démarrage.
 - Rôle déduit des tables : ligne dans `profiles` → `"candidat"`, dans `companies` → `"pro"`, sinon `"unknown"` (→ `/finalizeregistration`). Les IDs `profiles.id` / `companies.id` = `auth.users.id`.
 - Expose `user, role, userProfile, userCompany, accessToken, hasSubscription, signIn, signUp, signOut, refreshUser…`. Après une modif du profil/entreprise, appeler **`refreshUser()`**.
 - Redirections centralisées dans `app/_layout.jsx` (non connecté → `/connexion`, connecté → `/tabs/(tabs)`).
 
 ### Accès aux données
+
 Deux styles coexistent :
+
 1. **`useDataContext()`** (`context/DataContext.js`) : wrapper axios PostgREST avec helpers génériques
    `getAll(table, select, filters, page, limit, order)` (filtres PostgREST bruts, ex. `"&status=eq.published"`, renvoie aussi le total via `content-range`), `getById`, `create`, `update(table, id, data)`, `remove`, plus des helpers métier (`applyToJob`, `selectApplication`, `refuseApplication`, `confirmApplication`, `updateApplicationStatus`, `archiveJob`, `toggleWishlistJob`, `createNotification`, `trackActivity`…).
 2. **`createSupabaseClient(accessToken)`** pour Realtime, RPC, `functions.invoke` et Storage.
@@ -68,12 +71,14 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Il n'y a *
 **Services externes** : `geo.api.gouv.fr` (communes par code postal), `api-adresse.data.gouv.fr` (adresses), `restcountries.com` (nationalités), dashboard web Vercel (`WEBSITE_URL`) pour l'achat d'abonnements/crédits.
 
 ### Temps réel & notifications
+
 - `NotificationsContext` : charge les 30 dernières `notifications` et s'abonne en Realtime au canal `user:<id>:notifications` (toast in-app + badge).
 - Messagerie candidature/support (`components/MessageThread.jsx`) : Realtime sur `messages` / `support_messages` + **présence** via la table `user_presence` (upsert toutes les 3 s). La présence sert à décider s'il faut envoyer une notif push/email (pas de notif si le destinataire est déjà sur l'écran).
 - Push Expo : token enregistré via `store-push-token` (`utils/pushNotifications.js`, `utils/storePushTokenDirectly.js`). Les données de notif (`entity_type` = `application` | `message` | `job`, `entity_id`, ou `screen`) pilotent le deep link dans `_layout.jsx` (y compris au cold start).
 - Tracking : `trackActivity(event, metadata)` → table `user_activity`, constantes d'événements dans `utils/activityEvents.js`.
 
 ### Thème & styles
+
 - `ThemeContext` (`colorMode` `"light"|"dark"`, défaut dark, persisté AsyncStorage `@wesafe_theme_mode`) → passé à `GluestackUIProvider`.
 - Pattern dominant dans les écrans : `const isDark = colorMode === "dark"` puis styles inline avec les tokens `Colors.light.*` / `Colors.dark.*` (`constants/Colors.ts` : `text`, `background`, `cardBackground`, `tint`, `success`, `warning`, `danger`, `info`… avec variantes `70/50/20`). Réutiliser ces tokens plutôt que des couleurs en dur.
 - Toasts : `useToast()` gluestack + `components/CustomToast.jsx` (ou `toast` de sonner-native).
@@ -81,9 +86,11 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Il n'y a *
 ## Fonctionnalités
 
 ### Commun
+
 Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, finalisation (choix candidat/entreprise), notifications (liste, tout marquer lu, deep link), paramètres (push, email, thème, suppression de compte), FAQ (`faq`, `faqpro`), contact support, chat support temps réel avec le superadmin (`SUPERADMIN_ID`), signature manuscrite (bucket `signatures`), signature de contrat par OTP + export PDF.
 
 ### Candidat
+
 - Onboarding `createprofile` (identité, commune via code postal, taille/poids, permis, langues)
 - Espace `account` : **QR code personnel** auto-renouvelé toutes les 30 s (scanné par les pros), avatar
 - Profil `updateprofile` (dont vérification téléphone par SMS Twilio, ancien militaire)
@@ -93,6 +100,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Suivi des candidatures (`applications` → `application`) avec messagerie et contrat
 
 ### Pro (entreprise)
+
 - Onboarding `createcompany` (nom, description, SIRET, KBIS) → entreprise validée par l'admin (`company_status` : `pending` → `active`/`verified`, ou `rejected`/`suspended`). Bouton flottant « + » de publication actif seulement si `active`.
 - Dashboard `dashboard` + accueil `HomePro` (stats et graphiques par période)
 - Publication d'offre **`postjob.jsx`** (formulaire multi-étapes, ~11 600 lignes : catégorie, lieu, contrat, horaires, diplômes/certifs/permis requis, salaire, avantages, brouillon). Option **Last Minute** : consomme 1 crédit (`companies.last_minute_credits`) ; sans crédit, la publication est bloquée et renvoie vers l'achat de crédits (site web). Plus de sponsoring payant dans l'app.
@@ -103,11 +111,12 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Abonnements `subscription` / crédits `buycredits` : **l'achat se fait sur le dashboard web** (ouverture du navigateur avec les tokens dans le hash), résiliation via `cancel-subscription` depuis l'app
 
 ### Plans (`companies.subscription_status`)
-| Plan | Prix | Principales features |
-|---|---|---|
-| `standard` | gratuit | 3 offres/mois, suivi candidatures |
+
+| Plan            | Prix                 | Principales features                                                          |
+| --------------- | -------------------- | ----------------------------------------------------------------------------- |
+| `standard`      | gratuit              | 3 offres/mois, suivi candidatures                                             |
 | `standard_plus` | 19 €/mois · 199 €/an | 10 offres/mois, annonces prioritaires, messagerie candidatures, badge vérifié |
-| `premium` | 25 €/mois · 249 €/an | illimité + génération de contrats + répertoire candidats |
+| `premium`       | 25 €/mois · 249 €/an | illimité + génération de contrats + répertoire candidats                      |
 
 Crédits Last Minute : pack 10 crédits = 30 €.
 
@@ -127,12 +136,129 @@ Crédits Last Minute : pack 10 crédits = 30 €.
 - Les listes métier (catégories, diplômes, certifications, permis…) sont dans `constants/` : les modifier là, jamais en dur dans un écran
 
 ## Fichiers legacy / à ne pas confondre
+
 - `candidature-old.jsx`, `cv-old.jsx` : anciennes versions, non utilisées
 - `addjob.jsx` / `newjob.jsx` / `CreateJobForm*.jsx` : anciens formulaires de publication — le flux actuel est **`postjob.jsx`**
 - `testsheet.jsx`, `modal.tsx`, `lastminute.jsx` (quasi vide), `analytics.jsx` : écrans de test/placeholder
 - `ACTIONS_UTILISATEUR.md` mentionne `monteucon.jsx`, qui n'existe plus
 
 ## Attention
+
 - Config Supabase (URL + clé **anon**), `SUPERADMIN_ID` et `WEBSITE_URL` sont dans `app.json > extra` (lus via `Constants.expoConfig.extra`). L'URL Supabase et la clé anon sont aussi **dupliquées en dur** dans `services/*.js`.
 - Ne jamais committer les keystores (`*.jks`), certificats (`*.pem`) ni clés (`*.p8`, `*.p12`) — déjà dans `.gitignore`, présents en local à la racine.
 - Les dossiers natifs `ios/` (`WeSafeRecruitment`) et `android/` sont versionnés (prebuild) : un changement de config `app.json` touchant au natif nécessite un `npx expo prebuild` ou une modif manuelle cohérente.
+
+## Feature : Centres de formation, formations et formateurs
+
+> Statut : **en conception** (décisions validées, rien d'implémenté). Le schéma SQL, les RLS et le back-office admin vivent côté Supabase / dashboard web, pas dans ce repo.
+
+### Contexte
+
+Extension du SaaS WESAFE Recruitment (marketplace recrutement sécurité privée SSIAP/APS) pour ajouter un troisième type d'acteur : les centres de formation, qui proposent des formations dispensées par des formateurs qui leur sont rattachés.
+
+### Rôles (décision : rôle déduit des tables, comme l'existant)
+
+| Ligne dans…        | Rôle       | Cumulable ?                                   |
+| ------------------ | ---------- | --------------------------------------------- |
+| `profiles`         | `candidat` | oui, avec formateur                           |
+| `trainers`         | formateur  | oui : s'ajoute au rôle candidat (`isTrainer`) |
+| `companies`        | `pro`      | non, exclusif                                 |
+| `training_centers` | `center`   | non, exclusif                                 |
+
+- `AuthContext` : `role` reste le rôle principal (`candidat` | `pro` | `center` | `unknown`) ; ajouter `isTrainer` + `userTrainer` (et `userTrainingCenter` pour les centres). `refreshUser()` recharge le tout.
+- Un formateur est aussi candidat (agent de sécurité qui cherche du travail, y compris dans un centre). Pas de bascule de rôle : interface candidat + un **« Espace formateur »** (documents, centres, formations assignées) accessible depuis le compte.
+- Le rôle formateur n'est **pas** une entrée de `CATEGORY`.
+
+### Règles métier
+
+- Un centre de formation est un type de compte au même niveau qu'une entreprise de sécurité.
+- **Le formateur s'inscrit lui-même** (« Je suis aussi formateur ») et peut exister sans centre. Il est **rattaché** à un ou **plusieurs centres**, par invitation du centre ou par recrutement (offre « Formateur … »).
+- **Seul un formateur rattaché (actif) à un centre peut être assigné aux formations de ce centre.**
+- Un formateur est vérifié **par catégorie de formation** (vérifié SSIAP mais pas encore APS, par ex.).
+- Une formation n'est **visible publiquement** que si le centre est vérifié ET tous les formateurs assignés sont vérifiés pour la catégorie de la formation. Cette règle est appliquée **en base** (vue/RPC + RLS), pas seulement dans l'app.
+- Documents expirés (URSSAF > 6 mois, carte CNAPS échue…) → repassent « à renouveler » → les formations concernées sont dépubliées automatiquement (tâche planifiée côté serveur).
+- Vérification des documents manuelle par un admin WESAFE, même logique que la vérification CNAPS des agents (réutiliser le flow).
+- Statuts : réutiliser les valeurs existantes `pending` → `verified` | `rejected` (pas `en_attente` / `vérifié`).
+
+### Réservation
+
+- **Réservée aux candidats** (un pro ou un centre ne réserve pas).
+- **Paiement directement au centre** pour l'instant : aucun paiement dans l'app ni via le site (les financements CPF / France Travail se gèrent avec le centre).
+- Statuts de réservation : `pending` → `confirmed` | `cancelled` (confirmation/refus par le centre), avec gestion des places disponibles.
+
+### Modèle de données (à créer côté Supabase)
+
+**`training_centers`** — id = `auth.users.id`, nom, SIRET, NDA, coordonnées, statut de vérification global, `subscription_status`.
+Documents génériques à vérifier une seule fois (pas par formation), dans **`training_center_documents`** (type `nda` | `kbis` | `urssaf` | `rc_pro`, fichier, statut, date d'émission/expiration) :
+
+- NDA (numéro de déclaration d'activité)
+- K-bis (extrait RCS)
+- Attestation de vigilance URSSAF (< 6 mois)
+- Attestation d'assurance RC professionnelle
+
+**`trainers`** — id = `auth.users.id` (même compte que le profil candidat), statut de la pièce d'identité. **Pas de `center_id`** : le rattachement passe par la table de liaison.
+
+**`center_trainers`** — liaison centre ↔ formateur (n-n), statut `invited` | `active` | `ended`.
+
+**`trainer_documents`** — formateur, type de document, catégorie de formation concernée, fichier, statut, expiration.
+
+**`trainer_category_status`** — formateur × catégorie → statut de vérification.
+
+**`trainings`** (catalogue) — `center_id`, catégorie de formation, sessions (dates), lieu, places, prix (indicatif, payé au centre), prérequis, statut `draft` | `published`. Documents formateur requis = dérivés de la catégorie.
+
+**`training_trainers`** — liaison formation ↔ formateurs assignés.
+
+**`training_bookings`** — formation/session, candidat, statut, date.
+
+**Référentiel `constants/trainingRequirements.js`** — mapping catégorie de formation → documents requis niveau centre + niveau formateur. Source : liste officielle fournie par l'utilisateur, couvrant :
+
+- CNAPS surveillance/gardiennage (TFP APS, MAC APS, modules complémentaires)
+- CNAPS agents armés (catégorie D, armes à feu)
+- CNAPS spécialités (cynophile, détection explosifs, vidéoprotection/OVP, télésurveillance, sûreté aéroportuaire)
+- CNAPS autres activités (protection physique, recherches privées, transport de fonds, dirigeants, ASTP)
+- Sécurité incendie (SSIAP 1/2/3, EPI/ESI/évacuation/extincteurs)
+- Secourisme (SST, MAC SST, PRAP, PSC1, PSE1/PSE2, formateur de formateurs SST)
+- Autres (habilitation électrique, travail en hauteur/ATEX/risque chimique, médiation, ASVP)
+
+Documents génériques centre (reviennent sur presque toutes les catégories) : NDA, K-bis, attestation vigilance URSSAF, attestation RC pro.
+Documents spécifiques formateur : varient fortement par catégorie — carte pro CNAPS de formateur (mention formation aux activités privées de sécurité), attestations de formation de formateur, diplômes/certificats RNCP ou justificatif d'expérience selon la spécialité, monitorats spécifiques (armes, tir, mordant canin), certificats SST/PRAP/PSC1/PSE propres au secourisme.
+
+`CATEGORY` (qualifications métier des offres) reste distinct de `trainingRequirements` — ne pas les fusionner.
+
+### Flow applicatif
+
+1. **Centre** : inscription (3e choix dans `finalizeregistration`) → upload des 4 documents génériques → vérification admin.
+2. **Formateur** : un candidat s'inscrit comme formateur → pièce d'identité + documents par catégorie → `pending` → validation admin → `verified` pour la catégorie.
+3. **Rattachement** : le centre invite un formateur (email, Edge Function à créer type `invite-trainer`) ou le recrute via une offre « Formateur … » (flux d'offres/candidatures existant ; sélection → rattachement).
+4. **Catalogue** : le centre crée une formation → l'app affiche les documents formateur requis selon la catégorie → assignation de formateurs rattachés.
+5. **Publication** : visible publiquement uniquement si centre + tous formateurs assignés sont vérifiés pour la catégorie.
+6. **Réservation** : un candidat réserve une session → le centre confirme ou refuse → paiement au centre.
+
+### Abonnements centres (`training_centers.subscription_status`, achat sur le dashboard web)
+
+Limite sur les **sessions publiées simultanément**, jamais sur les réservations (le paiement étant hors app, plafonner les réservations pousserait à les faire hors app).
+
+| Plan              | Prix                 | Principales features                                                                                               |
+| ----------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `center_standard` | gratuit              | 3 sessions actives, 3 formateurs rattachés, réservations illimitées                                                |
+| `center_plus`     | 39 €/mois · 390 €/an | 15 sessions, 15 formateurs, badge « Centre vérifié », messagerie inscrits, liste d'émargement PDF, rappels J-7/J-1 |
+| `center_premium`  | 79 €/mois · 790 €/an | illimité + recrutement de formateurs + recyclages ciblés + mise en avant dans les résultats + statistiques         |
+
+Option : crédits « Mise en avant » d'une session (ex. 5 crédits = 25 €), sur le modèle des crédits Last Minute. Prix à valider avec le marché.
+
+**Recyclages ciblés (Premium)** : l'app connaît les échéances des cartes CNAPS / SSIAP / SST des candidats → notification « Votre MAC SST expire dans 2 mois : sessions près de chez vous », sessions Premium en tête. RGPD : opt-in candidat dans les paramètres, et **le centre ne voit jamais la liste des candidats concernés** (c'est l'app qui notifie).
+
+### Roadmap
+
+| Phase                         | Contenu                                                                                             |
+| ----------------------------- | --------------------------------------------------------------------------------------------------- |
+| 0. Base de données            | Tables, Storage, RLS, vue « formations publiques », `constants/trainingRequirements.js`             |
+| 1. Rôle centre                | Détection AuthContext, finalisation, inscription centre, documents, accueil centre                  |
+| 2. Formateur (rôle cumulable) | `isTrainer`, inscription formateur, Espace formateur, documents par catégorie, invitations          |
+| 3. Catalogue                  | Création de formation, documents requis selon catégorie, assignation, « Mes formations »            |
+| 4. Vérification admin (web)   | File de validation centres/formateurs, emails, expiration des documents                             |
+| 5. Côté candidat              | Liste/fiche formations, réservation, « Mes réservations », notifications (`entity_type` `training`) |
+| 6. Recrutement de formateurs  | Offres « Formateur … » via le flux d'offres existant, rattachement à l'embauche                     |
+| 7. Abonnement centre          | Plans, limites, achat web, contrôles dans l'app                                                     |
+
+Ordre : 0 → 1 → 2 → 3 (brouillons) → 4 (débloque la publication) → 5 → 6 → 7. Les phases 1 à 3 peuvent partir en bêta avec validation manuelle dans Supabase en attendant le dashboard.
