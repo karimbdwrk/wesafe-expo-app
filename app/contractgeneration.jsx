@@ -11,7 +11,9 @@ import {
 	TextInput,
 	ActivityIndicator,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker, {
+	DateTimePickerAndroid,
+} from "@react-native-community/datetimepicker";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Reanimated, {
@@ -1371,8 +1373,24 @@ const ContractGenerationScreen = () => {
 
 	// ─── Picker helpers ──────────────────────────────────────────────────────────
 
-	const openPicker = (mode, title, value, onConfirm) =>
+	const openPicker = (mode, title, value, onConfirm) => {
+		// Android : le sélecteur est une boîte de dialogue native. Monté dans
+		// l'Actionsheet, il se rouvrait à chaque rendu tant que la feuille restait
+		// ouverte. On l'ouvre donc une seule fois via l'API impérative ;
+		// « OK » valide directement, « Annuler » ferme sans rien changer.
+		if (Platform.OS === "android") {
+			DateTimePickerAndroid.open({
+				value: value || new Date(),
+				mode,
+				is24Hour: true,
+				onChange: (event, date) => {
+					if (event.type === "set" && date) onConfirm(date);
+				},
+			});
+			return;
+		}
 		setPickerState({ mode, title, value: value || new Date(), onConfirm });
+	};
 
 	const handlePickerChange = (_, date) => {
 		if (date) setPickerState((p) => (p ? { ...p, value: date } : null));
