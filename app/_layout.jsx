@@ -634,7 +634,7 @@ function RootLayoutNav() {
 								name='languages'
 								options={{
 									headerShown: true,
-									headerTitle: "Choisir la langue",
+									headerTitle: "Langue",
 								}}
 							/>
 							<Stack.Screen name='camera' />
