@@ -11,7 +11,6 @@ import { Button, ButtonText } from "@/components/ui/button";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
-import { Check, X } from "lucide-react-native";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const edgeFunctionUrl = `${SUPABASE_URL}/functions/v1/send-contact-email`;
@@ -59,9 +58,8 @@ const ContactForm = () => {
 			console.log("Email Edge Function response:", emailResponse.data);
 
 			toast.success(`Votre message a été envoyé avec succès !`, {
-				description: "Everything worked as expected.",
+				description: "Notre équipe vous répondra dans les meilleurs délais.",
 				duration: 2500,
-				icon: <Check />,
 			});
 			setSubject("");
 			setMessage("");
@@ -70,9 +68,8 @@ const ContactForm = () => {
 			toast.error(
 				"Une erreur s'est produite lors de l'envoi du message.",
 				{
-					description: "Everything not worked as expected.",
+					description: "Vérifiez votre connexion puis réessayez.",
 					duration: 2500,
-					icon: <X />,
 				}
 			);
 		}

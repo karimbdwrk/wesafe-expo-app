@@ -30,7 +30,14 @@ import { MoonIcon, SunIcon } from "@/components/ui/icon";
 
 import MyHeader from "@/components/MyHeader";
 import Colors from "@/constants/Colors";
-import { Zap } from "lucide-react-native";
+import {
+	Zap,
+	CircleCheck,
+	CircleAlert,
+	TriangleAlert,
+	Info,
+} from "lucide-react-native";
+import { ToastIconTile } from "@/components/CustomToast";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Toaster } from "sonner-native";
@@ -62,6 +69,45 @@ const buildNavigationTheme = (base, palette) => ({
 });
 const NAV_THEME_LIGHT = buildNavigationTheme(DefaultTheme, Colors.light);
 const NAV_THEME_DARK = buildNavigationTheme(DarkTheme, Colors.dark);
+
+/** Options du Toaster sonner-native, alignées sur les toasts de l'app (CustomToast). */
+const buildToasterOptions = (palette, isDark) => ({
+	style: {
+		paddingVertical: 12,
+		paddingLeft: 12,
+		paddingRight: 16,
+		borderRadius: 16,
+		backgroundColor: palette.cardBackground,
+		borderWidth: 1,
+		borderColor: palette.border,
+		shadowColor: "#000000",
+		shadowOffset: { width: 0, height: 8 },
+		shadowOpacity: isDark ? 0.4 : 0.12,
+		shadowRadius: 24,
+		elevation: 8,
+	},
+	toastContentStyle: { gap: 12, alignItems: "center" },
+	titleStyle: {
+		fontSize: 15,
+		lineHeight: 20,
+		fontFamily: "Inter_600SemiBold",
+		fontWeight: undefined,
+		color: palette.text,
+	},
+	descriptionStyle: {
+		fontSize: 14,
+		lineHeight: 19,
+		fontFamily: "Inter_400Regular",
+		color: palette.muted,
+	},
+});
+
+const buildToasterIcons = (palette) => ({
+	success: <ToastIconTile icon={CircleCheck} color={palette.success} />,
+	error: <ToastIconTile icon={CircleAlert} color={palette.danger} />,
+	warning: <ToastIconTile icon={TriangleAlert} color={palette.warning} />,
+	info: <ToastIconTile icon={Info} color={palette.info} />,
+});
 
 SplashScreen.preventAutoHideAsync();
 
@@ -271,7 +317,17 @@ function RootLayoutNav() {
 			<StatusBar style={colorMode === "dark" ? "light" : "dark"} />
 			<SafeAreaProvider>
 				<GluestackUIProvider mode={colorMode}>
-					<Toaster />
+					<Toaster
+						theme={colorMode}
+						position='top-center'
+						swipeToDismissDirection='up'
+						gap={8}
+						toastOptions={buildToasterOptions(
+							Colors[colorMode],
+							colorMode === "dark",
+						)}
+						icons={buildToasterIcons(Colors[colorMode])}
+					/>
 					<ThemeProvider
 						value={colorMode === "dark" ? NAV_THEME_DARK : NAV_THEME_LIGHT}>
 						<Stack

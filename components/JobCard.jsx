@@ -26,7 +26,6 @@ import {
 	MapPin,
 	Bookmark,
 	BookmarkCheck,
-	Check,
 	Calendar,
 	Zap,
 	Sparkles,
@@ -134,7 +133,6 @@ const JobCard = ({
 						? "Cette offre a été ajoutée à votre liste de favoris"
 						: "Cette offre a été retirée de votre liste de favoris",
 					duration: 2000,
-					icon: <Check />,
 				},
 			);
 		} catch (err) {

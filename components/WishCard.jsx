@@ -25,7 +25,6 @@ import {
 	IdCard,
 	Bookmark,
 	BookmarkCheck,
-	Check,
 	Building2,
 	FileText,
 	Clock,
@@ -78,7 +77,6 @@ const WishCard = ({
 					? "Cette offre a été ajoutée à votre liste de favoris"
 					: "Cette offre a été retirée de votre liste de favoris",
 				duration: 2000,
-				icon: <Check />,
 			},
 		);
 	};
