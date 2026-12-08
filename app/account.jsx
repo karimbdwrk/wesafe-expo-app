@@ -1060,7 +1060,7 @@ const AccountScreen = () => {
 					{loading && !profile ? (
 						<View style={{ gap: 28 }}>
 							<View style={{ alignItems: "center", gap: 12 }}>
-								<Skeleton width={104} height={104} radius={52} />
+								<Skeleton width={112} height={112} radius={56} />
 								<Skeleton width={180} height={24} radius={8} />
 								<Skeleton width={140} height={14} />
 							</View>
@@ -1093,15 +1093,7 @@ const AccountScreen = () => {
 							style={{ gap: 28 }}>
 							{/* === Identité === */}
 							<View style={{ alignItems: "center", gap: 12 }}>
-								<View
-									style={{
-										alignItems: "center",
-										justifyContent: "center",
-										height: 120,
-										width: 120,
-									}}>
-									<AvatarUploader image={image} />
-								</View>
+								<AvatarUploader image={image} />
 								<View style={{ alignItems: "center", gap: 8 }}>
 									<Text
 										accessibilityRole='header'
