@@ -12,7 +12,11 @@ import {
 	View,
 	useWindowDimensions,
 } from "react-native";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, {
+	FadeIn,
+	FadeOut,
+	LinearTransition,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Text } from "@/components/ui/text";
@@ -50,7 +54,10 @@ import {
 	DocumentCameraView,
 	DocumentSlot,
 	DocumentStatusHero,
+	DocIllustration,
 	InfoRow,
+	SegmentedControl,
+	StepSection,
 } from "@/components/DocumentKit";
 
 import { useDataContext } from "@/context/DataContext";
@@ -446,6 +453,42 @@ export default function IDDocumentVerification() {
 	const needsBack =
 		documentType === "national_id" || documentType === "residence_permit";
 
+	// Sélection du type (liste de choix et contrôle segmenté) : mêmes effets qu'avant
+	const selectType = {
+		passport: () => {
+			documentTypeRef.current = "passport";
+			setDocumentType("passport");
+			handleSelectNationality({
+				code: "FR",
+				name: "France",
+				flag: "🇫🇷",
+			});
+		},
+		national_id: () => {
+			documentTypeRef.current = "national_id";
+			setDocumentType("national_id");
+			handleSelectNationality({
+				code: "FR",
+				name: "France",
+				flag: "🇫🇷",
+			});
+		},
+		residence_permit: () => {
+			documentTypeRef.current = "residence_permit";
+			setDocumentType("residence_permit");
+			setSelectedNationality(null);
+			setNationalityQuery("");
+		},
+	};
+
+	// Numéros d'étape selon le type (nationalité seulement pour le titre de séjour)
+	const firstStep = documentType === "residence_permit" ? 2 : 1;
+	const steps = {
+		front: firstStep,
+		back: firstStep + 1,
+		date: firstStep + (needsBack ? 2 : 1),
+	};
+
 	const submitHint = !canSubmit
 		? documentType === "passport"
 			? "Ajoutez la photo de votre passeport."
@@ -535,45 +578,21 @@ export default function IDDocumentVerification() {
 										icon={BookOpen}
 										title='Passeport'
 										subtitle='Une seule photo'
-										onPress={() => {
-											documentTypeRef.current =
-												"passport";
-											setDocumentType("passport");
-											handleSelectNationality({
-												code: "FR",
-												name: "France",
-												flag: "🇫🇷",
-											});
-										}}
+										onPress={selectType.passport}
 									/>
 									<ChoiceRow
 										palette={palette}
 										icon={IdCard}
 										title="Carte d'identité nationale"
 										subtitle='Recto et verso'
-										onPress={() => {
-											documentTypeRef.current =
-												"national_id";
-											setDocumentType("national_id");
-											handleSelectNationality({
-												code: "FR",
-												name: "France",
-												flag: "🇫🇷",
-											});
-										}}
+										onPress={selectType.national_id}
 									/>
 									<ChoiceRow
 										palette={palette}
 										icon={IdCard}
 										title='Titre de séjour'
 										subtitle='Recto et verso'
-										onPress={() => {
-											documentTypeRef.current =
-												"residence_permit";
-											setDocumentType("residence_permit");
-											setSelectedNationality(null);
-											setNationalityQuery("");
-										}}
+										onPress={selectType.residence_permit}
 										last
 									/>
 								</FormSection>
@@ -582,271 +601,343 @@ export default function IDDocumentVerification() {
 						{/* === Formulaire === */}
 						{documentType && (
 							<>
-								<FormSection
-									palette={palette}
-									title='Type de document'>
-									<ChoiceRow
+								{/* Type : contrôle segmenté (même effet que la liste de choix) */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}
+									style={{ gap: 8 }}>
+									<SegmentedControl
 										palette={palette}
-										icon={
-											documentType === "passport"
-												? BookOpen
-												: IdCard
-										}
-										title={typeLabel(documentType)}
-										subtitle={
-											documentType === "passport"
-												? "Une seule photo"
-												: "Recto et verso"
-										}
-										trailing={
-											<Text
-												style={{
-													fontSize: 16,
-													fontFamily:
-														"Inter_500Medium",
-													color: palette.tint,
-												}}>
-												Changer
-											</Text>
-										}
-										onPress={() => {
-											documentTypeRef.current = null;
-											setDocumentType(null);
-										}}
-										last
+										value={documentType}
+										onChange={(key) => selectType[key]()}
+										options={[
+											{
+												key: "passport",
+												label: "Passeport",
+											},
+											{
+												key: "national_id",
+												label: "Carte d'identité",
+											},
+											{
+												key: "residence_permit",
+												label: "Titre de séjour",
+											},
+										]}
 									/>
-								</FormSection>
+									<View style={{ marginHorizontal: 4 }}>
+										<FieldNote palette={palette}>
+											{documentType === "passport"
+												? "Photographiez la page avec votre photo."
+												: "Photographiez les deux faces de la carte."}
+										</FieldNote>
+									</View>
+								</Animated.View>
 
 								{/* Nationalité — uniquement pour titre de séjour */}
 								{documentType === "residence_permit" && (
-									<FormSection
-										palette={palette}
-										title='Nationalité'
-										footer={
-											loadingNationalities ? (
-												<FieldNote palette={palette}>
-													Recherche en cours…
-												</FieldNote>
-											) : nationalityQuery.length >= 3 &&
-											  nationalitySuggestions.length ===
-													0 &&
-											  !selectedNationality ? (
-												<FieldNote palette={palette}>
-													Aucun pays trouvé.
-												</FieldNote>
-											) : null
-										}>
-										{selectedNationality ? (
-											<View
-												style={{
-													flexDirection: "row",
-													alignItems: "center",
-													gap: 12,
-													minHeight: 52,
-													paddingHorizontal: 16,
-												}}>
-												<Text style={{ fontSize: 22 }}>
-													{selectedNationality.flag}
-												</Text>
-												<Text
+									<Animated.View
+										entering={FadeIn.duration(220)}
+										exiting={FadeOut.duration(150)}
+										layout={LinearTransition.duration(250)}>
+										<StepSection
+											palette={palette}
+											step={1}
+											title='Nationalité'
+											done={!!selectedNationality}
+											footer={
+												loadingNationalities ? (
+													<FieldNote
+														palette={palette}>
+														Recherche en cours…
+													</FieldNote>
+												) : nationalityQuery.length >=
+														3 &&
+												  nationalitySuggestions.length ===
+														0 &&
+												  !selectedNationality ? (
+													<FieldNote
+														palette={palette}>
+														Aucun pays trouvé.
+													</FieldNote>
+												) : null
+											}>
+											{selectedNationality ? (
+												<View
 													style={{
-														flex: 1,
-														fontSize: 16,
-														fontFamily:
-															"Inter_500Medium",
-														color: palette.text,
-													}}>
-													{selectedNationality.name}
-												</Text>
-												<Text
-													style={{
-														fontSize: 13,
-														color: palette.muted,
-													}}>
-													{selectedNationality.code}
-												</Text>
-												<Pressable
-													onPress={() => {
-														setSelectedNationality(
-															null,
-														);
-														setNationalityQuery("");
-													}}
-													hitSlop={10}
-													accessibilityRole='button'
-													accessibilityLabel='Changer de nationalité'
-													style={({ pressed }) => ({
-														width: 24,
-														height: 24,
-														borderRadius: 12,
+														flexDirection: "row",
 														alignItems: "center",
-														justifyContent:
-															"center",
-														backgroundColor:
-															palette.muted20,
-														opacity: pressed
-															? 0.5
-															: 1,
-													})}>
-													<X
-														size={14}
-														color={palette.muted}
-													/>
-												</Pressable>
-											</View>
-										) : (
-											<View
-												style={{
-													flexDirection: "row",
-													alignItems: "center",
-													gap: 10,
-													paddingHorizontal: 16,
-												}}>
-												<Search
-													size={18}
-													color={palette.muted}
-												/>
-												<RowInput
-													palette={palette}
-													placeholder='Rechercher un pays'
-													value={nationalityQuery}
-													onChangeText={
-														handleNationalityChange
-													}
-													autoCorrect={false}
-												/>
-											</View>
-										)}
-										{nationalitySuggestions.map(
-											(country) => (
-												<View key={country.code}>
-													<Hairline
-														palette={palette}
-													/>
-													<Pressable
-														onPress={() =>
-															handleSelectNationality(
-																country,
-															)
+														gap: 12,
+														minHeight: 52,
+														paddingHorizontal: 16,
+													}}>
+													<Text
+														style={{
+															fontSize: 22,
+														}}>
+														{
+															selectedNationality.flag
 														}
+													</Text>
+													<Text
+														style={{
+															flex: 1,
+															fontSize: 16,
+															fontFamily:
+																"Inter_500Medium",
+															color: palette.text,
+														}}>
+														{
+															selectedNationality.name
+														}
+													</Text>
+													<Text
+														style={{
+															fontSize: 13,
+															color: palette.muted,
+														}}>
+														{
+															selectedNationality.code
+														}
+													</Text>
+													<Pressable
+														onPress={() => {
+															setSelectedNationality(
+																null,
+															);
+															setNationalityQuery(
+																"",
+															);
+														}}
+														hitSlop={10}
 														accessibilityRole='button'
+														accessibilityLabel='Changer de nationalité'
 														style={({
 															pressed,
 														}) => ({
-															flexDirection:
-																"row",
+															width: 24,
+															height: 24,
+															borderRadius: 12,
 															alignItems:
 																"center",
-															gap: 12,
-															minHeight: 48,
-															paddingHorizontal: 16,
+															justifyContent:
+																"center",
 															backgroundColor:
-																pressed
-																	? palette.muted20
-																	: "transparent",
+																palette.muted20,
+															opacity: pressed
+																? 0.5
+																: 1,
 														})}>
-														<Text
-															style={{
-																fontSize: 20,
-																width: 28,
-															}}>
-															{country.flag}
-														</Text>
-														<Text
-															style={{
-																flex: 1,
-																fontSize: 16,
-																color: palette.text,
-															}}>
-															{country.name}
-														</Text>
-														<Text
-															style={{
-																fontSize: 13,
-																fontFamily:
-																	"Inter_600SemiBold",
-																color: palette.muted,
-															}}>
-															{country.code}
-														</Text>
+														<X
+															size={14}
+															color={
+																palette.muted
+															}
+														/>
 													</Pressable>
 												</View>
-											),
-										)}
-									</FormSection>
+											) : (
+												<View
+													style={{
+														flexDirection: "row",
+														alignItems: "center",
+														gap: 10,
+														paddingHorizontal: 16,
+													}}>
+													<Search
+														size={18}
+														color={palette.muted}
+													/>
+													<RowInput
+														palette={palette}
+														placeholder='Rechercher un pays'
+														value={nationalityQuery}
+														onChangeText={
+															handleNationalityChange
+														}
+														autoCorrect={false}
+													/>
+												</View>
+											)}
+											{nationalitySuggestions.map(
+												(country) => (
+													<View key={country.code}>
+														<Hairline
+															palette={palette}
+														/>
+														<Pressable
+															onPress={() =>
+																handleSelectNationality(
+																	country,
+																)
+															}
+															accessibilityRole='button'
+															style={({
+																pressed,
+															}) => ({
+																flexDirection:
+																	"row",
+																alignItems:
+																	"center",
+																gap: 12,
+																minHeight: 48,
+																paddingHorizontal: 16,
+																backgroundColor:
+																	pressed
+																		? palette.muted20
+																		: "transparent",
+															})}>
+															<Text
+																style={{
+																	fontSize: 20,
+																	width: 28,
+																}}>
+																{country.flag}
+															</Text>
+															<Text
+																style={{
+																	flex: 1,
+																	fontSize: 16,
+																	color: palette.text,
+																}}>
+																{country.name}
+															</Text>
+															<Text
+																style={{
+																	fontSize: 13,
+																	fontFamily:
+																		"Inter_600SemiBold",
+																	color: palette.muted,
+																}}>
+																{country.code}
+															</Text>
+														</Pressable>
+													</View>
+												),
+											)}
+										</StepSection>
+									</Animated.View>
 								)}
 
 								{/* Photos */}
-								<FormSection
-									palette={palette}
-									title={
-										documentType === "passport"
-											? "Photo du passeport"
-											: "Recto de la carte"
-									}>
-									<DocumentSlot
+								<Animated.View
+									layout={LinearTransition.duration(250)}>
+									<StepSection
 										palette={palette}
-										label={
+										step={steps.front}
+										title={
 											documentType === "passport"
-												? "Photo du passeport"
+												? "Page avec photo"
 												: "Recto de la carte"
 										}
-										image={frontImage}
-										onPick={() => pickImage("front")}
-										onCamera={() => {
-											setCameraTarget("front");
-											setShowCameraSheet(true);
-										}}
-										onRemove={() => setFrontImage(null)}
-									/>
-								</FormSection>
-								{needsBack && (
-									<FormSection
-										palette={palette}
-										title='Verso de la carte'>
+										done={!!frontImage}
+										footer={
+											<FieldNote palette={palette}>
+												Photo nette, sans reflet, les
+												quatre coins visibles.
+											</FieldNote>
+										}>
 										<DocumentSlot
 											palette={palette}
-											label='Verso de la carte'
-											image={backImage}
-											onPick={() => pickImage("back")}
+											label={
+												documentType === "passport"
+													? "Page avec photo du passeport"
+													: "Recto de la carte"
+											}
+											image={frontImage}
+											placeholder={
+												<DocIllustration
+													palette={palette}
+													variant={
+														documentType ===
+														"passport"
+															? "passport"
+															: "id_front"
+													}
+													caption={
+														documentType ===
+														"passport"
+															? "Page d'identité, avec votre photo"
+															: "Face avec votre photo"
+													}
+												/>
+											}
+											onPick={() => pickImage("front")}
 											onCamera={() => {
-												setCameraTarget("back");
+												setCameraTarget("front");
 												setShowCameraSheet(true);
 											}}
-											onRemove={() => setBackImage(null)}
+											onRemove={() => setFrontImage(null)}
 										/>
-									</FormSection>
+									</StepSection>
+								</Animated.View>
+								{needsBack && (
+									<Animated.View
+										entering={FadeIn.duration(220)}
+										exiting={FadeOut.duration(150)}
+										layout={LinearTransition.duration(250)}>
+										<StepSection
+											palette={palette}
+											step={steps.back}
+											title='Verso de la carte'
+											done={!!backImage}>
+											<DocumentSlot
+												palette={palette}
+												label='Verso de la carte'
+												image={backImage}
+												placeholder={
+													<DocIllustration
+														palette={palette}
+														variant='id_back'
+														caption='Face avec les lignes de code en bas'
+													/>
+												}
+												onPick={() => pickImage("back")}
+												onCamera={() => {
+													setCameraTarget("back");
+													setShowCameraSheet(true);
+												}}
+												onRemove={() =>
+													setBackImage(null)
+												}
+											/>
+										</StepSection>
+									</Animated.View>
 								)}
 
 								{/* Validité */}
-								<FormSection
-									palette={palette}
-									title='Validité'
-									footer={
-										<FieldNote palette={palette}>
-											Le document doit être en cours de
-											validité.
-										</FieldNote>
-									}>
-									<PickerRow
+								<Animated.View
+									layout={LinearTransition.duration(250)}>
+									<StepSection
 										palette={palette}
-										label='Expire le'
-										value={
-											date
-												? new Date(
-														date,
-													).toLocaleDateString(
-														"fr-FR",
-													)
-												: null
-										}
-										placeholder='Choisir une date'
-										onPress={() =>
-											setDatePickerVisibility(true)
-										}
-										last
-									/>
-								</FormSection>
+										step={steps.date}
+										title='Validité'
+										done={!!date}
+										footer={
+											<FieldNote palette={palette}>
+												Le document doit être en cours
+												de validité.
+											</FieldNote>
+										}>
+										<PickerRow
+											palette={palette}
+											label='Expire le'
+											value={
+												date
+													? new Date(
+															date,
+														).toLocaleDateString(
+															"fr-FR",
+														)
+													: null
+											}
+											placeholder='Choisir une date'
+											onPress={() =>
+												setDatePickerVisibility(true)
+											}
+											last
+										/>
+									</StepSection>
+								</Animated.View>
 							</>
 						)}
 					</Animated.View>

@@ -6,10 +6,16 @@
 import React from "react";
 import { Image, Pressable, View, useWindowDimensions } from "react-native";
 import { CameraView } from "expo-camera";
+import Animated, {
+	useAnimatedStyle,
+	useSharedValue,
+	withSpring,
+} from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
 	AlertCircle,
 	Camera,
+	Check,
 	ChevronRight,
 	Clock,
 	Images,
@@ -248,6 +254,7 @@ export const DocumentSlot = ({
 	onCamera,
 	onRemove,
 	aspectRatio = 4 / 3,
+	placeholder,
 }) => (
 	<View style={{ padding: 12, gap: 12 }}>
 		{image ? (
@@ -295,15 +302,21 @@ export const DocumentSlot = ({
 					justifyContent: "center",
 					gap: 6,
 				}}>
-				<Camera size={24} color={palette.muted} />
-				<Text
-					style={{
-						fontSize: 14,
-						lineHeight: 19,
-						color: palette.muted,
-					}}>
-					Aucune photo pour le moment
-				</Text>
+				{placeholder ? (
+					placeholder
+				) : (
+					<>
+						<Camera size={24} color={palette.muted} />
+						<Text
+							style={{
+								fontSize: 14,
+								lineHeight: 19,
+								color: palette.muted,
+							}}>
+							Aucune photo pour le moment
+						</Text>
+					</>
+				)}
 			</View>
 		)}
 		<View style={{ flexDirection: "row", gap: 8 }}>
@@ -323,6 +336,274 @@ export const DocumentSlot = ({
 		</View>
 	</View>
 );
+
+/** Barre grise d'un schéma de document. */
+const Bar = ({ palette, width, height = 5, strong }) => (
+	<View
+		style={{
+			width,
+			height,
+			borderRadius: height / 2,
+			backgroundColor: strong ? palette.muted50 : palette.muted20,
+		}}
+	/>
+);
+
+/**
+ * Schéma du document attendu (recto, verso ou page du passeport), affiché dans
+ * l'emplacement vide pour montrer quelle face photographier.
+ */
+export const DocIllustration = ({ palette, variant, caption }) => {
+	const isPassport = variant === "passport";
+	const showPhoto = variant !== "id_back";
+	const mrzLines = variant === "id_back" ? 3 : isPassport ? 2 : 0;
+	return (
+		<View style={{ alignItems: "center", gap: 10 }}>
+			<View
+				style={{
+					width: 150,
+					aspectRatio: isPassport ? 1.42 : 1.586,
+					borderRadius: isPassport ? 6 : 8,
+					borderWidth: 1.5,
+					borderColor: palette.muted50,
+					padding: 10,
+					justifyContent: "space-between",
+				}}>
+				<View style={{ flexDirection: "row", gap: 8, flex: 1 }}>
+					{showPhoto && (
+						<View
+							style={{
+								width: 34,
+								borderRadius: 4,
+								backgroundColor: palette.muted20,
+								alignItems: "center",
+								justifyContent: "flex-end",
+								overflow: "hidden",
+							}}>
+							{/* Silhouette */}
+							<View
+								style={{
+									width: 12,
+									height: 12,
+									borderRadius: 6,
+									backgroundColor: palette.muted50,
+									marginBottom: 2,
+								}}
+							/>
+							<View
+								style={{
+									width: 24,
+									height: 10,
+									borderTopLeftRadius: 12,
+									borderTopRightRadius: 12,
+									backgroundColor: palette.muted50,
+								}}
+							/>
+						</View>
+					)}
+					<View style={{ flex: 1, gap: 6, paddingTop: 2 }}>
+						<Bar palette={palette} width='70%' strong />
+						<Bar palette={palette} width='90%' />
+						<Bar palette={palette} width='55%' />
+						{variant !== "id_back" && (
+							<Bar palette={palette} width='80%' />
+						)}
+					</View>
+				</View>
+				{mrzLines > 0 && (
+					<View style={{ gap: 4, marginTop: 6 }}>
+						{Array.from({ length: mrzLines }).map((_, i) => (
+							<Bar
+								key={i}
+								palette={palette}
+								width='100%'
+								height={3}
+								strong
+							/>
+						))}
+					</View>
+				)}
+			</View>
+			{caption ? (
+				<Text
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+						textAlign: "center",
+					}}>
+					{caption}
+				</Text>
+			) : null}
+		</View>
+	);
+};
+
+/** Section numérotée : pastille d'étape (coche une fois complétée), titre, carte. */
+export const StepSection = ({
+	palette,
+	step,
+	title,
+	done,
+	footer,
+	children,
+}) => (
+	<View>
+		<View
+			accessible
+			accessibilityRole='header'
+			accessibilityLabel={`Étape ${step} : ${title}${done ? ", terminée" : ""}`}
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 8,
+				marginLeft: 4,
+				marginBottom: 8,
+			}}>
+			<View
+				style={{
+					width: 20,
+					height: 20,
+					borderRadius: 10,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: done ? palette.success : palette.muted20,
+				}}>
+				{done ? (
+					<Check size={12} color='#FFFFFF' strokeWidth={3} />
+				) : (
+					<Text
+						style={{
+							fontSize: 11,
+							lineHeight: 14,
+							fontFamily: "Inter_700Bold",
+							color: palette.muted,
+						}}>
+						{step}
+					</Text>
+				)}
+			</View>
+			<Text
+				style={{
+					fontSize: 13,
+					lineHeight: 18,
+					letterSpacing: 0.2,
+					fontFamily: "Inter_600SemiBold",
+					color: palette.muted,
+					textTransform: "uppercase",
+				}}>
+				{title}
+			</Text>
+		</View>
+		<View
+			style={{
+				backgroundColor: palette.cardBackground,
+				borderRadius: 12,
+				borderWidth: 1,
+				borderColor: palette.border,
+				overflow: "hidden",
+			}}>
+			{children}
+		</View>
+		{footer ? (
+			<View style={{ marginTop: 8, marginHorizontal: 4 }}>{footer}</View>
+		) : null}
+	</View>
+);
+
+/** Contrôle segmenté façon iOS : pastille qui glisse avec un ressort. */
+export const SegmentedControl = ({ palette, options, value, onChange }) => {
+	const [width, setWidth] = React.useState(0);
+	const index = Math.max(
+		0,
+		options.findIndex((o) => o.key === value),
+	);
+	const segmentWidth = width > 0 ? (width - 4) / options.length : 0;
+	const x = useSharedValue(0);
+
+	const placed = React.useRef(false);
+
+	React.useEffect(() => {
+		if (!segmentWidth) return;
+		const target = index * segmentWidth;
+		// Première mesure : position directe, sans glissement
+		if (!placed.current) {
+			placed.current = true;
+			x.value = target;
+			return;
+		}
+		x.value = withSpring(target, { duration: 350, dampingRatio: 1 });
+	}, [index, segmentWidth]);
+
+	const thumbStyle = useAnimatedStyle(() => ({
+		transform: [{ translateX: x.value }],
+	}));
+
+	return (
+		<View
+			accessibilityRole='tablist'
+			onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+			style={{
+				flexDirection: "row",
+				padding: 2,
+				borderRadius: 10,
+				backgroundColor: palette.muted20,
+			}}>
+			{segmentWidth > 0 && (
+				<Animated.View
+					style={[
+						{
+							position: "absolute",
+							top: 2,
+							bottom: 2,
+							left: 2,
+							width: segmentWidth,
+							borderRadius: 8,
+							backgroundColor: palette.cardBackground,
+							shadowColor: "#000000",
+							shadowOffset: { width: 0, height: 2 },
+							shadowOpacity: 0.12,
+							shadowRadius: 6,
+							elevation: 2,
+						},
+						thumbStyle,
+					]}
+				/>
+			)}
+			{options.map((option) => {
+				const selected = option.key === value;
+				return (
+					<Pressable
+						key={option.key}
+						onPress={() => !selected && onChange(option.key)}
+						accessibilityRole='tab'
+						accessibilityState={{ selected }}
+						style={{
+							flex: 1,
+							height: 36,
+							alignItems: "center",
+							justifyContent: "center",
+							paddingHorizontal: 4,
+						}}>
+						<Text
+							numberOfLines={1}
+							adjustsFontSizeToFit
+							minimumFontScale={0.85}
+							style={{
+								fontSize: 13,
+								fontFamily: selected
+									? "Inter_600SemiBold"
+									: "Inter_500Medium",
+								color: palette.text,
+							}}>
+							{option.label}
+						</Text>
+					</Pressable>
+				);
+			})}
+		</View>
+	);
+};
 
 /** Barre fixe en bas d'écran : note optionnelle + bouton principal. */
 export const BottomActionBar = ({ palette, note, ...buttonProps }) => {
