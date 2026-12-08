@@ -76,7 +76,7 @@ export const HeaderIconButton = ({ icon: IconCmp, onPress, label, badge }) => {
 				<IconCmp size={18} color={palette.text} />
 			</View>
 			{badge > 0 && (
-				<View style={{ position: "absolute", top: -4, right: -6 }}>
+				<View style={{ position: "absolute", top: 2, left: -9 }}>
 					<CountBadge palette={palette} count={badge} max={9} small />
 				</View>
 			)}
