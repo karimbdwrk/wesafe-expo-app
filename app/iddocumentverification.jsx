@@ -66,16 +66,15 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import CropPreview from "@/components/CropPreview";
+import {
+	COUNTRIES,
+	flagEmoji,
+	getCountryByCode,
+	normalizeCountry,
+} from "@/constants/countries";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const DOCUMENTS_BUCKET = "identity-documents";
-
-const flagEmoji = (cca2) =>
-	cca2
-		.toUpperCase()
-		.split("")
-		.map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65))
-		.join("");
 
 /** Textes du bandeau de statut. */
 const STATUS_TEXTS = {
@@ -129,7 +128,6 @@ export default function IDDocumentVerification() {
 	const [nationalitySuggestions, setNationalitySuggestions] = useState([]);
 	const [selectedNationality, setSelectedNationality] = useState(null);
 	const [loadingNationalities, setLoadingNationalities] = useState(false);
-	const countriesCacheRef = useRef(null);
 	const searchTimeoutRef = useRef(null);
 	const documentTypeRef = useRef(null);
 	const cameraRef = useRef(null);
@@ -152,37 +150,31 @@ export default function IDDocumentVerification() {
 		}
 	};
 
+	// Recherche locale (constants/countries.js) : l'API restcountries v3.1 a été fermée
 	const searchNationality = async (query) => {
-		if (query.length < 3) {
+		const needle = normalizeCountry(query.trim());
+		if (needle.length < 2) {
 			setNationalitySuggestions([]);
 			return;
 		}
-		setLoadingNationalities(true);
-		try {
-			if (!countriesCacheRef.current) {
-				const res = await axios.get(
-					"https://restcountries.com/v3.1/all?fields=cca2,translations,flags",
-				);
-				countriesCacheRef.current = res.data;
-			}
-			const lower = query.toLowerCase();
-			const results = countriesCacheRef.current
-				.filter((c) => {
-					const frName = c.translations?.fra?.common || "";
-					return frName.toLowerCase().includes(lower);
-				})
-				.slice(0, 8)
-				.map((c) => ({
-					code: c.cca2,
-					name: c.translations?.fra?.common || c.cca2,
-					flag: flagEmoji(c.cca2),
-				}));
-			setNationalitySuggestions(results);
-		} catch (e) {
-			console.error("searchNationality error:", e);
-		} finally {
-			setLoadingNationalities(false);
-		}
+		// Rang : code ISO exact (« DZ »), puis nom qui commence par la saisie, puis nom qui la contient
+		const rank = (c) => {
+			if (c.code.toLowerCase() === needle) return 0;
+			const name = normalizeCountry(c.name);
+			if (name.startsWith(needle)) return 1;
+			if (name.includes(needle)) return 2;
+			return -1;
+		};
+		const matches = COUNTRIES.map((c) => ({ c, r: rank(c) }))
+			.filter((m) => m.r >= 0)
+			.sort((x, y) => x.r - y.r);
+		setNationalitySuggestions(
+			matches.slice(0, 8).map(({ c }) => ({
+				code: c.code,
+				name: c.name,
+				flag: flagEmoji(c.code),
+			})),
+		);
 	};
 
 	const handleNationalityChange = (text) => {
@@ -215,27 +207,13 @@ export default function IDDocumentVerification() {
 		setDocumentUploadedValidityDate(userProfile?.id_validity_date || null);
 		// Charger la nationalité stockée (ignoré pour titre de séjour)
 		const code = userProfile?.nationality;
-		if (code) {
-			axios
-				.get(
-					`https://restcountries.com/v3.1/alpha/${code}?fields=cca2,translations`,
-				)
-				.then((res) => {
-					if (documentTypeRef.current === "residence_permit") return;
-					const c = res.data;
-					const country = {
-						code: c.cca2,
-						name: c.translations?.fra?.common || c.cca2,
-						flag: flagEmoji(c.cca2),
-					};
-					setSelectedNationality(country);
-					setNationalityQuery(country.name);
-				})
-				.catch(() => {
-					if (documentTypeRef.current === "residence_permit") return;
-					setSelectedNationality({ code, name: code, flag: "" });
-					setNationalityQuery(code);
-				});
+		if (code && documentTypeRef.current !== "residence_permit") {
+			const c = getCountryByCode(code);
+			const country = c
+				? { code: c.code, name: c.name, flag: flagEmoji(c.code) }
+				: { code, name: code, flag: "" };
+			setSelectedNationality(country);
+			setNationalityQuery(country.name);
 		}
 	}, [userProfile]);
 
@@ -650,8 +628,8 @@ export default function IDDocumentVerification() {
 														palette={palette}>
 														Recherche en cours…
 													</FieldNote>
-												) : nationalityQuery.length >=
-														3 &&
+												) : nationalityQuery.trim()
+														.length >= 2 &&
 												  nationalitySuggestions.length ===
 														0 &&
 												  !selectedNationality ? (
@@ -749,7 +727,7 @@ export default function IDDocumentVerification() {
 													/>
 													<RowInput
 														palette={palette}
-														placeholder='Rechercher un pays'
+														placeholder='Pays ou code (ex. DZ)'
 														value={nationalityQuery}
 														onChangeText={
 															handleNationalityChange
