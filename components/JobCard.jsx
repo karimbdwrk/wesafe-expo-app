@@ -11,6 +11,7 @@ import PressableScale from "@/components/PressableScale";
 import { useRouter, useIsFocused } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { toast } from "sonner-native";
@@ -29,7 +30,6 @@ import {
 	Calendar,
 	Zap,
 	Sparkles,
-	ShieldCheck,
 } from "lucide-react-native";
 import { CATEGORY, getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
@@ -300,10 +300,7 @@ const JobCard = ({
 							}}>
 							{company_name || "Entreprise"}
 						</Text>
-						{(subscription_plan === "standard_plus" ||
-							subscription_plan === "premium") && (
-							<ShieldCheck size={14} color={palette.success} />
-						)}
+						<VerifiedBadge palette={palette} plan={subscription_plan} />
 					</View>
 					{city && (
 						<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

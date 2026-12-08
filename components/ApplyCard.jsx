@@ -28,6 +28,7 @@ import {
 } from "lucide-react-native";
 
 import { useTheme } from "@/context/ThemeContext";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import Colors from "@/constants/Colors";
 
 // Tableau des catégories
@@ -416,17 +417,31 @@ const ApplyCard = ({
 					) : null}
 				</Avatar>
 				<View style={{ flex: 1 }}>
-					<Text
-						numberOfLines={1}
+					<View
 						style={{
-							fontSize: 15,
-							lineHeight: 20,
-							fontFamily: "Inter_500Medium",
-							color: palette.text,
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 4,
 						}}>
-						{partyName ||
-							(role === "candidat" ? "Entreprise" : "Candidat")}
-					</Text>
+						<Text
+							numberOfLines={1}
+							style={{
+								flexShrink: 1,
+								fontSize: 15,
+								lineHeight: 20,
+								fontFamily: "Inter_500Medium",
+								color: palette.text,
+							}}>
+							{partyName ||
+								(role === "candidat" ? "Entreprise" : "Candidat")}
+						</Text>
+						{role === "candidat" && (
+							<VerifiedBadge
+								palette={palette}
+								plan={application?.companies?.subscription_status}
+							/>
+						)}
+					</View>
 					{city ? (
 						<View
 							style={{

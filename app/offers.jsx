@@ -58,7 +58,7 @@ const OffersScreen = () => {
 		let filters = `&company_id=eq.${user.id}${lastMinuteFilter}`;
 		const { data, totalCount } = await getAll(
 			"jobs",
-			"*, companies(name, logo_url)",
+			"*, companies(name, logo_url, subscription_status)",
 			filters,
 			page,
 			ITEMS_PER_PAGE,
@@ -152,6 +152,7 @@ const OffersScreen = () => {
 								department={offer?.department_code}
 								logo={offer?.companies?.logo_url}
 								company_name={offer?.companies?.name}
+								subscription_plan={offer?.companies?.subscription_status}
 								isArchived={!offer.is_archived ? false : true}
 								contract_type={offer?.contract_type}
 								working_time={offer?.work_time}

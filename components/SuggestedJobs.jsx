@@ -49,7 +49,7 @@ const SuggestedJobs = () => {
 				: "";
 			const { data: jobs } = await getAll(
 				"jobs",
-				"*, companies(name, logo_url)",
+				"*, companies(name, logo_url, subscription_status)",
 				`&is_archived=eq.false&category=in.(${inList})${regionFilter}&isLastMinute=eq.false`,
 				1,
 				3,
@@ -140,6 +140,7 @@ const SuggestedJobs = () => {
 								category={job.category}
 								company_id={job.company_id}
 								company_name={job.companies?.name}
+								subscription_plan={job.companies?.subscription_status}
 								city={job.city}
 								postcode={job.postcode}
 								department={job.department_code}

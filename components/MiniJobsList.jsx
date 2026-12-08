@@ -86,7 +86,7 @@ const MiniJobsList = ({
 	const loadDataJobs = async () => {
 		const { data, totalCount } = await getAll(
 			"jobs",
-			"*,companies(logo_url, name)",
+			"*,companies(logo_url, name, subscription_status)",
 			`&is_archived=eq.FALSE${filtersSup}&region_code=eq.${regionCode}${filters}`,
 			1,
 			itemsPerPage,
@@ -165,6 +165,7 @@ const MiniJobsList = ({
 						isLastMinute={job?.isLastMinute}
 						logo={job?.companies?.logo_url}
 						company_name={job?.companies?.name}
+						subscription_plan={job?.companies?.subscription_status}
 						postcode={job?.postcode}
 					/>
 				))}

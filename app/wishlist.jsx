@@ -143,6 +143,9 @@ const WishlistScreen = () => {
 											? job.companies.name
 											: "Entreprise"
 									}
+									subscription_plan={
+										job?.companies?.subscription_status
+									}
 									logo={
 										job?.companies
 											? job.companies.logo_url

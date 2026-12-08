@@ -76,6 +76,7 @@ import { useDataContext } from "@/context/DataContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { width } from "dom-helpers";
 import { Spinner } from "@/components/ui/spinner";
 import HomePro from "../../../components/HomePro";
@@ -179,7 +180,7 @@ export default function Tab1() {
 			const searchTerm = query.toLowerCase();
 			const { data: jobs } = await getAll(
 				"jobs",
-				"*, companies(name, logo_url)",
+				"*, companies(name, logo_url, subscription_status)",
 				`&is_archived=eq.false&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
 				1,
 				3,
@@ -296,7 +297,7 @@ export default function Tab1() {
 				}
 				const { data: jobs } = await getAll(
 					"jobs",
-					"*, companies(name, logo_url)",
+					"*, companies(name, logo_url, subscription_status)",
 					`&is_archived=eq.false`,
 					1,
 					5,
@@ -1230,6 +1231,14 @@ export default function Tab1() {
 																		}}>
 																		{job.companies?.name}
 																	</Text>
+																	<VerifiedBadge
+																		palette={palette}
+																		plan={
+																			job.companies
+																				?.subscription_status
+																		}
+																		size={12}
+																	/>
 																	{job.city && (
 																		<HStack
 																			space='xs'
@@ -1551,6 +1560,7 @@ export default function Tab1() {
 									category={job.category}
 									company_id={job.company_id}
 									company_name={job.companies?.name}
+									subscription_plan={job.companies?.subscription_status}
 									city={job.city}
 									postcode={job.postcode}
 									logo={job.companies?.logo_url}
