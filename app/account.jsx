@@ -932,6 +932,14 @@ const AccountScreen = () => {
 			onPress: () => router.push("/wishlist"),
 		},
 		{
+			key: "trainings",
+			icon: GraduationCap,
+			accent: "success",
+			title: "Mes formations",
+			subtitle: "Vos inscriptions aux formations",
+			onPress: () => router.push("/trainingbookings"),
+		},
+		{
 			key: "trainer",
 			icon: Presentation,
 			accent: "info",

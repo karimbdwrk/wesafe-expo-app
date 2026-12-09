@@ -65,8 +65,15 @@ const getNotificationVisual = (notification) => {
 	)
 		return { icon: FileCheck, accent: "success" };
 	// Formation : décisions de vérification, expirations, invitations
-	if (type === "trainer_invitation")
+	if (type === "trainer_invitation" || type === "training_booking_created")
 		return { icon: GraduationCap, accent: "tint" };
+	if (type === "training_booking_update") {
+		const status = notification.metadata?.status;
+		if (status === "confirmed")
+			return { icon: GraduationCap, accent: "success" };
+		if (status === "rejected") return { icon: GraduationCap, accent: "danger" };
+		return { icon: GraduationCap, accent: "muted" };
+	}
 	if (
 		type === "training_document_review" ||
 		type === "trainer_category_review" ||

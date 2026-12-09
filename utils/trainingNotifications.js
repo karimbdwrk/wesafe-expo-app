@@ -1,6 +1,6 @@
 /**
  * Navigation depuis une notification de la feature « formation »
- * (décisions de vérification, expirations, rappels, invitations).
+ * (décisions de vérification, expirations, rappels, invitations, réservations).
  * Fonctionne avec une notification de la table (type, metadata) comme avec
  * les data d'un push, qui peuvent ne contenir que entity_type / entity_id.
  */
@@ -11,6 +11,7 @@ const TRAINING_ENTITY_TYPES = new Set([
 	"trainer_category",
 	"training_center",
 	"trainer_invitation",
+	"training_booking",
 ]);
 
 /** Est-ce une notification « formation » ? */
@@ -51,6 +52,9 @@ export const getTrainingNotificationRoute = (n) => {
 			return { pathname: "/trainingcenter" };
 		case "trainer_invitation":
 			return { pathname: "/trainerspace" };
+		case "training_booking":
+			// Même route pour le candidat et le centre (contenu selon le rôle)
+			return { pathname: "/trainingbookings" };
 		default:
 			return null;
 	}

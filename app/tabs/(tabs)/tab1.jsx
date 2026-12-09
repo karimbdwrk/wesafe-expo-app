@@ -80,6 +80,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import { width } from "dom-helpers";
 import { Spinner } from "@/components/ui/spinner";
 import HomePro from "../../../components/HomePro";
+import TrainingsSuggestions from "@/components/TrainingsSuggestions";
 import HomeCenter from "@/components/HomeCenter";
 import { getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
@@ -1449,6 +1450,9 @@ export default function Tab1() {
 
 						{/* Offres suggérées (procards + localisation) */}
 						<SuggestedJobs />
+
+						{/* Formations : prochaines sessions ouvertes */}
+						<TrainingsSuggestions />
 
 						{/* Stats */}
 						{/* <HStack space='md' style={{ width: "100%" }}>

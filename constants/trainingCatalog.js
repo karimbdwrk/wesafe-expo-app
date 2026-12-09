@@ -115,3 +115,42 @@ export const getTrainingVisibility = (training, visibility) => {
 				: "Publiée, mais invisible : un formateur assigné n'est pas vérifié pour cette formation.",
 	};
 };
+
+// ─── Réservations ───────────────────────────────────────────────────────────
+
+/** Statut d'une réservation (training_bookings.status). */
+export const BOOKING_STATUS = {
+	pending: { tone: "warning", label: "En attente" },
+	confirmed: { tone: "success", label: "Confirmée" },
+	rejected: { tone: "danger", label: "Non retenue" },
+	cancelled: { tone: "muted", label: "Annulée" },
+};
+
+/** Places restantes d'une session. */
+export const seatsLeft = (s) =>
+	Math.max((s?.capacity || 0) - (s?.seats_taken || 0), 0);
+
+/**
+ * Session ouverte à la réservation (miroir de session_is_bookable en base,
+ * hors règle de publication déjà appliquée par la RLS).
+ */
+export const isSessionOpen = (s) => {
+	if (!s) return false;
+	const today = new Date().toISOString().slice(0, 10);
+	return (
+		s.status === "scheduled" &&
+		s.start_date > today &&
+		(!s.registration_deadline || s.registration_deadline >= today) &&
+		seatsLeft(s) > 0
+	);
+};
+
+/** Sessions réservables, triées par date. */
+export const getOpenSessions = (sessions = []) =>
+	sessions
+		.filter(isSessionOpen)
+		.sort((a, b) => a.start_date.localeCompare(b.start_date));
+
+/** Réservation encore active (en attente ou confirmée). */
+export const isBookingActive = (b) =>
+	b?.status === "pending" || b?.status === "confirmed";
