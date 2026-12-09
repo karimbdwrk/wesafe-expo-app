@@ -1,7 +1,6 @@
 /**
  * Accueil du centre de formation (phase 1) : statut du compte, avancement des
- * documents légaux, formateurs et prochaines étapes. Le catalogue de
- * formations arrive en phase 3.
+ * documents légaux, accès au catalogue de formations et aux formateurs.
  */
 import React, { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -255,27 +254,21 @@ export default function HomeCenter() {
 				})}
 			</FormSection>
 
-			{/* Équipe */}
-			<FormSection palette={palette} title='Équipe pédagogique'>
+			{/* Catalogue et équipe */}
+			<FormSection palette={palette} title='Votre activité'>
+				<ChoiceRow
+					palette={palette}
+					icon={BookOpen}
+					title='Mes formations'
+					subtitle='Créez vos formations et programmez vos sessions'
+					onPress={() => router.push("/centertrainings")}
+				/>
 				<ChoiceRow
 					palette={palette}
 					icon={UserPlus}
 					title='Vos formateurs'
 					subtitle='Invitez vos formateurs et suivez leur vérification'
 					onPress={() => router.push("/centertrainers")}
-					last
-				/>
-			</FormSection>
-
-			{/* À venir */}
-			<FormSection palette={palette} title='Bientôt'>
-				<ChoiceRow
-					palette={palette}
-					icon={BookOpen}
-					tone='muted'
-					title='Catalogue de formations'
-					subtitle='Publiez vos sessions et recevez des réservations'
-					trailing={null}
 					last
 				/>
 			</FormSection>

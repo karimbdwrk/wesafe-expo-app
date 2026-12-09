@@ -435,6 +435,34 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='centertrainings'
+								options={{
+									headerShown: true,
+									headerTitle: "Mes formations",
+								}}
+							/>
+							<Stack.Screen
+								name='centertraining'
+								options={{
+									headerShown: true,
+									headerTitle: "Formation",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingform'
+								options={{
+									headerShown: true,
+									headerTitle: "Nouvelle formation",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingsession'
+								options={{
+									headerShown: true,
+									headerTitle: "Session",
+								}}
+							/>
+							<Stack.Screen
 								name='centertrainers'
 								options={{
 									headerShown: true,

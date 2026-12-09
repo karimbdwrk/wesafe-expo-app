@@ -1,0 +1,117 @@
+/**
+ * Référentiel du catalogue de formations (tables trainings, training_sessions).
+ * Les codes doivent rester alignés avec les contraintes CHECK de la base
+ * (voir supabase/migrations/).
+ */
+
+/** Statut d'une formation (trainings.status). */
+export const TRAINING_STATUS = {
+	draft: { tone: "muted", label: "Brouillon" },
+	published: { tone: "success", label: "Publiée" },
+	archived: { tone: "muted", label: "Archivée" },
+};
+
+/** Modalité (trainings.location_type). */
+export const LOCATION_TYPES = [
+	{ key: "onsite", label: "Sur place" },
+	{ key: "remote", label: "À distance" },
+	{ key: "hybrid", label: "Mixte" },
+];
+
+export const getLocationLabel = (key) =>
+	LOCATION_TYPES.find((l) => l.key === key)?.label || "";
+
+/** Financements acceptés, à titre informatif (trainings.funding_options). */
+export const FUNDING_OPTIONS = [
+	{ code: "cpf", badge: "CPF", label: "Compte personnel de formation" },
+	{ code: "france_travail", badge: "FT", label: "France Travail" },
+	{ code: "opco", badge: "OPCO", label: "OPCO (employeur)" },
+	{ code: "self", badge: "€", label: "Autofinancement" },
+];
+
+/** Statut d'une session (training_sessions.status). */
+export const SESSION_STATUS = {
+	scheduled: { tone: "info", label: "Programmée" },
+	cancelled: { tone: "danger", label: "Annulée" },
+	completed: { tone: "muted", label: "Terminée" },
+};
+
+/** 125000 → « 1 250 € » ; null → « » */
+export const formatPrice = (cents) =>
+	cents == null
+		? ""
+		: `${(cents / 100).toLocaleString("fr-FR", {
+				minimumFractionDigits: cents % 100 ? 2 : 0,
+				maximumFractionDigits: 2,
+			})} €`;
+
+const toLocalDate = (iso) => new Date(`${iso}T00:00:00`);
+
+/** « 12 janv. 2027 » ou « 12 – 16 janv. 2027 » / « 28 janv. – 3 févr. 2027 » */
+export const formatSessionDates = (start, end) => {
+	if (!start) return "";
+	const s = toLocalDate(start);
+	const e = toLocalDate(end || start);
+	const full = { day: "numeric", month: "short", year: "numeric" };
+	if (start === (end || start)) return s.toLocaleDateString("fr-FR", full);
+	const sameMonth =
+		s.getMonth() === e.getMonth() && s.getFullYear() === e.getFullYear();
+	const startPart = s.toLocaleDateString(
+		"fr-FR",
+		sameMonth
+			? { day: "numeric" }
+			: s.getFullYear() === e.getFullYear()
+				? { day: "numeric", month: "short" }
+				: full,
+	);
+	return `${startPart} – ${e.toLocaleDateString("fr-FR", full)}`;
+};
+
+/** Sessions programmées à venir (ou en cours), triées par date. */
+export const getUpcomingSessions = (sessions = []) => {
+	const today = new Date().toISOString().slice(0, 10);
+	return sessions
+		.filter((s) => s.status === "scheduled" && s.end_date >= today)
+		.sort((a, b) => a.start_date.localeCompare(b.start_date));
+};
+
+/**
+ * État de visibilité affiché d'une formation pour le centre, à partir de son
+ * statut et du résultat de center_training_visibility() (null si inconnu).
+ */
+export const getTrainingVisibility = (training, visibility) => {
+	if (training.status === "draft")
+		return {
+			tone: "muted",
+			label: "Brouillon",
+			message: "Visible uniquement par votre centre.",
+		};
+	if (training.status === "archived")
+		return {
+			tone: "muted",
+			label: "Archivée",
+			message: "Retirée du catalogue.",
+		};
+	if (!visibility || visibility.publishable)
+		return {
+			tone: "success",
+			label: "En ligne",
+			message: "Visible par les candidats.",
+		};
+	if (!visibility.center_verified)
+		return {
+			tone: "warning",
+			label: "Non visible",
+			message:
+				"Publiée, mais invisible tant que votre centre n'est pas vérifié.",
+		};
+	const count = visibility.blocking_trainers?.length || 0;
+	return {
+		tone: "warning",
+		label: "Non visible",
+		message:
+			count > 1
+				? `Publiée, mais invisible : ${count} formateurs assignés ne sont pas vérifiés pour cette formation.`
+				: "Publiée, mais invisible : un formateur assigné n'est pas vérifié pour cette formation.",
+	};
+};
