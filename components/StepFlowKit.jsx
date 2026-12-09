@@ -19,6 +19,7 @@ import { ChevronLeft } from "lucide-react-native";
 import { Text } from "@/components/ui/text";
 import { PrimaryButton } from "@/components/FormKit";
 import PressableScale from "@/components/PressableScale";
+import { useKeyboardVisible } from "@/components/KeyboardAwareScrollView";
 
 const SPRING = { duration: 400, dampingRatio: 1 };
 
@@ -112,12 +113,15 @@ export const StepBody = ({ step, children }) => (
 /** Barre d'action fixe : note (ce qui manque), Retour, action principale. */
 export const StepFooter = ({ palette, note, onBack, ...buttonProps }) => {
 	const insets = useSafeAreaInsets();
+	const keyboardVisible = useKeyboardVisible();
 	return (
 		<View
 			style={{
 				paddingHorizontal: 20,
 				paddingTop: 12,
-				paddingBottom: Math.max(insets.bottom, 16),
+				paddingBottom: keyboardVisible
+					? 12
+					: Math.max(insets.bottom, 16),
 				gap: 8,
 				backgroundColor: palette.background,
 				borderTopWidth: 1,

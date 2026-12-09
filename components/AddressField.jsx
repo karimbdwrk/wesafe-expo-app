@@ -9,6 +9,7 @@ import { MapPin, X } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { FormRow, Hairline, RowInput } from "@/components/FormKit";
+import { useKeyboardAware } from "@/components/KeyboardAwareScrollView";
 import { departements } from "@/constants/departements";
 import { regions } from "@/constants/regions";
 
@@ -58,6 +59,13 @@ export default function AddressField({
 	const [addrResults, setAddrResults] = useState([]);
 	const [addrLoading, setAddrLoading] = useState(false);
 	const searchTimer = useRef(null);
+	const resultsRef = useRef(null);
+	const keyboardAware = useKeyboardAware();
+
+	// Suggestions affichées : les faire remonter au-dessus du clavier
+	useEffect(() => {
+		if (addrResults.length) keyboardAware?.scrollIntoView(resultsRef);
+	}, [addrResults]);
 
 	// Recherche d'adresse, avec un léger délai de frappe
 	useEffect(() => {
@@ -150,48 +158,53 @@ export default function AddressField({
 							/>
 						) : null}
 					</FormRow>
-					{addrResults.map((r, i) => (
-						<View key={`${r.label}-${i}`}>
-							<Pressable
-								onPress={() => {
-									onChange(r);
-									setAddrResults([]);
-								}}
-								accessibilityRole='button'
-								style={({ pressed }) => ({
-									backgroundColor: pressed
-										? palette.muted20
-										: "transparent",
-								})}>
-								<View
-									style={{
-										flexDirection: "row",
-										alignItems: "center",
-										gap: 12,
-										minHeight: 48,
-										paddingHorizontal: 16,
-									}}>
-									<MapPin size={16} color={palette.muted} />
-									<Text
-										numberOfLines={1}
+					<View ref={resultsRef} collapsable={false}>
+						{addrResults.map((r, i) => (
+							<View key={`${r.label}-${i}`}>
+								<Pressable
+									onPress={() => {
+										onChange(r);
+										setAddrResults([]);
+									}}
+									accessibilityRole='button'
+									style={({ pressed }) => ({
+										backgroundColor: pressed
+											? palette.muted20
+											: "transparent",
+									})}>
+									<View
 										style={{
-											flex: 1,
-											fontSize: 15,
-											lineHeight: 20,
-											color: palette.text,
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 12,
+											minHeight: 48,
+											paddingHorizontal: 16,
 										}}>
-										{r.label}
-									</Text>
-								</View>
-							</Pressable>
-							{i < addrResults.length - 1 && (
-								<Hairline
-									palette={palette}
-									inset={16 + 16 + 12}
-								/>
-							)}
-						</View>
-					))}
+										<MapPin
+											size={16}
+											color={palette.muted}
+										/>
+										<Text
+											numberOfLines={1}
+											style={{
+												flex: 1,
+												fontSize: 15,
+												lineHeight: 20,
+												color: palette.text,
+											}}>
+											{r.label}
+										</Text>
+									</View>
+								</Pressable>
+								{i < addrResults.length - 1 && (
+									<Hairline
+										palette={palette}
+										inset={16 + 16 + 12}
+									/>
+								)}
+							</View>
+						))}
+					</View>
 				</>
 			)}
 		</>

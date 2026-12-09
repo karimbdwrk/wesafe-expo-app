@@ -10,6 +10,7 @@ import { ChevronRight, Check } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
+import { useKeyboardAware } from "@/components/KeyboardAwareScrollView";
 
 export const groupCard = (palette) => ({
 	backgroundColor: palette.cardBackground,
@@ -90,24 +91,34 @@ export const FormRow = ({
 	</View>
 );
 
-/** Champ texte sans bordure, aligné à gauche dans la colonne valeur. */
-export const RowInput = ({ palette, inputRef, style, ...props }) => (
-	<TextInput
-		ref={inputRef}
-		placeholderTextColor={palette.muted}
-		style={[
-			{
-				flex: 1,
-				paddingVertical: 14,
-				fontSize: 16,
-				fontFamily: "Inter_400Regular",
-				color: palette.text,
-			},
-			style,
-		]}
-		{...props}
-	/>
-);
+/**
+ * Champ texte sans bordure, aligné à gauche dans la colonne valeur.
+ * Dans un KeyboardAwareScrollView, défile au-dessus du clavier au focus.
+ */
+export const RowInput = ({ palette, inputRef, style, onFocus, ...props }) => {
+	const keyboardAware = useKeyboardAware();
+	return (
+		<TextInput
+			ref={inputRef}
+			placeholderTextColor={palette.muted}
+			style={[
+				{
+					flex: 1,
+					paddingVertical: 14,
+					fontSize: 16,
+					fontFamily: "Inter_400Regular",
+					color: palette.text,
+				},
+				style,
+			]}
+			onFocus={(e) => {
+				keyboardAware?.onInputFocus();
+				onFocus?.(e);
+			}}
+			{...props}
+		/>
+	);
+};
 
 /** Ligne qui ouvre un sélecteur (valeur + chevron). */
 export const PickerRow = ({

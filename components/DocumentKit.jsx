@@ -27,6 +27,7 @@ import {
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
 import { Hairline, PrimaryButton } from "@/components/FormKit";
+import { useKeyboardVisible } from "@/components/KeyboardAwareScrollView";
 
 // Voile de la caméra (l'interface caméra reste sombre quel que soit le thème)
 const CAMERA_OVERLAY = "rgba(0,0,0,0.58)";
@@ -720,12 +721,15 @@ export const SegmentedControl = ({ palette, options, value, onChange }) => {
 /** Barre fixe en bas d'écran : note optionnelle + bouton principal. */
 export const BottomActionBar = ({ palette, note, ...buttonProps }) => {
 	const insets = useSafeAreaInsets();
+	const keyboardVisible = useKeyboardVisible();
 	return (
 		<View
 			style={{
 				paddingHorizontal: 20,
 				paddingTop: 12,
-				paddingBottom: Math.max(insets.bottom, 16),
+				paddingBottom: keyboardVisible
+					? 12
+					: Math.max(insets.bottom, 16),
 				gap: 8,
 				backgroundColor: palette.background,
 				borderTopWidth: 1,
