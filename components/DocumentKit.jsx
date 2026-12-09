@@ -36,6 +36,8 @@ export const DOC_STATUS = {
 	verified: { tone: "success", icon: ShieldCheck, label: "Vérifié" },
 	pending: { tone: "warning", icon: Clock, label: "En attente" },
 	rejected: { tone: "danger", icon: AlertCircle, label: "Refusé" },
+	// Documents datés (centres de formation, formateurs)
+	expired: { tone: "danger", icon: AlertCircle, label: "Expiré" },
 };
 
 /** Bandeau de statut : pastille colorée, titre et explication. */
