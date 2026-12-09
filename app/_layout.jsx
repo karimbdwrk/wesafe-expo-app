@@ -222,7 +222,11 @@ function RootLayoutNav() {
 		if (authLoading) return;
 
 		// Ne rien faire si on est sur createprofile ou createcompany - laisser ces écrans gérer leur propre navigation
-		if (pathname === "/createprofile" || pathname === "/createcompany") {
+		if (
+			pathname === "/createprofile" ||
+			pathname === "/createcompany" ||
+			pathname === "/createtrainingcenter"
+		) {
 			console.log("⏸️ Skipping redirect - on creation screen");
 			return;
 		}
@@ -400,6 +404,34 @@ function RootLayoutNav() {
 								options={{
 									headerShown: true,
 									headerTitle: "Créer mon entreprise",
+								}}
+							/>
+							<Stack.Screen
+								name='createtrainingcenter'
+								options={{
+									headerShown: true,
+									headerTitle: "Créer mon centre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingcenter'
+								options={{
+									headerShown: true,
+									headerTitle: "Mon centre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingcenterdocuments'
+								options={{
+									headerShown: true,
+									headerTitle: "Documents légaux",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingcenterdocument'
+								options={{
+									headerShown: true,
+									headerTitle: "Document",
 								}}
 							/>
 							<Stack.Screen
