@@ -5,7 +5,7 @@
  * méthode POST, avec l'en-tête x-webhook-secret = WEBHOOK_SECRET :
  *   1. table public.notifications, événement INSERT
  *      → email au destinataire pour les décisions de vérification, les
- *        expirations, les rappels et les invitations (types ci-dessous) ;
+ *        expirations, les rappels et les réservations (types ci-dessous) ;
  *   2. table public.trainer_invitations, événement INSERT
  *      → email d'invitation à l'adresse invitée, même sans compte WeSafe.
  *
@@ -36,6 +36,8 @@ const EMAIL_NOTIFICATION_TYPES = new Set([
 	"training_document_expiring",
 	"trainer_category_review",
 	"training_center_review",
+	"training_booking_created",
+	"training_booking_update",
 ]);
 // trainer_invitation : l'email part du webhook trainer_invitations (couvre
 // aussi les adresses sans compte), pas de doublon ici.
