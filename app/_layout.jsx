@@ -487,6 +487,41 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='centerjoboffers'
+								options={{
+									headerShown: true,
+									headerTitle: "Offres de formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='centerjoboffer'
+								options={{
+									headerShown: true,
+									headerTitle: "Offre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerjobofferform'
+								options={{
+									headerShown: true,
+									headerTitle: "Nouvelle offre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerjoboffers'
+								options={{
+									headerShown: true,
+									headerTitle: "Offres de formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerjoboffer'
+								options={{
+									headerShown: true,
+									headerTitle: "Offre de formateur",
+								}}
+							/>
+							<Stack.Screen
 								name='centertrainers'
 								options={{
 									headerShown: true,

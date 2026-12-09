@@ -10,6 +10,7 @@ import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
 import {
+	Briefcase,
 	Building2,
 	Check,
 	GraduationCap,
@@ -428,6 +429,17 @@ export default function TrainerSpace() {
 			</View>
 
 			{invitationsSection}
+
+			<FormSection palette={palette}>
+				<ChoiceRow
+					palette={palette}
+					icon={Briefcase}
+					title='Offres de formateur'
+					subtitle='Postulez aux offres des centres de formation'
+					onPress={() => router.push("/trainerjoboffers")}
+					last
+				/>
+			</FormSection>
 
 			{!isTrainer ? (
 				<>

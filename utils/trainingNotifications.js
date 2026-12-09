@@ -12,6 +12,7 @@ const TRAINING_ENTITY_TYPES = new Set([
 	"training_center",
 	"trainer_invitation",
 	"training_booking",
+	"trainer_job_application",
 ]);
 
 /** Est-ce une notification « formation » ? */
@@ -55,6 +56,20 @@ export const getTrainingNotificationRoute = (n) => {
 		case "training_booking":
 			// Même route pour le candidat et le centre (contenu selon le rôle)
 			return { pathname: "/trainingbookings" };
+		case "trainer_job_application":
+			if (!meta.offer_id)
+				// Sans détail (push) : la liste redirige un centre vers ses offres
+				return {
+					pathname: "/trainerjoboffers",
+					params: { tab: "applications" },
+				};
+			return {
+				pathname:
+					meta.audience === "center"
+						? "/centerjoboffer"
+						: "/trainerjoboffer",
+				params: { id: meta.offer_id },
+			};
 		default:
 			return null;
 	}
