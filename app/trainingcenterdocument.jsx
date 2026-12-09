@@ -4,45 +4,24 @@
  * (photo, photothèque ou PDF) avec ses dates. Statut « pending » forcé en base.
  */
 import React, { useMemo, useState } from "react";
-import {
-	Alert,
-	Image,
-	Platform,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import * as ImagePicker from "expo-image-picker";
-import * as DocumentPicker from "expo-document-picker";
 import * as WebBrowser from "expo-web-browser";
-import DateTimePicker, {
-	DateTimePickerAndroid,
-} from "@react-native-community/datetimepicker";
 import Constants from "expo-constants";
 import { toast } from "sonner-native";
-import {
-	Camera,
-	Eye,
-	FileText,
-	Images,
-	RefreshCw,
-	Upload,
-	X,
-} from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
+import { FieldNote, FormSection } from "@/components/FormKit";
+import { BottomActionBar, DocumentStatusHero } from "@/components/DocumentKit";
 import {
-	FieldNote,
-	FormSection,
-	Hairline,
-	PickerRow,
-} from "@/components/FormKit";
-import {
-	BottomActionBar,
-	ChoiceRow,
-	DocumentStatusHero,
-} from "@/components/DocumentKit";
+	CurrentDocumentSection,
+	DateRow,
+	FilePickerSection,
+	documentStatusTexts,
+	monthsAgo,
+	toISODate,
+	todayAndTomorrow,
+} from "@/components/TrainingDocKit";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -59,135 +38,8 @@ import { createSupabaseClient } from "@/lib/supabase";
 
 const { SUPERADMIN_ID } = Constants.expoConfig.extra;
 
-const toISODate = (d) =>
-	`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-		d.getDate(),
-	).padStart(2, "0")}`;
-
-const longDate = (d) =>
-	d
-		? d.toLocaleDateString("fr-FR", {
-				day: "numeric",
-				month: "long",
-				year: "numeric",
-			})
-		: "";
-
-const monthsAgo = (n) => {
-	const d = new Date();
-	d.setMonth(d.getMonth() - n);
-	d.setHours(0, 0, 0, 0);
-	return d;
-};
-
-/** Ligne de date : sélecteur compact natif sur iOS, boîte de dialogue sur Android. */
-const DateRow = ({
-	palette,
-	isDark,
-	label,
-	value,
-	onChange,
-	minimumDate,
-	maximumDate,
-	last,
-}) => {
-	if (Platform.OS === "ios") {
-		// Pas encore de date : ligne « Choisir » (le sélecteur compact afficherait
-		// une date par défaut qui n'est pas réellement choisie).
-		if (!value) {
-			const fallback = minimumDate || maximumDate || new Date();
-			return (
-				<PickerRow
-					palette={palette}
-					label={label}
-					value=''
-					placeholder='Choisir'
-					last={last}
-					onPress={() => onChange(fallback)}
-				/>
-			);
-		}
-		return (
-			<View>
-				<View
-					style={{
-						flexDirection: "row",
-						alignItems: "center",
-						gap: 12,
-						minHeight: 52,
-						paddingHorizontal: 16,
-					}}>
-					<Text
-						style={{
-							flex: 1,
-							fontSize: 16,
-							lineHeight: 21,
-							color: palette.text,
-						}}>
-						{label}
-					</Text>
-					<DateTimePicker
-						value={value || new Date()}
-						mode='date'
-						display='compact'
-						locale='fr-FR'
-						minimumDate={minimumDate}
-						maximumDate={maximumDate}
-						themeVariant={isDark ? "dark" : "light"}
-						accentColor={palette.tint}
-						onChange={(_, d) => d && onChange(d)}
-					/>
-				</View>
-				{!last && <Hairline palette={palette} />}
-			</View>
-		);
-	}
-	return (
-		<PickerRow
-			palette={palette}
-			label={label}
-			value={value ? longDate(value) : ""}
-			placeholder='Choisir'
-			last={last}
-			onPress={() =>
-				DateTimePickerAndroid.open({
-					value: value || new Date(),
-					mode: "date",
-					minimumDate,
-					maximumDate,
-					onChange: (event, d) => {
-						if (event.type === "set" && d) onChange(d);
-					},
-				})
-			}
-		/>
-	);
-};
-
-const STATUS_TEXTS = (doc) => ({
-	pending: {
-		title: "En cours de vérification",
-		description:
-			"Notre équipe vérifie votre document. Vous serez prévenu dès qu'il sera traité.",
-	},
-	verified: {
-		title: "Document vérifié",
-		description: doc?.expires_at
-			? `Valable jusqu'au ${longDate(new Date(doc.expires_at))}. Vous pourrez le renouveler avant son échéance.`
-			: "Ce document est validé, vous n'avez rien à faire.",
-	},
-	rejected: {
-		title: "Document refusé",
-		description:
-			doc?.rejection_reason ||
-			"Ce document n'a pas pu être validé. Envoyez une nouvelle version.",
-	},
-	expired: {
-		title: "Document expiré",
-		description:
-			"Envoyez une version à jour : vos formations ne sont plus visibles tant qu'il n'est pas renouvelé.",
-	},
-});
+const EXPIRED_CONSEQUENCE =
+	"vos formations ne sont plus visibles tant qu'il n'est pas renouvelé.";
 
 export default function TrainingCenterDocument() {
 	const { type } = useLocalSearchParams();
@@ -226,44 +78,8 @@ export default function TrainingCenterDocument() {
 		current.status === "expired" ||
 		(current.status === "verified" && renewing);
 
-	// ─── Choix du fichier ────────────────────────────────────────
-	const takePhoto = async () => {
-		const { status } = await ImagePicker.requestCameraPermissionsAsync();
-		if (status !== "granted") {
-			Alert.alert(
-				"Accès à l'appareil photo",
-				"Autorisez l'appareil photo dans les réglages pour photographier votre document.",
-			);
-			return;
-		}
-		const res = await ImagePicker.launchCameraAsync({ quality: 0.8 });
-		if (!res.canceled && res.assets?.[0])
-			setFile({ ...res.assets[0], kind: "image" });
-	};
-
-	const pickPhoto = async () => {
-		const res = await ImagePicker.launchImageLibraryAsync({
-			mediaTypes: ["images"],
-			quality: 0.8,
-		});
-		if (!res.canceled && res.assets?.[0])
-			setFile({ ...res.assets[0], kind: "image" });
-	};
-
-	const pickPdf = async () => {
-		const res = await DocumentPicker.getDocumentAsync({
-			type: ["application/pdf"],
-			copyToCacheDirectory: true,
-		});
-		if (!res.canceled && res.assets?.[0])
-			setFile({ ...res.assets[0], kind: "pdf" });
-	};
-
 	// ─── Validation ──────────────────────────────────────────────
-	const today = new Date();
-	today.setHours(0, 0, 0, 0);
-	const tomorrow = new Date(today);
-	tomorrow.setDate(today.getDate() + 1);
+	const { today, tomorrow } = todayAndTomorrow();
 	let dateError = "";
 	if (def.needsIssuedAt && issuedAt) {
 		if (issuedAt > new Date())
@@ -396,7 +212,10 @@ export default function TrainingCenterDocument() {
 					<DocumentStatusHero
 						palette={palette}
 						status={current.status}
-						texts={STATUS_TEXTS(current)}
+						texts={documentStatusTexts(
+							current,
+							EXPIRED_CONSEQUENCE,
+						)}
 					/>
 				) : (
 					<View style={{ gap: 6 }}>
@@ -424,146 +243,24 @@ export default function TrainingCenterDocument() {
 
 				{/* Document actuel */}
 				{current ? (
-					<FormSection palette={palette} title='Document envoyé'>
-						<ChoiceRow
-							palette={palette}
-							icon={Eye}
-							title='Voir le document'
-							subtitle={`Envoyé le ${longDate(new Date(current.created_at))}`}
-							onPress={openCurrent}
-							last={
-								!(
-									current.status === "pending" ||
-									(current.status === "verified" && !renewing)
-								)
-							}
-						/>
-						{current.status === "pending" ? (
-							<ChoiceRow
-								palette={palette}
-								icon={RefreshCw}
-								tone='warning'
-								title='Remplacer le document'
-								subtitle='Le document en attente sera retiré'
-								onPress={replacePending}
-								last
-							/>
-						) : null}
-						{current.status === "verified" && !renewing ? (
-							<ChoiceRow
-								palette={palette}
-								icon={RefreshCw}
-								title='Renouveler'
-								subtitle="L'actuel reste valable jusqu'à la validation du nouveau"
-								onPress={() => setRenewing(true)}
-								last
-							/>
-						) : null}
-					</FormSection>
+					<CurrentDocumentSection
+						palette={palette}
+						doc={current}
+						renewing={renewing}
+						onOpen={openCurrent}
+						onReplace={replacePending}
+						onRenew={() => setRenewing(true)}
+					/>
 				) : null}
 
 				{showForm ? (
 					<>
-						<FormSection
+						<FilePickerSection
 							palette={palette}
 							title={current ? "Nouveau document" : "Document"}
-							footer={
-								<FieldNote palette={palette}>
-									PDF, JPEG ou PNG, 10 Mo maximum. Le document
-									doit être lisible en entier.
-								</FieldNote>
-							}>
-							{file ? (
-								<View
-									style={{
-										flexDirection: "row",
-										alignItems: "center",
-										gap: 12,
-										padding: 12,
-									}}>
-									{file.kind === "image" ? (
-										<Image
-											source={{ uri: file.uri }}
-											accessibilityLabel='Aperçu du document'
-											style={{
-												width: 56,
-												height: 56,
-												borderRadius: 8,
-												backgroundColor:
-													palette.muted20,
-											}}
-										/>
-									) : (
-										<View
-											style={{
-												width: 56,
-												height: 56,
-												borderRadius: 8,
-												alignItems: "center",
-												justifyContent: "center",
-												backgroundColor:
-													palette.danger20,
-											}}>
-											<FileText
-												size={24}
-												color={palette.danger}
-											/>
-										</View>
-									)}
-									<View style={{ flex: 1, gap: 2 }}>
-										<Text
-											numberOfLines={1}
-											style={{
-												fontSize: 15,
-												lineHeight: 20,
-												fontFamily: "Inter_500Medium",
-												color: palette.text,
-											}}>
-											{file.kind === "pdf"
-												? file.name || "Document PDF"
-												: "Photo du document"}
-										</Text>
-										<Text
-											style={{
-												fontSize: 13,
-												lineHeight: 18,
-												color: palette.muted,
-											}}>
-											Prêt à envoyer
-										</Text>
-									</View>
-									<Pressable
-										onPress={() => setFile(null)}
-										hitSlop={10}
-										accessibilityRole='button'
-										accessibilityLabel='Retirer le fichier'>
-										<X size={20} color={palette.muted} />
-									</Pressable>
-								</View>
-							) : (
-								<>
-									<ChoiceRow
-										palette={palette}
-										icon={Camera}
-										title='Prendre une photo'
-										onPress={takePhoto}
-									/>
-									<ChoiceRow
-										palette={palette}
-										icon={Images}
-										title='Choisir dans la photothèque'
-										onPress={pickPhoto}
-									/>
-									<ChoiceRow
-										palette={palette}
-										icon={Upload}
-										title='Importer un PDF'
-										onPress={pickPdf}
-										last
-									/>
-								</>
-							)}
-						</FormSection>
+							file={file}
+							onChange={setFile}
+						/>
 
 						{def.needsIssuedAt || def.needsExpiresAt ? (
 							<FormSection
