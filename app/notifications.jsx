@@ -14,6 +14,7 @@ import {
 	CreditCard,
 	FileCheck,
 	FileSignature,
+	GraduationCap,
 	MessageCircle,
 } from "lucide-react-native";
 
@@ -27,6 +28,10 @@ import { useNotifications } from "@/context/NotificationsContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { Skeleton } from "@/components/HomeSection";
+import {
+	getTrainingNotificationRoute,
+	isTrainingNotification,
+} from "@/utils/trainingNotifications";
 
 const ROW_ICON = 36;
 const ROW_PADDING = 16;
@@ -59,6 +64,22 @@ const getNotificationVisual = (notification) => {
 		type === "document_created"
 	)
 		return { icon: FileCheck, accent: "success" };
+	// Formation : décisions de vérification, expirations, invitations
+	if (type === "trainer_invitation")
+		return { icon: GraduationCap, accent: "tint" };
+	if (
+		type === "training_document_review" ||
+		type === "trainer_category_review" ||
+		type === "training_center_review" ||
+		type === "training_document_expiring"
+	) {
+		const status = notification.metadata?.status;
+		if (type === "training_document_expiring" || status === "expired")
+			return { icon: GraduationCap, accent: "warning" };
+		if (status === "rejected" || status === "suspended")
+			return { icon: GraduationCap, accent: "danger" };
+		return { icon: GraduationCap, accent: "success" };
+	}
 	if (type.includes("payment") || type.includes("credit"))
 		return { icon: CreditCard, accent: "tint" };
 	if (
@@ -232,6 +253,8 @@ const Notifications = () => {
 			router.push({ pathname: target });
 		} else if (notification.type === "kbis_status_update") {
 			router.push({ pathname: "/kbisdocumentverification" });
+		} else if (isTrainingNotification(notification)) {
+			router.push(getTrainingNotificationRoute(notification));
 		}
 	};
 

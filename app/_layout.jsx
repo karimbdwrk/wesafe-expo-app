@@ -51,6 +51,7 @@ import {
 	ThemeProvider as AppThemeProvider,
 	useTheme,
 } from "@/context/ThemeContext";
+import { getTrainingNotificationRoute } from "@/utils/trainingNotifications";
 
 export { ErrorBoundary } from "expo-router";
 
@@ -305,6 +306,8 @@ function RootLayoutNav() {
 							pathname: "/job",
 							params: { id: pending.entity_id },
 						});
+					} else if (getTrainingNotificationRoute(pending)) {
+						router.push(getTrainingNotificationRoute(pending));
 					} else if (pending.screen) {
 						router.push(`/${pending.screen}`);
 					}

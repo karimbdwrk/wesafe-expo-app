@@ -9,6 +9,10 @@ import React, {
 import { createSupabaseClient } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import NotificationToast from "@/components/NotificationToast";
+import {
+	getTrainingNotificationRoute,
+	isTrainingNotification,
+} from "@/utils/trainingNotifications";
 
 const NotificationsContext = createContext();
 
@@ -262,6 +266,8 @@ export const NotificationsProvider = ({ children }) => {
 						pathname: "/job",
 						params: { id: notification.entity_id },
 					});
+				} else if (isTrainingNotification(notification)) {
+					router.push(getTrainingNotificationRoute(notification));
 				}
 				console.log("🔵 Toast press - End");
 			} catch (error) {

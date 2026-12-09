@@ -3,6 +3,7 @@ import * as Device from "expo-device";
 import { Platform } from "react-native";
 import axios from "axios";
 import Constants from "expo-constants";
+import { getTrainingNotificationRoute } from "@/utils/trainingNotifications";
 
 Notifications.setNotificationHandler({
 	handleNotification: async () => ({
@@ -174,6 +175,12 @@ export function navigateFromNotificationData(data, router) {
 	};
 	if (docScreens[data.entity_type]) {
 		router.push({ pathname: docScreens[data.entity_type] });
+		return;
+	}
+
+	const trainingRoute = getTrainingNotificationRoute(data);
+	if (trainingRoute) {
+		router.push(trainingRoute);
 		return;
 	}
 
