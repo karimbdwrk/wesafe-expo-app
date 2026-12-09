@@ -435,6 +435,41 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='centertrainers'
+								options={{
+									headerShown: true,
+									headerTitle: "Mes formateurs",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerspace'
+								options={{
+									headerShown: true,
+									headerTitle: "Espace formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='trainercategorypicker'
+								options={{
+									headerShown: true,
+									headerTitle: "Ajouter une spécialité",
+								}}
+							/>
+							<Stack.Screen
+								name='trainercategory'
+								options={{
+									headerShown: true,
+									headerTitle: "Spécialité",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerdocument'
+								options={{
+									headerShown: true,
+									headerTitle: "Document",
+								}}
+							/>
+							<Stack.Screen
 								name='updatecompany'
 								options={{
 									headerShown: true,

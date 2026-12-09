@@ -6,7 +6,7 @@ import React from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FileText, LifeBuoy, LogOut } from "lucide-react-native";
+import { FileText, LifeBuoy, LogOut, UserPlus } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { FormSection, Hairline } from "@/components/FormKit";
@@ -181,6 +181,16 @@ export default function TrainingCenterSpace() {
 					title='Documents légaux'
 					subtitle={`${verifiedCount} sur ${CENTER_DOCUMENTS.length} vérifiés`}
 					onPress={() => router.push("/trainingcenterdocuments")}
+					last
+				/>
+			</FormSection>
+
+			<FormSection palette={palette} title='Équipe pédagogique'>
+				<ChoiceRow
+					palette={palette}
+					icon={UserPlus}
+					title='Vos formateurs'
+					onPress={() => router.push("/centertrainers")}
 					last
 				/>
 			</FormSection>
