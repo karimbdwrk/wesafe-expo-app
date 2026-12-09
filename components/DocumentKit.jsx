@@ -18,6 +18,7 @@ import {
 	Check,
 	ChevronRight,
 	Clock,
+	FilePlus,
 	Images,
 	ShieldCheck,
 	X,
@@ -38,6 +39,8 @@ export const DOC_STATUS = {
 	rejected: { tone: "danger", icon: AlertCircle, label: "Refusé" },
 	// Documents datés (centres de formation, formateurs)
 	expired: { tone: "danger", icon: AlertCircle, label: "Expiré" },
+	// Dossier commencé mais pièces manquantes (spécialités formateur)
+	incomplete: { tone: "tint", icon: FilePlus, label: "À compléter" },
 };
 
 /** Bandeau de statut : pastille colorée, titre et explication. */

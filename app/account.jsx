@@ -68,6 +68,7 @@ import {
 	AlertCircle,
 	PauseCircle,
 	GraduationCap,
+	Presentation,
 	BadgeCheck,
 	ShieldCheck,
 } from "lucide-react-native";
@@ -516,7 +517,7 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 };
 
 const AccountScreen = () => {
-	const { user, signOut, accessToken } = useAuth();
+	const { user, signOut, accessToken, isTrainer } = useAuth();
 	const { getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 
@@ -929,6 +930,16 @@ const AccountScreen = () => {
 			title: "Favoris",
 			subtitle: "Les offres que vous avez sauvegardées",
 			onPress: () => router.push("/wishlist"),
+		},
+		{
+			key: "trainer",
+			icon: Presentation,
+			accent: "info",
+			title: "Espace formateur",
+			subtitle: isTrainer
+				? "Spécialités, documents et centres"
+				: "Vous formez aussi ? Rejoignez des centres",
+			onPress: () => router.push("/trainerspace"),
 		},
 	];
 
