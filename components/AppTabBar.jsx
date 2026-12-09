@@ -2,6 +2,8 @@
  * Barre d'onglets façon iOS : fond de carte, filet supérieur, icône + libellé,
  * teinte violette sur l'onglet actif. Côté pro, le bouton de publication est
  * intégré au centre de la barre (au lieu de flotter par-dessus).
+ * `hiddenRoutes` masque des onglets selon le rôle (ex. centre de formation) ;
+ * avec un seul onglet restant, la barre n'est pas affichée.
  */
 import React from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -113,12 +115,20 @@ export default function AppTabBar({
 	descriptors,
 	navigation,
 	centerAction,
+	hiddenRoutes = [],
 }) {
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 	const insets = useSafeAreaInsets();
 
+	const visibleRoutes = state.routes.filter(
+		(route) => !hiddenRoutes.includes(route.name),
+	);
+	// Un seul onglet et pas d'action centrale : la barre n'apporte rien
+	if (visibleRoutes.length <= 1 && !centerAction) return null;
+
 	const items = state.routes.map((route, index) => {
+		if (hiddenRoutes.includes(route.name)) return null;
 		const { options } = descriptors[route.key];
 		const focused = state.index === index;
 

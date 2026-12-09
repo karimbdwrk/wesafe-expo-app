@@ -80,6 +80,7 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 import { width } from "dom-helpers";
 import { Spinner } from "@/components/ui/spinner";
 import HomePro from "../../../components/HomePro";
+import HomeCenter from "@/components/HomeCenter";
 import { getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
 
@@ -557,6 +558,11 @@ export default function Tab1() {
 			) : null}
 		</Box>
 	);
+
+	// Version CENTRE DE FORMATION
+	if (role === "center") {
+		return <HomeCenter />;
+	}
 
 	// Version PRO
 	if (role === "pro") {

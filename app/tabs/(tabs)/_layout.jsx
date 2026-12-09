@@ -111,6 +111,7 @@ export default function TabLayout({ theme = "light" }) {
 		user,
 		userProfile,
 		userCompany,
+		userTrainingCenter,
 		loadUserData,
 		loadSession,
 		checkSubscription,
@@ -257,6 +258,8 @@ export default function TabLayout({ theme = "light" }) {
 				tabBar={(props) => (
 					<AppTabBar
 						{...props}
+						// Centre de formation : pas d'onglet « Offres » (catalogue en phase 3)
+						hiddenRoutes={role === "center" ? ["tab2"] : []}
 						centerAction={
 							role === "pro" && userCompany
 								? {
@@ -338,6 +341,33 @@ export default function TabLayout({ theme = "light" }) {
 																			: "Indisponible",
 																	}
 																: null
+											}
+										/>
+									)}
+									{role === "center" && (
+										<HeaderAvatar
+											name={userTrainingCenter?.name}
+											uri={userTrainingCenter?.logo_url}
+											label='Mon centre'
+											onPress={() => router.push("/trainingcenter")}
+											indicator={
+												userTrainingCenter?.status === "pending"
+													? {
+															type: "alert",
+															accent: "warning",
+															label: "Centre en attente de validation",
+														}
+													: userTrainingCenter?.status === "rejected" ||
+														  userTrainingCenter?.status === "suspended"
+														? {
+																type: "alert",
+																accent: "danger",
+																label:
+																	userTrainingCenter.status === "rejected"
+																		? "Centre refusé"
+																		: "Centre suspendu",
+															}
+														: null
 											}
 										/>
 									)}
