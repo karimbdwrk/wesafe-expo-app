@@ -3,29 +3,22 @@
  * Crée la ligne training_centers (statut « pending », forcé en base) puis
  * renvoie vers l'accueil, qui guide vers l'envoi des 4 documents légaux.
  */
-import React, { useEffect, useRef, useState } from "react";
-import {
-	ActivityIndicator,
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import React, { useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { toast } from "sonner-native";
-import { Check, MapPin, X } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import {
 	FieldNote,
 	FormRow,
 	FormSection,
-	Hairline,
 	RowInput,
 } from "@/components/FormKit";
 import { BottomActionBar } from "@/components/DocumentKit";
+import AddressField from "@/components/AddressField";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -60,51 +53,10 @@ export default function CreateTrainingCenter() {
 	const [siret, setSiret] = useState("");
 	const [nda, setNda] = useState("");
 
-	const [addrQuery, setAddrQuery] = useState("");
-	const [addrResults, setAddrResults] = useState([]);
-	const [addrLoading, setAddrLoading] = useState(false);
 	const [address, setAddress] = useState(null);
 
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
-	const searchTimer = useRef(null);
-
-	// Recherche d'adresse (api-adresse.data.gouv.fr), avec un léger délai de frappe
-	useEffect(() => {
-		clearTimeout(searchTimer.current);
-		if (address || addrQuery.trim().length < 3) {
-			setAddrResults([]);
-			return;
-		}
-		searchTimer.current = setTimeout(async () => {
-			setAddrLoading(true);
-			try {
-				const res = await fetch(
-					`https://api-adresse.data.gouv.fr/search/?q=${encodeURIComponent(addrQuery)}&limit=5`,
-				);
-				const data = await res.json();
-				setAddrResults(
-					(data.features || []).map((item) => {
-						const ctx = (item.properties.context || "").split(", ");
-						return {
-							label: item.properties.label,
-							street: item.properties.name,
-							city: item.properties.city,
-							postcode: item.properties.postcode,
-							department_code: ctx[0] || null,
-							latitude: item.geometry?.coordinates?.[1] ?? null,
-							longitude: item.geometry?.coordinates?.[0] ?? null,
-						};
-					}),
-				);
-			} catch {
-				setAddrResults([]);
-			} finally {
-				setAddrLoading(false);
-			}
-		}, 300);
-		return () => clearTimeout(searchTimer.current);
-	}, [addrQuery, address]);
 
 	const siretOk = siret.length === 14;
 	const ndaOk = nda.length === 11;
@@ -310,105 +262,12 @@ export default function CreateTrainingCenter() {
 				</FormSection>
 
 				<FormSection palette={palette} title='Adresse du centre'>
-					{address ? (
-						<View
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								gap: 12,
-								minHeight: 56,
-								paddingHorizontal: 16,
-								paddingVertical: 10,
-							}}>
-							<MapPin size={18} color={palette.tint} />
-							<Text
-								style={{
-									flex: 1,
-									fontSize: 16,
-									lineHeight: 21,
-									color: palette.text,
-								}}>
-								{address.label}
-							</Text>
-							<Pressable
-								onPress={() => {
-									setAddress(null);
-									setAddrQuery("");
-								}}
-								hitSlop={10}
-								accessibilityRole='button'
-								accessibilityLabel="Changer d'adresse">
-								<X size={18} color={palette.muted} />
-							</Pressable>
-						</View>
-					) : (
-						<>
-							<FormRow
-								palette={palette}
-								label='Adresse'
-								required
-								last={!addrResults.length}>
-								<RowInput
-									palette={palette}
-									value={addrQuery}
-									onChangeText={setAddrQuery}
-									placeholder='Numéro, rue, ville'
-									autoCorrect={false}
-								/>
-								{addrLoading ? (
-									<ActivityIndicator
-										size='small'
-										color={palette.muted}
-									/>
-								) : null}
-							</FormRow>
-							{addrResults.map((r, i) => (
-								<View key={`${r.label}-${i}`}>
-									<Pressable
-										onPress={() => {
-											setAddress(r);
-											setAddrResults([]);
-										}}
-										accessibilityRole='button'
-										style={({ pressed }) => ({
-											backgroundColor: pressed
-												? palette.muted20
-												: "transparent",
-										})}>
-										<View
-											style={{
-												flexDirection: "row",
-												alignItems: "center",
-												gap: 12,
-												minHeight: 48,
-												paddingHorizontal: 16,
-											}}>
-											<MapPin
-												size={16}
-												color={palette.muted}
-											/>
-											<Text
-												numberOfLines={1}
-												style={{
-													flex: 1,
-													fontSize: 15,
-													lineHeight: 20,
-													color: palette.text,
-												}}>
-												{r.label}
-											</Text>
-										</View>
-									</Pressable>
-									{i < addrResults.length - 1 && (
-										<Hairline
-											palette={palette}
-											inset={16 + 16 + 12}
-										/>
-									)}
-								</View>
-							))}
-						</>
-					)}
+					<AddressField
+						palette={palette}
+						value={address}
+						onChange={setAddress}
+						required
+					/>
 				</FormSection>
 
 				{error ? (
