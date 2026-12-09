@@ -231,7 +231,7 @@ Documents spécifiques formateur : varient fortement par catégorie — carte pr
 
 1. **Centre** : inscription (3e choix dans `finalizeregistration`) → upload des 4 documents génériques → vérification admin.
 2. **Formateur** : un candidat s'inscrit comme formateur → pièce d'identité + documents par catégorie → `pending` → validation admin → `verified` pour la catégorie.
-3. **Rattachement** : le centre invite un formateur (email, Edge Function à créer type `invite-trainer`) ou le recrute via une offre « Formateur … » (flux d'offres/candidatures existant ; sélection → rattachement).
+3. **Rattachement** : le centre invite un formateur (email envoyé par `send-training-email`) ou le recrute via une offre « Formateur … » : flux dédié `trainer_job_offers` / `trainer_job_applications`, indépendant des tables historiques `jobs` / `applications` ; candidat retenu → rattachement automatique (`center_trainers`, source `recruitment`).
 4. **Catalogue** : le centre crée une formation → l'app affiche les documents formateur requis selon la catégorie → assignation de formateurs rattachés.
 5. **Publication** : visible publiquement uniquement si centre + tous formateurs assignés (s'il y en a) sont vérifiés pour la catégorie.
 6. **Réservation** : un candidat réserve une session → le centre confirme ou refuse → paiement au centre.
@@ -260,7 +260,7 @@ Option : crédits « Mise en avant » d'une session (ex. 5 crédits = 25 €), s
 | 3. Catalogue                  | Création de formation, documents requis selon catégorie, assignation, « Mes formations »            |
 | 4. Vérification admin (web)   | File de validation centres/formateurs, emails, expiration des documents                             |
 | 5. Côté candidat              | Liste/fiche formations, réservation, « Mes réservations », notifications (`entity_type` `training`) |
-| 6. Recrutement de formateurs  | Offres « Formateur … » via le flux d'offres existant, rattachement à l'embauche                     |
+| 6. Recrutement de formateurs  | Offres « Formateur … » (flux dédié, hors `jobs`), rattachement automatique du candidat retenu        |
 | 7. Abonnement centre          | Plans, limites, achat web, contrôles dans l'app                                                     |
 
 Ordre : 0 → 1 → 2 → 3 (brouillons) → 4 (débloque la publication) → 5 → 6 → 7. Les phases 1 à 3 peuvent partir en bêta avec validation manuelle dans Supabase en attendant le dashboard.

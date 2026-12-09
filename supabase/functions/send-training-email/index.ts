@@ -38,6 +38,8 @@ const EMAIL_NOTIFICATION_TYPES = new Set([
 	"training_center_review",
 	"training_booking_created",
 	"training_booking_update",
+	"trainer_job_application",
+	"trainer_job_application_update",
 ]);
 // trainer_invitation : l'email part du webhook trainer_invitations (couvre
 // aussi les adresses sans compte), pas de doublon ici.
