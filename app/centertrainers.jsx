@@ -5,9 +5,9 @@
  */
 import React, { useCallback, useState } from "react";
 import { Alert, RefreshControl, ScrollView, View } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Mail, User } from "lucide-react-native";
+import { Briefcase, Mail, User } from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -35,6 +35,7 @@ const shortDate = (iso) =>
 	});
 
 export default function CenterTrainers() {
+	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const { user, accessToken } = useAuth();
 	const { isDark } = useTheme();
@@ -310,6 +311,18 @@ export default function CenterTrainers() {
 					))}
 				</FormSection>
 			) : null}
+
+			{/* Recruter */}
+			<FormSection palette={palette}>
+				<ChoiceRow
+					palette={palette}
+					icon={Briefcase}
+					title='Recruter un formateur'
+					subtitle='Publiez une offre ouverte à tous les candidats'
+					onPress={() => router.push("/centerjoboffers")}
+					last
+				/>
+			</FormSection>
 
 			{/* Inviter */}
 			<FormSection

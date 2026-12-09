@@ -1,6 +1,8 @@
 /**
  * Feuille de choix d'une catégorie de formation, groupée par famille.
  * Modal native (feuille sur iOS, plein écran sur Android).
+ * Choix multiple : passer `values` (codes) et `onToggle` au lieu de `value`
+ * et `onSelect`.
  */
 import React from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
@@ -17,9 +19,13 @@ export default function TrainingCategorySheet({
 	categories,
 	value,
 	onSelect,
+	values,
+	onToggle,
+	title = "Catégorie",
 	onClose,
 }) {
 	const insets = useSafeAreaInsets();
+	const multiple = Array.isArray(values);
 	return (
 		<Modal
 			visible={visible}
@@ -45,7 +51,7 @@ export default function TrainingCategorySheet({
 							fontFamily: "Inter_700Bold",
 							color: palette.text,
 						}}>
-						Catégorie
+						{title}
 					</Text>
 					<Pressable
 						onPress={onClose}
@@ -60,7 +66,7 @@ export default function TrainingCategorySheet({
 								fontFamily: "Inter_600SemiBold",
 								color: palette.tint,
 							}}>
-							Fermer
+							{multiple ? "OK" : "Fermer"}
 						</Text>
 					</Pressable>
 				</View>
@@ -82,17 +88,27 @@ export default function TrainingCategorySheet({
 								palette={palette}
 								title={family.label}>
 								{items.map((category, i) => {
-									const selected = category.code === value;
+									const selected = multiple
+										? values.includes(category.code)
+										: category.code === value;
 									return (
 										<View key={category.code}>
 											<Pressable
 												onPress={() =>
-													onSelect(category)
+													multiple
+														? onToggle(category)
+														: onSelect(category)
 												}
-												accessibilityRole='radio'
-												accessibilityState={{
-													selected,
-												}}
+												accessibilityRole={
+													multiple
+														? "checkbox"
+														: "radio"
+												}
+												accessibilityState={
+													multiple
+														? { checked: selected }
+														: { selected }
+												}
 												style={({ pressed }) => ({
 													backgroundColor: pressed
 														? palette.muted20

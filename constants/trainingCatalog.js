@@ -154,3 +154,31 @@ export const getOpenSessions = (sessions = []) =>
 /** Réservation encore active (en attente ou confirmée). */
 export const isBookingActive = (b) =>
 	b?.status === "pending" || b?.status === "confirmed";
+
+// ─── Recrutement de formateurs ──────────────────────────────────────────────
+
+/** Type de contrat d'une offre de formateur (trainer_job_offers.contract_type). */
+export const TRAINER_CONTRACT_TYPES = [
+	{ key: "freelance", label: "Indépendant" },
+	{ key: "vacation", label: "Vacations" },
+	{ key: "cdd", label: "CDD" },
+	{ key: "cdi", label: "CDI" },
+];
+
+export const getContractLabel = (key) =>
+	TRAINER_CONTRACT_TYPES.find((c) => c.key === key)?.label || "";
+
+/** Statut d'une offre de formateur (trainer_job_offers.status). */
+export const JOB_OFFER_STATUS = {
+	draft: { tone: "muted", label: "Brouillon" },
+	published: { tone: "success", label: "Publiée" },
+	closed: { tone: "muted", label: "Clôturée" },
+};
+
+/** Statut d'une candidature formateur (trainer_job_applications.status). */
+export const TRAINER_APPLICATION_STATUS = {
+	applied: { tone: "warning", label: "En attente" },
+	selected: { tone: "success", label: "Retenue" },
+	rejected: { tone: "danger", label: "Non retenue" },
+	withdrawn: { tone: "muted", label: "Retirée" },
+};

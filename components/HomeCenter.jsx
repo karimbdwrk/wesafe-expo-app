@@ -10,6 +10,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import {
 	Ban,
 	BookOpen,
+	Briefcase,
 	Inbox,
 	CircleCheck,
 	Clock,
@@ -298,6 +299,13 @@ export default function HomeCenter() {
 					title='Vos formateurs'
 					subtitle='Invitez vos formateurs et suivez leur vérification'
 					onPress={() => router.push("/centertrainers")}
+				/>
+				<ChoiceRow
+					palette={palette}
+					icon={Briefcase}
+					title='Recruter des formateurs'
+					subtitle='Publiez une offre et recevez des candidatures'
+					onPress={() => router.push("/centerjoboffers")}
 					last
 				/>
 			</FormSection>
