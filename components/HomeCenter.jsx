@@ -10,6 +10,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import {
 	Ban,
 	BookOpen,
+	Inbox,
 	CircleCheck,
 	Clock,
 	FileText,
@@ -28,6 +29,7 @@ import PressableScale from "@/components/PressableScale";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { createSupabaseClient } from "@/lib/supabase";
 import {
 	CENTER_DOCUMENTS,
 	countVerifiedCenterDocuments,
@@ -90,15 +92,27 @@ const pendingCount = (center) =>
 export default function HomeCenter() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const { userTrainingCenter: center, refreshUser } = useAuth();
+	const { userTrainingCenter: center, refreshUser, accessToken } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 	const [refreshing, setRefreshing] = useState(false);
+	const [pendingBookings, setPendingBookings] = useState(0);
+
+	// Demandes d'inscription à traiter (la RLS limite aux sessions du centre)
+	const loadPendingBookings = useCallback(async () => {
+		if (!accessToken) return;
+		const { count, error } = await createSupabaseClient(accessToken)
+			.from("training_bookings")
+			.select("id", { count: "exact", head: true })
+			.eq("status", "pending");
+		if (!error) setPendingBookings(count || 0);
+	}, [accessToken]);
 
 	useFocusEffect(
 		useCallback(() => {
 			refreshUser();
-		}, []),
+			loadPendingBookings();
+		}, [loadPendingBookings]),
 	);
 
 	const documents = center?.training_center_documents || [];
@@ -122,7 +136,10 @@ export default function HomeCenter() {
 					tintColor={palette.tint}
 					onRefresh={async () => {
 						setRefreshing(true);
-						await refreshUser();
+						await Promise.all([
+							refreshUser(),
+							loadPendingBookings(),
+						]);
 						setRefreshing(false);
 					}}
 				/>
@@ -256,6 +273,18 @@ export default function HomeCenter() {
 
 			{/* Catalogue et équipe */}
 			<FormSection palette={palette} title='Votre activité'>
+				<ChoiceRow
+					palette={palette}
+					icon={Inbox}
+					tone={pendingBookings ? "warning" : "tint"}
+					title='Réservations'
+					subtitle={
+						pendingBookings
+							? `${pendingBookings} demande${pendingBookings > 1 ? "s" : ""} à traiter`
+							: "Demandes d'inscription des candidats"
+					}
+					onPress={() => router.push("/trainingbookings")}
+				/>
 				<ChoiceRow
 					palette={palette}
 					icon={BookOpen}
