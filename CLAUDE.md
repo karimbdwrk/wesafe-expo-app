@@ -246,6 +246,8 @@ Limite sur les **sessions publiées simultanément**, jamais sur les réservatio
 | `center_plus`     | 39 €/mois · 390 €/an | 15 sessions, 15 formateurs, badge « Centre vérifié », messagerie inscrits, liste d'émargement PDF, rappels J-7/J-1 |
 | `center_premium`  | 79 €/mois · 790 €/an | illimité + recrutement de formateurs + recyclages ciblés + mise en avant dans les résultats + statistiques         |
 
+Implémenté (phase 7) : limites appliquées **en base** par triggers (sessions actives, formateurs rattachés, invitations, publication d'offres de formateur réservée à Premium ; message « Limite de votre abonnement : … » reconnu par `utils/planLimitToast.js`), RPC `center_subscription_usage()`, rappels J-7/J-1 (cron `remind-training-sessions`, Plus/Premium), centres Premium en tête du catalogue, écran `centersubscription` (référentiel `constants/centerPlans.js`, achat via `utils/openWebsite.js` → `/abonnements?account=center`). Pas encore fait : messagerie inscrits, liste d'émargement PDF, recyclages ciblés, statistiques, crédits Mise en avant.
+
 Option : crédits « Mise en avant » d'une session (ex. 5 crédits = 25 €), sur le modèle des crédits Last Minute. Prix à valider avec le marché.
 
 **Recyclages ciblés (Premium)** : l'app connaît les échéances des cartes CNAPS / SSIAP / SST des candidats → notification « Votre MAC SST expire dans 2 mois : sessions près de chez vous », sessions Premium en tête. RGPD : opt-in candidat dans les paramètres, et **le centre ne voit jamais la liste des candidats concernés** (c'est l'app qui notifie).

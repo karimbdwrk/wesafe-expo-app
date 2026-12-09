@@ -49,6 +49,7 @@ import {
 } from "@/constants/trainingCatalog";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
+import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 const Chip = ({ palette, tone, label }) => (
 	<View
@@ -201,7 +202,8 @@ export default function CenterTraining() {
 			await load();
 		} catch (e) {
 			console.error("Statut de la formation :", e);
-			toast.error("La modification a échoué");
+			if (!handlePlanLimitError(e))
+				toast.error("La modification a échoué");
 		} finally {
 			setBusy(false);
 		}

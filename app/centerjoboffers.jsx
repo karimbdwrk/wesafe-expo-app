@@ -7,7 +7,7 @@ import { Pressable, RefreshControl, ScrollView, View } from "react-native";
 import { Stack, useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { Plus, Users } from "lucide-react-native";
+import { ChevronRight, Plus, Sparkles, Users } from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -22,6 +22,7 @@ import {
 	getContractLabel,
 } from "@/constants/trainingCatalog";
 import { createSupabaseClient } from "@/lib/supabase";
+import { centerCanRecruit } from "@/constants/centerPlans";
 
 const FILTERS = [
 	{ key: "published", label: "Publiées" },
@@ -38,7 +39,10 @@ const EMPTY = {
 export default function CenterJobOffers() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const { user, accessToken } = useAuth();
+	const { user, accessToken, userTrainingCenter } = useAuth();
+	const canRecruit = centerCanRecruit(
+		userTrainingCenter?.subscription_status,
+	);
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
@@ -113,6 +117,47 @@ export default function CenterJobOffers() {
 						}}
 					/>
 				}>
+				{!canRecruit ? (
+					<PressableScale
+						onPress={() => router.push("/centersubscription")}
+						accessibilityRole='button'
+						accessibilityLabel="Recrutement réservé à l'offre Premium, voir les offres">
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 12,
+								padding: 16,
+								borderRadius: 12,
+								borderCurve: "continuous",
+								backgroundColor: palette.tint20,
+							}}>
+							<Sparkles size={22} color={palette.tint} />
+							<View style={{ flex: 1, gap: 2 }}>
+								<Text
+									style={{
+										fontSize: 15,
+										lineHeight: 20,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
+									}}>
+									Réservé à l'offre Premium
+								</Text>
+								<Text
+									style={{
+										fontSize: 13,
+										lineHeight: 18,
+										color: palette.muted,
+									}}>
+									Préparez vos offres en brouillon,
+									publiez-les en passant à Premium.
+								</Text>
+							</View>
+							<ChevronRight size={18} color={palette.muted} />
+						</View>
+					</PressableScale>
+				) : null}
+
 				{offers.length > 0 ? (
 					<SegmentedControl
 						palette={palette}

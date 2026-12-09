@@ -25,6 +25,7 @@ import Colors from "@/constants/Colors";
 import { getTrainerCategoryStatus } from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
+import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
@@ -116,6 +117,7 @@ export default function CenterTrainers() {
 			load();
 		} catch (e) {
 			console.error("Invitation formateur :", e);
+			if (handlePlanLimitError(e)) return;
 			setInviteError(
 				e?.code === "23505"
 					? "Une invitation est déjà en attente pour cette adresse."

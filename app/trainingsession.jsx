@@ -36,6 +36,7 @@ import { useAuth } from "@/context/AuthContext";
 import Colors from "@/constants/Colors";
 import { SESSION_STATUS } from "@/constants/trainingCatalog";
 import { createSupabaseClient } from "@/lib/supabase";
+import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 const fromISO = (iso) => (iso ? new Date(`${iso}T00:00:00`) : null);
 
@@ -137,6 +138,7 @@ export default function TrainingSession() {
 			router.back();
 		} catch (e) {
 			console.error("Enregistrement de la session :", e);
+			handlePlanLimitError(e);
 			setError(
 				e?.code === "P0001" && e.message
 					? e.message

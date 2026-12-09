@@ -14,6 +14,7 @@ import {
 	Inbox,
 	CircleCheck,
 	Clock,
+	CreditCard,
 	FileText,
 	UserPlus,
 	XCircle,
@@ -36,6 +37,7 @@ import {
 	countVerifiedCenterDocuments,
 	getCurrentCenterDocument,
 } from "@/constants/trainingRequirements";
+import { centerCanRecruit, getCenterPlan } from "@/constants/centerPlans";
 
 /** Bandeau d'état du compte : ce qui se passe et quoi faire. */
 const bannerFor = (center, verifiedCount, total) => {
@@ -304,8 +306,19 @@ export default function HomeCenter() {
 					palette={palette}
 					icon={Briefcase}
 					title='Recruter des formateurs'
-					subtitle='Publiez une offre et recevez des candidatures'
+					subtitle={
+						centerCanRecruit(center?.subscription_status)
+							? "Publiez une offre et recevez des candidatures"
+							: "Avec l'offre Premium"
+					}
 					onPress={() => router.push("/centerjoboffers")}
+				/>
+				<ChoiceRow
+					palette={palette}
+					icon={CreditCard}
+					title='Abonnement'
+					subtitle={`Offre ${getCenterPlan(center?.subscription_status).label}`}
+					onPress={() => router.push("/centersubscription")}
 					last
 				/>
 			</FormSection>

@@ -487,6 +487,13 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='centersubscription'
+								options={{
+									headerShown: true,
+									headerTitle: "Abonnement",
+								}}
+							/>
+							<Stack.Screen
 								name='centerjoboffers'
 								options={{
 									headerShown: true,

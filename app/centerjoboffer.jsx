@@ -37,6 +37,8 @@ import {
 } from "@/constants/trainingCatalog";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
+import { centerCanRecruit } from "@/constants/centerPlans";
+import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 const Chip = ({ palette, tone, label }) => (
 	<View
@@ -150,6 +152,9 @@ export default function CenterJobOffer() {
 	}
 
 	const centerVerified = userTrainingCenter?.status === "verified";
+	const canRecruit = centerCanRecruit(
+		userTrainingCenter?.subscription_status,
+	);
 	const status = JOB_OFFER_STATUS[offer.status];
 	const pendingCount = applicants.filter(
 		(a) => a.status === "applied",
@@ -169,6 +174,7 @@ export default function CenterJobOffer() {
 			await load();
 		} catch (e) {
 			console.error("Statut de l'offre :", e);
+			if (handlePlanLimitError(e)) return;
 			toast.error(
 				e?.code === "P0001" && e.message
 					? e.message
@@ -231,7 +237,8 @@ export default function CenterJobOffer() {
 			await load();
 		} catch (e) {
 			console.error("Candidature formateur :", e);
-			toast.error("La modification a échoué");
+			if (!handlePlanLimitError(e))
+				toast.error("La modification a échoué");
 		} finally {
 			setBusyApp(null);
 		}
@@ -276,10 +283,12 @@ export default function CenterJobOffer() {
 		action = {
 			label: offer.status === "draft" ? "Publier" : "Republier",
 			onPress: () => setStatus("published", "Offre publiée"),
-			disabled: !centerVerified,
-			note: centerVerified
-				? null
-				: "Vous pourrez publier dès que votre centre sera vérifié.",
+			disabled: !centerVerified || !canRecruit,
+			note: !centerVerified
+				? "Vous pourrez publier dès que votre centre sera vérifié."
+				: !canRecruit
+					? "La publication d'offres de formateur est réservée à l'offre Premium."
+					: null,
 		};
 
 	return (

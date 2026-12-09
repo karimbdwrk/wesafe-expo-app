@@ -44,6 +44,7 @@ import {
 } from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
+import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 /** Petit bouton d'action d'une invitation (Refuser / Accepter). */
 const InviteButton = ({
@@ -218,7 +219,11 @@ export default function TrainerSpace() {
 			}
 		} catch (e) {
 			console.error("Réponse à l'invitation :", e);
-			toast.error(e?.message || "Impossible de répondre à l'invitation");
+			// Limite du centre : le formateur ne peut pas changer l'offre du centre
+			if (!handlePlanLimitError(e, { withAction: false }))
+				toast.error(
+					e?.message || "Impossible de répondre à l'invitation",
+				);
 		} finally {
 			setRespondingId(null);
 		}

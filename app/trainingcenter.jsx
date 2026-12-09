@@ -6,7 +6,13 @@ import React from "react";
 import { Alert, ScrollView, View } from "react-native";
 import { useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { FileText, LifeBuoy, LogOut, UserPlus } from "lucide-react-native";
+import {
+	CreditCard,
+	FileText,
+	LifeBuoy,
+	LogOut,
+	UserPlus,
+} from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { FormSection, Hairline } from "@/components/FormKit";
@@ -19,6 +25,7 @@ import {
 	CENTER_STATUS,
 	countVerifiedCenterDocuments,
 } from "@/constants/trainingRequirements";
+import { getCenterPlan } from "@/constants/centerPlans";
 
 const initialsOf = (name = "") =>
 	name
@@ -191,6 +198,17 @@ export default function TrainingCenterSpace() {
 					icon={UserPlus}
 					title='Vos formateurs'
 					onPress={() => router.push("/centertrainers")}
+					last
+				/>
+			</FormSection>
+
+			<FormSection palette={palette} title='Abonnement'>
+				<ChoiceRow
+					palette={palette}
+					icon={CreditCard}
+					title={`Offre ${getCenterPlan(center?.subscription_status).label}`}
+					subtitle='Limites, offres et facturation'
+					onPress={() => router.push("/centersubscription")}
 					last
 				/>
 			</FormSection>
