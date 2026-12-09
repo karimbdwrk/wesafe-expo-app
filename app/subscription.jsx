@@ -3,13 +3,12 @@ import { useRouter, useFocusEffect } from "expo-router";
 import {
 	ScrollView,
 	ActivityIndicator,
-	Linking,
 	View,
 	Pressable,
 } from "react-native";
 import axios from "axios";
 import Constants from "expo-constants";
-import * as SecureStore from "expo-secure-store";
+import { openWebsite } from "@/utils/openWebsite";
 import { Text } from "@/components/ui/text";
 import {
 	AlertDialog,
@@ -44,10 +43,6 @@ import {
 	SELECT_SUBSCRIPTION_PLAN,
 	CANCEL_SUBSCRIPTION,
 } from "@/utils/activityEvents";
-
-const {
-	WEBSITE_URL = "https://wesafe-dashboard-gxat3vt1m-infowesafeapp-8042s-projects.vercel.app",
-} = Constants.expoConfig.extra;
 
 // accent : clé de token de couleur (constants/Colors.ts)
 const PLANS = [
@@ -132,8 +127,14 @@ const Pill = ({ palette, accent, label }) => (
 const PLAN_RANK = { standard: 0, standard_plus: 1, premium: 2 };
 
 const SubscriptionScreen = () => {
-	const { accessToken, userCompany, user, checkSubscription, refreshUser } =
-		useAuth();
+	const {
+		accessToken,
+		userCompany,
+		user,
+		checkSubscription,
+		refreshUser,
+		refreshToken,
+	} = useAuth();
 	const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 	const { getAll, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
@@ -166,16 +167,9 @@ const SubscriptionScreen = () => {
 	const [showCancelDialog, setShowCancelDialog] = useState(false);
 	const [cancelLoading, setCancelLoading] = useState(false);
 
-	const openWebsite = async (path = "/abonnements") => {
-		const refreshToken = await SecureStore.getItemAsync("refresh_token");
-		const base = `${WEBSITE_URL}${path}`;
-		if (accessToken && refreshToken) {
-			const hash = `#access_token=${accessToken}&refresh_token=${refreshToken}&token_type=bearer`;
-			await Linking.openURL(base + hash);
-		} else {
-			await Linking.openURL(base);
-		}
-	};
+	// Le site rouvre cet écran via « Retourner dans l'app »
+	const openSite = (path) =>
+		openWebsite(accessToken, path, { refreshToken, returnTo: "subscription" });
 
 	const handleCancel = async () => {
 		if (!activeSub?.stripe_subscription_id) return;
@@ -447,7 +441,7 @@ const SubscriptionScreen = () => {
 					</FieldNote>
 				}>
 				<Pressable
-					onPress={() => openWebsite("/dashboard/billing")}
+					onPress={() => openSite("/dashboard/billing")}
 					accessibilityRole='link'
 					style={({ pressed }) => ({
 						backgroundColor: pressed ? palette.muted20 : "transparent",
@@ -728,7 +722,7 @@ const SubscriptionScreen = () => {
 											interval,
 											action: isUpgrade ? "upgrade" : "select",
 										});
-										openWebsite("/dashboard/billing");
+										openSite("/dashboard/billing");
 									}}
 									accessibilityRole='button'
 									accessibilityHint='Ouvre le site wesafeapp.fr'

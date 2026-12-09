@@ -1,8 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { View, ScrollView, Linking } from "react-native";
+import { View, ScrollView } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import Constants from "expo-constants";
-import * as SecureStore from "expo-secure-store";
+import { openWebsite } from "@/utils/openWebsite";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -105,12 +104,8 @@ const StepRow = ({ palette, icon: IconCmp, title, subtitle, last }) => (
 	</View>
 );
 
-const {
-	WEBSITE_URL = "https://wesafe-dashboard-gxat3vt1m-infowesafeapp-8042s-projects.vercel.app",
-} = Constants.expoConfig.extra;
-
 const BuyCreditsScreen = () => {
-	const { user, userCompany, accessToken } = useAuth();
+	const { user, userCompany, accessToken, refreshToken } = useAuth();
 	const { getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 	const router = useRouter();
@@ -183,15 +178,10 @@ const BuyCreditsScreen = () => {
 
 	const openWebsite = async (source = "banner") => {
 		trackActivity(BUY_CREDITS, { source });
-		const refreshToken = await SecureStore.getItemAsync("refresh_token");
-		const base = `${WEBSITE_URL}/dashboard/billing`;
-		if (accessToken && refreshToken) {
-			await Linking.openURL(
-				`${base}#access_token=${accessToken}&refresh_token=${refreshToken}&token_type=bearer`,
-			);
-		} else {
-			await Linking.openURL(base);
-		}
+		await openWebsite(accessToken, "/dashboard/billing", {
+			refreshToken,
+			returnTo: "buycredits",
+		});
 	};
 
 	// ── Rendu

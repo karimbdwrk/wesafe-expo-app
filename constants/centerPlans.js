@@ -93,4 +93,4 @@ export const planLimitMessage = (error) => {
 
 /** Chemin du dashboard web pour choisir une offre centre. */
 export const CENTER_PLANS_WEB_PATH = "/abonnements?account=center";
-export const BILLING_WEB_PATH = "/dashboard/billing";
+export const BILLING_WEB_PATH = "/dashboard/abonnement-centre";

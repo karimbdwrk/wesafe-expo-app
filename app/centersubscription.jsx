@@ -231,7 +231,8 @@ const PlanCard = ({ palette, plan, interval, current, onChoose }) => {
 
 export default function CenterSubscription() {
 	const insets = useSafeAreaInsets();
-	const { role, accessToken, userTrainingCenter, refreshUser } = useAuth();
+	const { role, accessToken, userTrainingCenter, refreshUser, refreshToken } =
+		useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
@@ -283,7 +284,13 @@ export default function CenterSubscription() {
 
 	if (role && role !== "center") return <Redirect href='/tabs/(tabs)' />;
 
-	const choose = () => openWebsite(accessToken, CENTER_PLANS_WEB_PATH);
+	// Le site rouvre cet écran via « Retourner dans l'app »
+	const openSite = (path) =>
+		openWebsite(accessToken, path, {
+			refreshToken,
+			returnTo: "centersubscription",
+		});
+	const choose = () => openSite(CENTER_PLANS_WEB_PATH);
 
 	return (
 		<ScrollView
@@ -370,9 +377,7 @@ export default function CenterSubscription() {
 						icon={ExternalLink}
 						title='Gérer mon abonnement'
 						subtitle='Factures, changement d’offre, résiliation'
-						onPress={() =>
-							openWebsite(accessToken, BILLING_WEB_PATH)
-						}
+						onPress={() => openSite(BILLING_WEB_PATH)}
 						last
 					/>
 				</FormSection>
