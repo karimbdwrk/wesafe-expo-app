@@ -74,6 +74,8 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Le schéma
 
 **Ouvrir le site** : toujours via `openWebsite(accessToken, path, { refreshToken, returnTo })` (`utils/openWebsite.js`). Seul l'access token part dans le hash (jamais le refresh token : le site ouvre sa propre session) ; `returnTo` = route de l'app rouverte par le bouton « Retourner dans l'app » du site (`wesafe-app://<route>`).
 
+**Liens universels** (iOS `associatedDomains`, Android `intentFilters` dans `app.json`, reportés à la main dans `ios/WeSafeRecruitment/WeSafeRecruitment.entitlements` et `AndroidManifest.xml`) : `https://wesafeapp.fr/jobs/<id>` → `/job?id=`, `/formations/<id>` → `/training?id=`, `/formations?categorie=` → `/trainings?category=`. Traduction dans `app/+native-intent.tsx` ; fichiers de vérification servis par le dashboard (`/.well-known/…`, variables `APPLE_TEAM_ID` et `ANDROID_SHA256_CERT_FINGERPRINTS`). Nécessite un nouveau build natif.
+
 ### Temps réel & notifications
 
 - `NotificationsContext` : charge les 30 dernières `notifications` et s'abonne en Realtime au canal `user:<id>:notifications` (toast in-app + badge).

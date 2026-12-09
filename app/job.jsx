@@ -227,7 +227,7 @@ const JobScreen = () => {
 		const isNowApplied = await applyToJob(
 			user.id,
 			id,
-			company_id,
+			job?.company_id ?? company_id,
 			job.companies.name,
 			job.companies.email,
 			job.title,
@@ -255,7 +255,7 @@ const JobScreen = () => {
 			),
 		});
 		await createNotification({
-			recipientId: company_id,
+			recipientId: job?.company_id ?? company_id,
 			actorId: user.id,
 			type: "application_submitted",
 			title: "Candidature soumise",
@@ -324,7 +324,7 @@ const JobScreen = () => {
 	const palette = isDark ? Colors.dark : Colors.light;
 	const [companyExpanded, setCompanyExpanded] = useState(false);
 
-	const isOwner = role === "pro" && user?.id === company_id;
+	const isOwner = role === "pro" && user?.id === (job?.company_id ?? company_id);
 	const isSponsored =
 		job?.sponsorship_date && new Date(job.sponsorship_date) >= new Date();
 	const isVerifiedCompany =

@@ -29,7 +29,10 @@
         "NSLocationWhenInUseUsageDescription": "Cette application utilise votre position pour vous proposer des missions à proximité.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.aizensecu.wesafeapp"
+      "bundleIdentifier": "com.aizensecu.wesafeapp",
+      "associatedDomains": [
+        "applinks:wesafeapp.fr"
+      ]
     },
     "android": {
       "googleServicesFile": "./google-services.json",
@@ -42,7 +45,29 @@
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.aizensecu.wesafe"
+      "package": "com.aizensecu.wesafe",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "wesafeapp.fr",
+              "pathPrefix": "/jobs/"
+            },
+            {
+              "scheme": "https",
+              "host": "wesafeapp.fr",
+              "pathPrefix": "/formations"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
