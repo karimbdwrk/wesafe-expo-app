@@ -70,7 +70,9 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Le schéma
 
 **Edge Functions appelées** : auth/onboarding (`check-email-exists`, `send-signup-otp`, `verify-signup-otp`, `send-password-reset`, `send-candidate-welcome-email`, `send-company-validation-email`, `delete-account-notification`), téléphone (`send-phone-otp`, `verify-phone-otp` — Twilio Verify), QR (`generate-qr-token`, `verify-qr-token`), contrat (`send-contract-otp`, `verify-contract-otp`), emails (`send-application-email`, `send-application-selected-email`, `send-recruitment-status-email`, `send-job-confirmation-email`, `send-contact-email`, `send-subscription-confirmation-email`), abonnement (`cancel-subscription`), push (`store-push-token`, `send-notification`).
 
-**Services externes** : `geo.api.gouv.fr` (communes par code postal), `api-adresse.data.gouv.fr` (adresses), `restcountries.com` (nationalités), dashboard web Vercel (`WEBSITE_URL`) pour l'achat d'abonnements/crédits.
+**Services externes** : `geo.api.gouv.fr` (communes par code postal), `api-adresse.data.gouv.fr` (adresses), `restcountries.com` (nationalités), site/dashboard web `https://wesafeapp.fr` (`WEBSITE_URL`, projet `../wesafe-dashboard`, voir son `CLAUDE.md`) pour l'achat d'abonnements/crédits et la validation admin.
+
+**Ouvrir le site** : toujours via `openWebsite(accessToken, path, { refreshToken, returnTo })` (`utils/openWebsite.js`). Seul l'access token part dans le hash (jamais le refresh token : le site ouvre sa propre session) ; `returnTo` = route de l'app rouverte par le bouton « Retourner dans l'app » du site (`wesafe-app://<route>`).
 
 ### Temps réel & notifications
 
