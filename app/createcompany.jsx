@@ -4,17 +4,14 @@
  * L'entreprise est ensuite validée par l'équipe WeSafe.
  */
 import React, { useRef, useState } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	Pressable,
-	ScrollView,
-	View,
-} from "react-native";
+import { Pressable, View } from "react-native";
 import * as DocumentPicker from "expo-document-picker";
 import axios from "axios";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import { Check, FileText, Upload, X } from "lucide-react-native";
 import { toast } from "sonner-native";
 
@@ -315,13 +312,10 @@ const CreateCompany = () => {
 
 	return (
 		<>
-			<KeyboardAvoidingView
-				style={{ flex: 1, backgroundColor: palette.background }}
-				behavior={Platform.OS === "ios" ? "padding" : undefined}
-				keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-				<ScrollView
+			<KeyboardAvoidingContainer
+				style={{ backgroundColor: palette.background }}>
+				<KeyboardAwareScrollView
 					ref={scrollRef}
-					keyboardShouldPersistTaps='handled'
 					contentContainerStyle={{
 						paddingHorizontal: 20,
 						paddingTop: 20,
@@ -593,7 +587,7 @@ const CreateCompany = () => {
 							</FormSection>
 						)}
 					</StepBody>
-				</ScrollView>
+				</KeyboardAwareScrollView>
 
 				<StepFooter
 					palette={palette}
@@ -614,7 +608,7 @@ const CreateCompany = () => {
 					disabled={!!missing}
 					loading={submitting}
 				/>
-			</KeyboardAvoidingView>
+			</KeyboardAvoidingContainer>
 
 			{/* Feuille — Forme juridique */}
 			<Actionsheet

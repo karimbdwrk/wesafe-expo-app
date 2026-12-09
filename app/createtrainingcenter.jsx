@@ -4,8 +4,11 @@
  * renvoie vers l'accueil, qui guide vers l'envoi des 4 documents légaux.
  */
 import React, { useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, View } from "react-native";
+import { View } from "react-native";
 import { useRouter } from "expo-router";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import Constants from "expo-constants";
 import { toast } from "sonner-native";
 import { Check } from "lucide-react-native";
@@ -121,12 +124,9 @@ export default function CreateTrainingCenter() {
 	};
 
 	return (
-		<KeyboardAvoidingView
-			style={{ flex: 1, backgroundColor: palette.background }}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-			<ScrollView
-				keyboardShouldPersistTaps='handled'
+		<KeyboardAvoidingContainer
+			style={{ backgroundColor: palette.background }}>
+			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					paddingHorizontal: 20,
 					paddingTop: 20,
@@ -275,7 +275,7 @@ export default function CreateTrainingCenter() {
 						{error}
 					</FieldNote>
 				) : null}
-			</ScrollView>
+			</KeyboardAwareScrollView>
 
 			<BottomActionBar
 				palette={palette}
@@ -289,6 +289,6 @@ export default function CreateTrainingCenter() {
 				disabled={!canSubmit}
 				loading={submitting}
 			/>
-		</KeyboardAvoidingView>
+		</KeyboardAvoidingContainer>
 	);
 }

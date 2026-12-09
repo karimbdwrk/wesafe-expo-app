@@ -3,15 +3,12 @@
  * (taille, poids, langues, permis), récapitulatif.
  */
 import React, { useRef, useState } from "react";
-import {
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
-	View,
-	useWindowDimensions,
-} from "react-native";
+import { Platform, View, useWindowDimensions } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter } from "expo-router";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -275,13 +272,10 @@ const CreateProfile = () => {
 
 	return (
 		<>
-			<KeyboardAvoidingView
-				style={{ flex: 1, backgroundColor: palette.background }}
-				behavior={Platform.OS === "ios" ? "padding" : undefined}
-				keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
-				<ScrollView
+			<KeyboardAvoidingContainer
+				style={{ backgroundColor: palette.background }}>
+				<KeyboardAwareScrollView
 					ref={scrollRef}
-					keyboardShouldPersistTaps='handled'
 					contentContainerStyle={{
 						paddingHorizontal: 20,
 						paddingTop: 20,
@@ -595,7 +589,7 @@ const CreateProfile = () => {
 							</>
 						)}
 					</StepBody>
-				</ScrollView>
+				</KeyboardAwareScrollView>
 
 				<StepFooter
 					palette={palette}
@@ -614,7 +608,7 @@ const CreateProfile = () => {
 					disabled={!!missing}
 					loading={submitting}
 				/>
-			</KeyboardAvoidingView>
+			</KeyboardAvoidingContainer>
 
 			{/* Feuille — Date de naissance (iOS) */}
 			{Platform.OS === "ios" && (
