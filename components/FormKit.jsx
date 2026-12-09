@@ -339,3 +339,41 @@ export const CheckRow = ({
 		{!last && <Hairline palette={palette} inset={64} />}
 	</Pressable>
 );
+
+/** Ligne de choix unique (coche à droite). */
+export const RadioRow = ({ palette, label, selected, onPress, last }) => (
+	<View>
+		<Pressable
+			onPress={onPress}
+			accessibilityRole='radio'
+			accessibilityState={{ selected }}
+			style={({ pressed }) => ({
+				backgroundColor: pressed ? palette.muted20 : "transparent",
+			})}>
+			<View
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					minHeight: 52,
+					paddingHorizontal: 16,
+				}}>
+				<Text
+					style={{
+						flex: 1,
+						fontSize: 16,
+						lineHeight: 21,
+						fontFamily: selected
+							? "Inter_500Medium"
+							: "Inter_400Regular",
+						color: palette.text,
+					}}>
+					{label}
+				</Text>
+				{selected ? (
+					<Check size={20} color={palette.tint} strokeWidth={2.5} />
+				) : null}
+			</View>
+		</Pressable>
+		{!last && <Hairline palette={palette} />}
+	</View>
+);

@@ -9,6 +9,24 @@ import { MapPin, X } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import { FormRow, Hairline, RowInput } from "@/components/FormKit";
+import { departements } from "@/constants/departements";
+import { regions } from "@/constants/regions";
+
+/**
+ * Complète une adresse du champ avec le nom du département, la région et son
+ * code (colonnes department / region / region_code des profils et entreprises).
+ */
+export const withAdministrativeArea = (address) => {
+	if (!address) return null;
+	const dep = departements.find((d) => d.code === address.department_code);
+	const region = dep ? regions.find((r) => r.code === dep.codeRegion) : null;
+	return {
+		...address,
+		department: dep?.nom || null,
+		region: region?.nom || null,
+		region_code: region?.code || null,
+	};
+};
 
 /** Adresse au format du champ à partir de colonnes street/postcode/city… */
 export const addressFromRow = (row) =>
