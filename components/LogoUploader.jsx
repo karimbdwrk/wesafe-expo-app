@@ -1,5 +1,6 @@
 /**
- * Logo de l'entreprise (dashboard), sur le modèle de l'avatar du compte
+ * Logo d'une entreprise (dashboard) ou d'un centre de formation (« Mon
+ * centre » : table="training_centers"), sur le modèle de l'avatar du compte
  * candidat : carré arrondi (un logo n'est pas une personne et ses coins ne
  * doivent pas être rognés), initiales si pas de logo, pastille appareil photo,
  * voile de chargement pendant l'envoi, feuille de choix de la source.
@@ -11,6 +12,7 @@ import { useRouter } from "expo-router";
 
 import {
 	ActivityIndicator,
+	Alert,
 	View,
 	Image,
 	Modal,
@@ -107,9 +109,19 @@ const SourceRow = ({ palette, icon: IconCmp, title, subtitle, onPress }) => (
 	</Pressable>
 );
 
-const LogoUploader = ({ image }) => {
-	const { user, userCompany, accessToken, fetchCompanyFromSession } =
-		useAuth();
+const LogoUploader = ({
+	image,
+	// Table dont la ligne id = user.id reçoit logo_url
+	table = "companies",
+	name,
+	initialUrl,
+	sheetTitle = "Logo de l'entreprise",
+	noun = "de l'entreprise",
+	note = "Utilisez une image nette, de préférence sur fond blanc. Le logo apparaît sur vos offres et vos contrats.",
+	onUploaded,
+}) => {
+	const { user, userCompany, accessToken } = useAuth();
+	const ownerName = name ?? userCompany?.name;
 	const { update } = useDataContext();
 	const { setImage } = useImage();
 	const { isDark } = useTheme();
@@ -119,7 +131,9 @@ const LogoUploader = ({ image }) => {
 	const elevated = isDark ? Colors.dark.elevated : Colors.light.elevated;
 	const muted = isDark ? Colors.dark.muted : Colors.light.muted;
 
-	const [logoUrl, setLogoUrl] = useState(userCompany?.logo_url || null);
+	const [logoUrl, setLogoUrl] = useState(
+		(initialUrl !== undefined ? initialUrl : userCompany?.logo_url) || null,
+	);
 	const [loading, setLoading] = useState(false);
 	const [rawPhoto, setRawPhoto] = useState(null);
 	const [showCropModal, setShowCropModal] = useState(false);
@@ -177,12 +191,16 @@ const LogoUploader = ({ image }) => {
 			);
 			console.log("Response upload:", response.data);
 			const publicUrl = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}/${filename}`;
-			await update("companies", user.id, { logo_url: publicUrl });
+			await update(table, user.id, { logo_url: publicUrl });
 			setLogoUrl(publicUrl);
-			// await fetchCompanyFromSession();
 			setImage(null);
+			onUploaded?.(publicUrl);
 		} catch (error) {
 			console.error("Error upload:", error);
+			Alert.alert(
+				"Logo non enregistré",
+				"L'envoi de l'image a échoué. Vérifiez votre connexion et réessayez.",
+			);
 		} finally {
 			setLoading(false);
 		}
@@ -192,7 +210,7 @@ const LogoUploader = ({ image }) => {
 	const insets = useSafeAreaInsets();
 	const palette = isDark ? Colors.dark : Colors.light;
 	const [showSheet, setShowSheet] = useState(false);
-	const initials = getInitials(userCompany?.name);
+	const initials = getInitials(ownerName);
 
 	return (
 		<>
@@ -201,9 +219,7 @@ const LogoUploader = ({ image }) => {
 				pressedScale={0.95}
 				accessibilityRole='button'
 				accessibilityLabel={
-					logoUrl
-						? "Modifier le logo de l'entreprise"
-						: "Ajouter un logo"
+					logoUrl ? `Modifier le logo ${noun}` : "Ajouter un logo"
 				}
 				accessibilityState={{ busy: loading }}
 				style={{ width: LOGO_SIZE, height: LOGO_SIZE }}>
@@ -317,7 +333,7 @@ const LogoUploader = ({ image }) => {
 									fontFamily: "Inter_700Bold",
 									color: palette.text,
 								}}>
-								Logo de l'entreprise
+								{sheetTitle}
 							</Text>
 							<PressableScale
 								onPress={() => setShowSheet(false)}
@@ -366,11 +382,7 @@ const LogoUploader = ({ image }) => {
 								/>
 							</View>
 							<View style={{ paddingHorizontal: 4 }}>
-								<FieldNote palette={palette}>
-									Utilisez une image nette, de préférence sur
-									fond blanc. Le logo apparaît sur vos offres
-									et vos contrats.
-								</FieldNote>
+								<FieldNote palette={palette}>{note}</FieldNote>
 							</View>
 						</View>
 					</View>

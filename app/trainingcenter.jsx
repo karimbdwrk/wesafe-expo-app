@@ -17,7 +17,9 @@ import {
 import { Text } from "@/components/ui/text";
 import { FormSection, Hairline } from "@/components/FormKit";
 import { ChoiceRow } from "@/components/DocumentKit";
+import LogoUploader from "@/components/LogoUploader";
 import { useAuth } from "@/context/AuthContext";
+import { useImage } from "@/context/ImageContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import {
@@ -26,14 +28,6 @@ import {
 	countVerifiedCenterDocuments,
 } from "@/constants/trainingRequirements";
 import { getCenterPlan } from "@/constants/centerPlans";
-
-const initialsOf = (name = "") =>
-	name
-		.split(/\s+/)
-		.filter(Boolean)
-		.slice(0, 2)
-		.map((w) => w[0].toUpperCase())
-		.join("") || "?";
 
 const formatSiret = (v = "") =>
 	[v.slice(0, 3), v.slice(3, 6), v.slice(6, 9), v.slice(9, 14)]
@@ -85,7 +79,9 @@ const InfoLine = ({ palette, label, value, last }) => (
 export default function TrainingCenterSpace() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const { userTrainingCenter: center, signOut } = useAuth();
+	const { userTrainingCenter: center, signOut, refreshUser } = useAuth();
+	// Photo prise depuis l'écran /camera (feuille du logo)
+	const { image } = useImage();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
@@ -125,26 +121,20 @@ export default function TrainingCenterSpace() {
 			}}>
 			{/* Identité */}
 			<View style={{ alignItems: "center", gap: 10 }}>
-				<View
-					style={{
-						width: 88,
-						height: 88,
-						borderRadius: 22,
-						borderCurve: "continuous",
-						alignItems: "center",
-						justifyContent: "center",
-						backgroundColor: palette.info20,
-					}}>
-					<Text
-						style={{
-							fontSize: 30,
-							lineHeight: 36,
-							fontFamily: "Inter_700Bold",
-							color: palette.info,
-						}}>
-						{initialsOf(center?.name)}
-					</Text>
-				</View>
+				{center ? (
+					<View style={{ marginBottom: 6 }}>
+						<LogoUploader
+							image={image}
+							table='training_centers'
+							name={center.name}
+							initialUrl={center.logo_url}
+							sheetTitle='Logo du centre'
+							noun='du centre'
+							note='Utilisez une image nette, de préférence sur fond blanc. Le logo apparaît sur vos formations et sur la page publique de votre centre.'
+							onUploaded={refreshUser}
+						/>
+					</View>
+				) : null}
 				<Text
 					accessibilityRole='header'
 					style={{
