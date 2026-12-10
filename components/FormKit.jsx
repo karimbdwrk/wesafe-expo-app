@@ -4,7 +4,7 @@
  * soient pas recréés à chaque rendu (sinon perte du focus clavier).
  * Utilisées par updateprofile et curriculumvitae.
  */
-import React from "react";
+import React, { useRef } from "react";
 import { View, Pressable, TextInput, ActivityIndicator } from "react-native";
 import { ChevronRight, Check } from "lucide-react-native";
 
@@ -102,8 +102,18 @@ export const FormRow = ({
  * Champ texte sans bordure, aligné à gauche dans la colonne valeur.
  * Dans un KeyboardAwareScrollView, défile au-dessus du clavier au focus.
  */
-export const RowInput = ({ palette, inputRef, style, onFocus, ...props }) => {
+export const RowInput = ({
+	palette,
+	inputRef,
+	style,
+	onFocus,
+	onContentSizeChange,
+	...props
+}) => {
 	const keyboardAware = useKeyboardAware();
+	// Champ multiligne : sa hauteur suivie pendant la frappe (le bas du texte
+	// ne doit pas passer sous le clavier)
+	const lastHeight = useRef(0);
 	return (
 		<TextInput
 			ref={inputRef}
@@ -121,6 +131,15 @@ export const RowInput = ({ palette, inputRef, style, onFocus, ...props }) => {
 			onFocus={(e) => {
 				keyboardAware?.onInputFocus();
 				onFocus?.(e);
+			}}
+			onContentSizeChange={(e) => {
+				const h = e.nativeEvent.contentSize.height;
+				// Le champ grandit (nouvelle ligne) : garder son bas visible
+				if (props.multiline && h > lastHeight.current && lastHeight.current) {
+					keyboardAware?.onInputFocus();
+				}
+				lastHeight.current = h;
+				onContentSizeChange?.(e);
 			}}
 			{...props}
 		/>
