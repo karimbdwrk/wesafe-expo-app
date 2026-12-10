@@ -9,11 +9,11 @@ import React, { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
 	View,
 } from "react-native";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { Ban, Trash2 } from "lucide-react-native";
 import { toast } from "sonner-native";
@@ -224,17 +224,14 @@ export default function TrainingSession() {
 	}
 
 	return (
-		<KeyboardAvoidingView
-			style={{ flex: 1, backgroundColor: palette.background }}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+		<KeyboardAvoidingContainer
+			style={{ backgroundColor: palette.background }}>
 			<Stack.Screen
 				options={{
 					headerTitle: isEdit ? "Session" : "Nouvelle session",
 				}}
 			/>
-			<ScrollView
-				keyboardShouldPersistTaps='handled'
+			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					paddingHorizontal: 20,
 					paddingTop: 20,
@@ -368,7 +365,7 @@ export default function TrainingSession() {
 						{error}
 					</FieldNote>
 				) : null}
-			</ScrollView>
+			</KeyboardAwareScrollView>
 
 			{!readOnly ? (
 				<BottomActionBar
@@ -379,6 +376,6 @@ export default function TrainingSession() {
 					loading={submitting}
 				/>
 			) : null}
-		</KeyboardAvoidingView>
+		</KeyboardAvoidingContainer>
 	);
 }

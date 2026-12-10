@@ -6,11 +6,11 @@
 import React, { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
 	View,
 } from "react-native";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { toast } from "sonner-native";
 
@@ -187,17 +187,14 @@ export default function TrainerJobOfferForm() {
 	}
 
 	return (
-		<KeyboardAvoidingView
-			style={{ flex: 1, backgroundColor: palette.background }}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+		<KeyboardAvoidingContainer
+			style={{ backgroundColor: palette.background }}>
 			<Stack.Screen
 				options={{
 					headerTitle: isEdit ? "Modifier l'offre" : "Nouvelle offre",
 				}}
 			/>
-			<ScrollView
-				keyboardShouldPersistTaps='handled'
+			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					paddingHorizontal: 20,
 					paddingTop: 20,
@@ -317,7 +314,7 @@ export default function TrainerJobOfferForm() {
 						{error}
 					</FieldNote>
 				) : null}
-			</ScrollView>
+			</KeyboardAwareScrollView>
 
 			<BottomActionBar
 				palette={palette}
@@ -343,6 +340,6 @@ export default function TrainerJobOfferForm() {
 				title='Spécialités'
 				onClose={() => setSheetOpen(false)}
 			/>
-		</KeyboardAvoidingView>
+		</KeyboardAvoidingContainer>
 	);
 }

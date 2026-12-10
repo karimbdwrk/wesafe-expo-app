@@ -4,13 +4,10 @@
  * depuis sa fiche (centertraining), une fois les sessions ajoutées.
  */
 import React, { useEffect, useState } from "react";
-import {
-	ActivityIndicator,
-	KeyboardAvoidingView,
-	Platform,
-	ScrollView,
-	View,
-} from "react-native";
+import { ActivityIndicator, View } from "react-native";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { toast } from "sonner-native";
 
@@ -219,10 +216,8 @@ export default function TrainingForm() {
 	}
 
 	return (
-		<KeyboardAvoidingView
-			style={{ flex: 1, backgroundColor: palette.background }}
-			behavior={Platform.OS === "ios" ? "padding" : undefined}
-			keyboardVerticalOffset={Platform.OS === "ios" ? 100 : 0}>
+		<KeyboardAvoidingContainer
+			style={{ backgroundColor: palette.background }}>
 			<Stack.Screen
 				options={{
 					headerTitle: isEdit
@@ -230,8 +225,7 @@ export default function TrainingForm() {
 						: "Nouvelle formation",
 				}}
 			/>
-			<ScrollView
-				keyboardShouldPersistTaps='handled'
+			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					paddingHorizontal: 20,
 					paddingTop: 20,
@@ -412,7 +406,7 @@ export default function TrainingForm() {
 						{error}
 					</FieldNote>
 				) : null}
-			</ScrollView>
+			</KeyboardAwareScrollView>
 
 			<BottomActionBar
 				palette={palette}
@@ -437,6 +431,6 @@ export default function TrainingForm() {
 				onSelect={selectCategory}
 				onClose={() => setSheetOpen(false)}
 			/>
-		</KeyboardAvoidingView>
+		</KeyboardAvoidingContainer>
 	);
 }
