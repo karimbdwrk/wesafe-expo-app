@@ -1,6 +1,7 @@
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import {
 	View,
+	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -37,23 +38,42 @@ const SignInScreen = () => {
 	const cardYRef = useRef(0);
 	const passwordRef = useRef(null);
 
-	const scrollToEmail = () => {
-		setTimeout(() => {
+	const keyboardSubRef = useRef(null);
+
+	// Lance `scroll` une fois le clavier affiché (la zone visible a alors
+	// rétréci) ; tout de suite s'il est déjà ouvert.
+	const afterKeyboard = (scroll) => {
+		const run = () =>
+			setTimeout(scroll, Platform.OS === "android" ? 80 : 0);
+		keyboardSubRef.current?.remove();
+		keyboardSubRef.current = null;
+		if (Keyboard.isVisible()) {
+			run();
+			return;
+		}
+		keyboardSubRef.current = Keyboard.addListener("keyboardDidShow", () => {
+			keyboardSubRef.current?.remove();
+			keyboardSubRef.current = null;
+			run();
+		});
+	};
+
+	useEffect(() => () => keyboardSubRef.current?.remove(), []);
+
+	const scrollToEmail = () =>
+		afterKeyboard(() =>
 			scrollViewRef.current?.scrollTo({
 				y: Math.max(0, cardYRef.current - 40),
 				animated: true,
-			});
-		}, 50);
-	};
+			}),
+		);
 
-	const scrollToPassword = () => {
-		setTimeout(() => {
-			scrollViewRef.current?.scrollTo({
-				y: Math.max(0, cardYRef.current + 60),
-				animated: true,
-			});
-		}, 50);
-	};
+	// Mot de passe : défiler jusqu'en bas pour garder les champs et le
+	// bouton « Se connecter » au-dessus du clavier.
+	const scrollToPassword = () =>
+		afterKeyboard(() =>
+			scrollViewRef.current?.scrollToEnd({ animated: true }),
+		);
 	const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 
 	const [email, setEmail] = useState("");
