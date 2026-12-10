@@ -463,6 +463,10 @@ export default function TabLayout({ theme = "light" }) {
 					name='tab3'
 					options={{
 						title: "Last Minute",
+						// Orange Last Minute quand l'onglet est sélectionné
+						tabBarActiveTintColor: isDark
+							? Colors.dark.warning
+							: Colors.light.warning,
 						tabBarIcon: ({ color }) => (
 							<Zap color={color} size={24} strokeWidth={2} />
 						),

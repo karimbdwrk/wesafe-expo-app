@@ -38,7 +38,10 @@ const TabItem = ({
 	const iconStyle = useAnimatedStyle(() => ({
 		transform: [{ scale: scale.value }],
 	}));
-	const color = focused ? palette.tint : palette.muted;
+	// Couleur active propre à l'onglet (ex. orange Last Minute), sinon violet
+	const color = focused
+		? options.tabBarActiveTintColor || palette.tint
+		: palette.muted;
 	const label = options.title ?? route.name;
 
 	return (
