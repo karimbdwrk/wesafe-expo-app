@@ -53,6 +53,7 @@ import {
 	Paperclip,
 	CalendarDays,
 	Briefcase,
+	Presentation,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -209,7 +210,7 @@ const getDocInfo = (category, typeCode) => {
 /* ------------------------------------------------------------------ */
 
 const ProDocs = () => {
-	const { user, accessToken } = useAuth();
+	const { user, accessToken, isTrainer } = useAuth();
 	const { trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 	const router = useRouter();
@@ -890,6 +891,70 @@ const ProDocs = () => {
 								);
 							})}
 						</HStack>
+					)}
+					{/* Métier « Formateur » sans Espace formateur : les spécialités
+					    (vérifiées par catégorie) se déclarent là-bas */}
+					{jobCategories.includes("formateur") && !isTrainer && (
+						<Pressable
+							onPress={() => router.push("/trainerspace")}
+							accessibilityRole='button'
+							accessibilityLabel='Déclarer vos spécialités dans l’Espace formateur'>
+							{({ pressed }) => (
+								<HStack
+									space='md'
+									style={{
+										alignItems: "center",
+										padding: 14,
+										borderRadius: 12,
+										opacity: pressed ? 0.7 : 1,
+										backgroundColor: isDark
+											? Colors.dark.info20
+											: Colors.light.info20,
+									}}>
+									<Icon
+										as={Presentation}
+										size='md'
+										style={{
+											color: isDark
+												? Colors.dark.info
+												: Colors.light.info,
+										}}
+									/>
+									<VStack style={{ flex: 1, gap: 2 }}>
+										<Text
+											style={{
+												fontWeight: "600",
+												fontSize: 15,
+												color: isDark
+													? Colors.dark.text
+													: Colors.light.text,
+											}}>
+											Déclarez vos spécialités
+										</Text>
+										<Text
+											size='sm'
+											style={{
+												color: isDark
+													? Colors.dark.muted
+													: Colors.light.muted,
+											}}>
+											SSIAP, SST, APS… Faites-les vérifier
+											dans l’Espace formateur pour être
+											recruté par les centres.
+										</Text>
+									</VStack>
+									<Icon
+										as={ChevronRight}
+										size='sm'
+										style={{
+											color: isDark
+												? Colors.dark.muted
+												: Colors.light.muted,
+										}}
+									/>
+								</HStack>
+							)}
+						</Pressable>
 					)}
 				</VStack>
 
