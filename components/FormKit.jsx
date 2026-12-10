@@ -47,7 +47,14 @@ export const FormSection = ({ palette, title, footer, children }) => (
 		) : null}
 		<View style={groupCard(palette)}>{children}</View>
 		{footer ? (
-			<View style={{ marginTop: 8, marginHorizontal: 4 }}>{footer}</View>
+			<View style={{ marginTop: 8, marginHorizontal: 4 }}>
+				{/* Un texte nu dans une View fait planter React Native */}
+				{typeof footer === "string" ? (
+					<FieldNote palette={palette}>{footer}</FieldNote>
+				) : (
+					footer
+				)}
+			</View>
 		) : null}
 	</View>
 );
