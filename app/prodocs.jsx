@@ -1270,24 +1270,28 @@ const ProDocs = () => {
 					accessibilityRole='button'
 					style={({ pressed }) => ({
 						alignSelf: "center",
-						flexDirection: "row",
-						alignItems: "center",
-						gap: 8,
-						paddingVertical: 12,
-						paddingHorizontal: 16,
 						opacity: pressed || isArchiving ? 0.5 : 1,
 					})}>
-					{isArchiving ? (
-						<ActivityIndicator size='small' color={palette.danger} />
-					) : null}
-					<Text
+					<View
 						style={{
-							fontSize: 16,
-							fontFamily: "Inter_500Medium",
-							color: palette.danger,
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 8,
+							paddingVertical: 12,
+							paddingHorizontal: 16,
 						}}>
-						{isArchiving ? "Suppression…" : "Supprimer ce document"}
-					</Text>
+						{isArchiving ? (
+							<ActivityIndicator size='small' color={palette.danger} />
+						) : null}
+						<Text
+							style={{
+								fontSize: 16,
+								fontFamily: "Inter_500Medium",
+								color: palette.danger,
+							}}>
+							{isArchiving ? "Suppression…" : "Supprimer ce document"}
+						</Text>
+					</View>
 				</Pressable>
 			</>
 		);
