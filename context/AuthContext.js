@@ -82,7 +82,7 @@ export const AuthProvider = ({ children }) => {
 	const fetchProfileFromSession = async (userId, token) => {
 		try {
 			const res = await axios.get(
-				`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=*,procards(*)`,
+				`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=*`,
 				{
 					headers: {
 						apikey: SUPABASE_API_KEY,
