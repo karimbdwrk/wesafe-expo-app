@@ -4,7 +4,13 @@
  * vue caméra avec cadre guide, barre d'action fixe.
  */
 import React from "react";
-import { Image, Pressable, View, useWindowDimensions } from "react-native";
+import {
+	Image,
+	Platform,
+	Pressable,
+	View,
+	useWindowDimensions,
+} from "react-native";
 import { CameraView } from "expo-camera";
 import Animated, {
 	useAnimatedStyle,
@@ -101,16 +107,22 @@ export const DocumentStatusChip = ({ palette, status }) => {
 	return (
 		<View
 			style={{
+				// Ne jamais se laisser comprimer par le titre de la ligne
+				flexShrink: 0,
 				paddingHorizontal: 8,
 				paddingVertical: 3,
 				borderRadius: 999,
 				backgroundColor: palette[`${tone}20`],
 			}}>
 			<Text
+				numberOfLines={1}
 				style={{
 					fontSize: 12,
 					lineHeight: 16,
-					letterSpacing: 0.1,
+					// Android sous-estime la largeur d'un texte en police
+					// personnalisée avec letterSpacing : le dernier mot passait
+					// à la ligne et disparaissait (« À » au lieu de « À ajouter »).
+					letterSpacing: Platform.OS === "ios" ? 0.1 : 0,
 					fontFamily: "Inter_600SemiBold",
 					color: palette[tone],
 				}}>
