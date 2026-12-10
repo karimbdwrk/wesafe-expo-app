@@ -2,6 +2,8 @@
  * Statistiques de l'accueil du centre de formation, sur le modèle de l'accueil
  * entreprise (HomeChartsProMini) : 4 chiffres clés et courbe des demandes
  * d'inscription par période. La RLS limite les données au centre connecté.
+ * Réservé aux offres Plus et Premium : en Standard, carte verrouillée qui
+ * renvoie vers les offres.
  */
 import React, { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -11,6 +13,7 @@ import {
 	ChartNoAxesCombined,
 	Inbox,
 	ChartPie,
+	Lock,
 	UserCheck,
 } from "lucide-react-native";
 
@@ -25,6 +28,9 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { createSupabaseClient } from "@/lib/supabase";
+import { Text } from "@/components/ui/text";
+import PressableScale from "@/components/PressableScale";
+import { centerHasStats } from "@/constants/centerPlans";
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
@@ -61,19 +67,72 @@ const StatsSkeleton = ({ palette }) => {
 	);
 };
 
+/** Offre Standard : aperçu de ce que débloquent les statistiques. */
+const LockedStats = ({ palette, onPress }) => (
+	<View
+		style={{
+			padding: 16,
+			gap: 12,
+			borderRadius: 12,
+			borderCurve: "continuous",
+			borderWidth: 1,
+			borderColor: palette.border,
+			backgroundColor: palette.cardBackground,
+		}}>
+		<View style={{ flexDirection: "row", gap: 12 }}>
+			<Lock size={20} color={palette.tint} style={{ marginTop: 1 }} />
+			<View style={{ flex: 1, gap: 4 }}>
+				<Text
+					style={{
+						fontSize: 15,
+						lineHeight: 20,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
+					}}>
+					Statistiques disponibles en Plus et Premium
+				</Text>
+				<Text style={{ fontSize: 14, lineHeight: 20, color: palette.muted }}>
+					Suivez vos demandes d'inscription, le remplissage de vos sessions et
+					vos inscrits confirmés, mois par mois.
+				</Text>
+			</View>
+		</View>
+		<PressableScale
+			onPress={onPress}
+			accessibilityRole='button'
+			style={{
+				height: 44,
+				borderRadius: 10,
+				alignItems: "center",
+				justifyContent: "center",
+				backgroundColor: palette.tint,
+			}}>
+			<Text
+				style={{
+					fontSize: 15,
+					fontFamily: "Inter_600SemiBold",
+					color: "#FFFFFF",
+				}}>
+				Voir les offres
+			</Text>
+		</PressableScale>
+	</View>
+);
+
 export default function HomeChartsCenter({ refreshKey = 0 }) {
 	const router = useRouter();
 	const { accessToken, userTrainingCenter: center } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
+	const unlocked = centerHasStats(center?.subscription_status);
 	const [loading, setLoading] = useState(true);
 	const [trainings, setTrainings] = useState([]);
 	const [bookings, setBookings] = useState([]);
 	const [period, setPeriod] = useState("6M");
 
 	const load = useCallback(async () => {
-		if (!accessToken || !center?.id) return;
+		if (!unlocked || !accessToken || !center?.id) return;
 		const supabase = createSupabaseClient(accessToken);
 		const [trainingsRes, bookingsRes] = await Promise.all([
 			supabase
@@ -93,7 +152,7 @@ export default function HomeChartsCenter({ refreshKey = 0 }) {
 		setTrainings(trainingsRes.data || []);
 		setBookings(bookingsRes.data || []);
 		setLoading(false);
-	}, [accessToken, center?.id]);
+	}, [unlocked, accessToken, center?.id]);
 
 	useFocusEffect(
 		useCallback(() => {
@@ -153,7 +212,12 @@ export default function HomeChartsCenter({ refreshKey = 0 }) {
 				icon={ChartNoAxesCombined}
 				subtitle='Formations, sessions et inscriptions'
 			/>
-			{loading ? (
+			{!unlocked ? (
+				<LockedStats
+					palette={palette}
+					onPress={() => router.push("/centersubscription")}
+				/>
+			) : loading ? (
 				<StatsSkeleton palette={palette} />
 			) : (
 				<>
