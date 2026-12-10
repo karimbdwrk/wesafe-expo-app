@@ -101,7 +101,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Onboarding `createprofile` (identité, commune via code postal, taille/poids, permis, langues)
 - Espace `account` : **QR code personnel** auto-renouvelé toutes les 30 s (scanné par les pros), avatar
 - Profil `updateprofile` (dont vérification téléphone par SMS Twilio, ancien militaire)
-- Documents : pièce d'identité (CNI/passeport recto-verso + nationalité), sécurité sociale (carte Vitale / attestation + numéro), documents pro `prodocs` (carte CNAPS, diplômes, certifications → validation par l'admin), cartes pro / diplôme SSIAP (`addprocard`, `procards`)
+- Documents : pièce d'identité (CNI/passeport recto-verso + nationalité), sécurité sociale (carte Vitale / attestation + numéro), documents pro `prodocs` (carte CNAPS, diplômes, certifications, métiers → validation par l'admin ; remplace les anciens écrans `procards` / `addprocard`, supprimés)
 - CV / expériences (`curriculumvitae`)
 - Recherche d'offres (accueil + `tab2`/`JobsList` avec filtres), offres **Last Minute**, détail `job`, wishlist, candidature
 - Formations : onglet `tab4` (catalogue `TrainingsCatalog`), section d'accueil `TrainingsSuggestions` (sessions près de chez soi, bandeau « recyclage à prévoir » quand une carte CNAPS / SSIAP / SST expire sous 90 jours — `utils/candidateTrainings.js`, calculé dans l'app)

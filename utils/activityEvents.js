@@ -42,8 +42,6 @@ export const SUBMIT_SOCIAL_SECURITY_DOCUMENT =
 export const SUBMIT_PRODOC = "submit_prodoc";
 
 // ─── Pro Cards ────────────────────────────────────────────────────────────────
-export const CREATE_PROCARD = "create_procard";
-export const DELETE_PROCARD = "delete_procard";
 
 // ─── CV / Expériences ─────────────────────────────────────────────────────────
 export const EXPERIENCE_CREATED = "experience_created";

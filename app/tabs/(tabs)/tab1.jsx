@@ -1451,7 +1451,7 @@ export default function Tab1() {
 						{/* Offres last minute suggérées */}
 						<LastMinuteJobs />
 
-						{/* Offres suggérées (procards + localisation) */}
+						{/* Offres suggérées (métiers + localisation) */}
 						<SuggestedJobs />
 
 

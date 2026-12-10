@@ -692,18 +692,6 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
-								name='procards'
-								options={{ headerShown: true }}
-							/>
-							<Stack.Screen
-								name='procard'
-								options={{ headerShown: true }}
-							/>
-							<Stack.Screen
-								name='addprocard'
-								options={{ headerShown: true }}
-							/>
-							<Stack.Screen
 								name='applications'
 								options={{
 									headerShown: true,
