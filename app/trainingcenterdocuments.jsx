@@ -1,5 +1,5 @@
 /**
- * Documents légaux du centre de formation : NDA, K-bis, URSSAF, RC pro.
+ * Documents légaux du centre de formation : NDA, K-BIS, URSSAF, RC PRO.
  * Liste avec statut de chaque pièce ; un toucher ouvre l'envoi / le détail.
  */
 import React, { useCallback } from "react";

@@ -13,7 +13,7 @@ export const TRAINING_DOCUMENTS_BUCKET = "training-documents";
  * Documents génériques du centre, vérifiés une seule fois (pas par formation).
  * - needsIssuedAt : date d'émission obligatoire (URSSAF : validité 6 mois,
  *   l'échéance est calculée en base).
- * - needsExpiresAt : date de fin de validité à saisir (attestation RC pro).
+ * - needsExpiresAt : date de fin de validité à saisir (attestation RC PRO).
  */
 export const CENTER_DOCUMENTS = [
 	{
@@ -27,8 +27,8 @@ export const CENTER_DOCUMENTS = [
 	},
 	{
 		code: "kbis",
-		label: "Extrait K-bis",
-		shortLabel: "K-bis",
+		label: "Extrait K-BIS",
+		shortLabel: "K-BIS",
 		description: "Extrait d'immatriculation au RCS de moins de 3 mois.",
 		needsIssuedAt: true,
 		needsExpiresAt: false,
@@ -44,8 +44,8 @@ export const CENTER_DOCUMENTS = [
 	},
 	{
 		code: "rc_pro",
-		label: "Attestation d'assurance RC pro",
-		shortLabel: "RC pro",
+		label: "Attestation d'assurance RC PRO",
+		shortLabel: "RC PRO",
 		description:
 			"Attestation de responsabilité civile professionnelle en cours de validité.",
 		needsIssuedAt: false,

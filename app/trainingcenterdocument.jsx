@@ -87,7 +87,7 @@ export default function TrainingCenterDocument() {
 		else if (type === "urssaf" && issuedAt < monthsAgo(6))
 			dateError = "L'attestation URSSAF doit dater de moins de 6 mois.";
 		else if (type === "kbis" && issuedAt < monthsAgo(3))
-			dateError = "L'extrait K-bis doit dater de moins de 3 mois.";
+			dateError = "L'extrait K-BIS doit dater de moins de 3 mois.";
 	}
 	if (def.needsExpiresAt && expiresAt && expiresAt <= today) {
 		dateError = "La date de fin de validité doit être dans le futur.";
