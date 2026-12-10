@@ -2,12 +2,14 @@
  * Accueil du centre de formation (phase 1) : statut du compte, avancement des
  * documents légaux, accès au catalogue de formations et aux formateurs.
  */
-import React, { useCallback, useState } from "react";
-import { RefreshControl, ScrollView, View } from "react-native";
+import React, { useCallback, useEffect, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, View } from "react-native";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import {
+	BadgeCheck,
 	Ban,
 	BookOpen,
 	Briefcase,
@@ -17,6 +19,7 @@ import {
 	CreditCard,
 	FileText,
 	UserPlus,
+	X,
 	XCircle,
 } from "lucide-react-native";
 
@@ -28,6 +31,7 @@ import {
 	DocumentStatusChip,
 } from "@/components/DocumentKit";
 import PressableScale from "@/components/PressableScale";
+import HomeChartsCenter from "@/components/HomeChartsCenter";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -98,6 +102,9 @@ const bannerFor = (center, verifiedCount, total) => {
 	};
 };
 
+// Carte « Centre vérifié » fermée par l'utilisateur (une fois par centre)
+const verifiedBannerKey = (id) => `@wesafe_center_verified_banner_dismissed:${id}`;
+
 const pendingCount = (center) =>
 	CENTER_DOCUMENTS.filter(
 		(d) =>
@@ -114,6 +121,8 @@ export default function HomeCenter() {
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 	const [refreshing, setRefreshing] = useState(false);
+	// Incrémenté au tirer-pour-rafraîchir : recharge les statistiques
+	const [statsKey, setStatsKey] = useState(0);
 	const [pendingBookings, setPendingBookings] = useState(0);
 
 	// Demandes d'inscription à traiter (la RLS limite aux sessions du centre)
@@ -140,6 +149,26 @@ export default function HomeCenter() {
 	// Activité (réservations, formations, formateurs) : centre validé uniquement
 	const isVerified = center?.status === "verified";
 	const BannerIcon = banner.icon;
+	// Centre vérifié avec un dossier complet : badge à côté du nom, et la carte
+	// « Centre vérifié » ne s'affiche que tant qu'elle n'a pas été fermée
+	const fullyVerified = isVerified && verifiedCount === total;
+	// null = lecture en cours (on n'affiche rien pour éviter un flash)
+	const [bannerDismissed, setBannerDismissed] = useState(null);
+
+	useEffect(() => {
+		if (!center?.id) return;
+		AsyncStorage.getItem(verifiedBannerKey(center.id))
+			.then((v) => setBannerDismissed(v === "1"))
+			.catch(() => setBannerDismissed(false));
+	}, [center?.id]);
+
+	const dismissVerifiedBanner = () => {
+		setBannerDismissed(true);
+		if (center?.id)
+			AsyncStorage.setItem(verifiedBannerKey(center.id), "1").catch(() => {});
+	};
+
+	const showBanner = !fullyVerified || bannerDismissed === false;
 
 	return (
 		<ScrollView
@@ -156,6 +185,7 @@ export default function HomeCenter() {
 					tintColor={palette.tint}
 					onRefresh={async () => {
 						setRefreshing(true);
+						setStatsKey((k) => k + 1);
 						await Promise.all([
 							refreshUser(),
 							loadPendingBookings(),
@@ -173,24 +203,36 @@ export default function HomeCenter() {
 					}}>
 					Bonjour
 				</Text>
-				<Text
-					accessibilityRole='header'
-					numberOfLines={2}
-					style={{
-						fontSize: 28,
-						lineHeight: 33,
-						letterSpacing: -0.6,
-						fontFamily: "Inter_700Bold",
-						color: palette.text,
-					}}>
-					{center?.name || "Votre centre"}
-				</Text>
+				<View
+					style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+					<Text
+						accessibilityRole='header'
+						numberOfLines={2}
+						style={{
+							flexShrink: 1,
+							fontSize: 28,
+							lineHeight: 33,
+							letterSpacing: -0.6,
+							fontFamily: "Inter_700Bold",
+							color: palette.text,
+						}}>
+						{center?.name || "Votre centre"}
+					</Text>
+					{fullyVerified ? (
+						<BadgeCheck
+							size={24}
+							color={palette.tint}
+							accessibilityLabel='Centre vérifié'
+						/>
+					) : null}
+				</View>
 			</View>
 
 			{/* État du compte */}
+			{showBanner ? (
 			<Animated.View
 				entering={FadeIn.duration(200)}
-				accessible
+				exiting={FadeOut.duration(200)}
 				accessibilityLabel={`${banner.title}. ${banner.message}`}
 				style={{
 					borderRadius: 12,
@@ -205,7 +247,7 @@ export default function HomeCenter() {
 						color={palette[banner.tone === "muted" ? "text" : banner.tone]}
 						style={{ marginTop: 1 }}
 					/>
-					<View style={{ flex: 1, gap: 4 }}>
+					<View style={{ flex: 1, gap: 4, paddingRight: fullyVerified ? 24 : 0 }}>
 						<Text
 							style={{
 								fontSize: 15,
@@ -215,6 +257,16 @@ export default function HomeCenter() {
 							}}>
 							{banner.title}
 						</Text>
+						{fullyVerified ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+								}}>
+								Le badge à côté de votre nom le rappellera.
+							</Text>
+						) : null}
 						<Text
 							style={{
 								fontSize: 14,
@@ -257,42 +309,69 @@ export default function HomeCenter() {
 						</Text>
 					</PressableScale>
 				) : null}
+				{fullyVerified ? (
+					<Pressable
+						onPress={dismissVerifiedBanner}
+						accessibilityRole='button'
+						accessibilityLabel='Fermer'
+						hitSlop={12}
+						style={{ position: "absolute", top: 12, right: 12 }}>
+						<View
+							style={{
+								width: 28,
+								height: 28,
+								borderRadius: 14,
+								alignItems: "center",
+								justifyContent: "center",
+							}}>
+							<X size={18} color={palette.muted} />
+						</View>
+					</Pressable>
+				) : null}
 			</Animated.View>
+			) : null}
 
-			{/* Documents */}
-			<FormSection
-				palette={palette}
-				title={`Documents légaux · ${verifiedCount}/${total}`}>
-				{CENTER_DOCUMENTS.map((def, i) => {
-					const doc = getCurrentCenterDocument(documents, def.code);
-					return (
-						<ChoiceRow
-							key={def.code}
-							palette={palette}
-							icon={FileText}
-							tone={
-								doc
-									? DOC_STATUS[doc.status]?.tone || "muted"
-									: "tint"
-							}
-							title={def.shortLabel}
-							trailing={
-								<DocumentStatusChip
-									palette={palette}
-									status={doc?.status}
-								/>
-							}
-							onPress={() =>
-								router.push({
-									pathname: "/trainingcenterdocument",
-									params: { type: def.code },
-								})
-							}
-							last={i === total - 1}
-						/>
-					);
-				})}
-			</FormSection>
+			{/* Documents : masqués une fois le centre vérifié et le dossier complet
+			    (ils restent dans « Mon centre » ; ils réapparaissent si un
+			    document est à renouveler) */}
+			{isVerified && verifiedCount === total ? null : (
+				<FormSection
+					palette={palette}
+					title={`Documents légaux · ${verifiedCount}/${total}`}>
+					{CENTER_DOCUMENTS.map((def, i) => {
+						const doc = getCurrentCenterDocument(documents, def.code);
+						return (
+							<ChoiceRow
+								key={def.code}
+								palette={palette}
+								icon={FileText}
+								tone={
+									doc
+										? DOC_STATUS[doc.status]?.tone || "muted"
+										: "tint"
+								}
+								title={def.shortLabel}
+								trailing={
+									<DocumentStatusChip
+										palette={palette}
+										status={doc?.status}
+									/>
+								}
+								onPress={() =>
+									router.push({
+										pathname: "/trainingcenterdocument",
+										params: { type: def.code },
+									})
+								}
+								last={i === total - 1}
+							/>
+						);
+					})}
+				</FormSection>
+			)}
+
+			{/* Statistiques (comme l'accueil entreprise) : centre validé uniquement */}
+			{isVerified ? <HomeChartsCenter refreshKey={statsKey} /> : null}
 
 			{/* Catalogue et équipe */}
 			<FormSection

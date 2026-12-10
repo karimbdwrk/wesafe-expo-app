@@ -67,7 +67,7 @@ const MONTH_LABELS = [
 const DAY_LABELS = ["Dim", "Lun", "Mar", "Mer", "Jeu", "Ven", "Sam"];
 
 // Génère les buckets selon la période choisie
-const buildBuckets = (period) => {
+export const buildBuckets = (period) => {
 	const now = new Date();
 	const buckets = [];
 
