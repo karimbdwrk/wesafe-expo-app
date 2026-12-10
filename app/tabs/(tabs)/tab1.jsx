@@ -1445,14 +1445,15 @@ export default function Tab1() {
 						{/* À faire : candidatures actives (masqué s'il n'y a rien) */}
 						<ApplicationsBlock />
 
+						{/* Formations : recyclages à prévoir + sessions près de chez soi */}
+						<TrainingsSuggestions />
+
 						{/* Offres last minute suggérées */}
 						<LastMinuteJobs />
 
 						{/* Offres suggérées (procards + localisation) */}
 						<SuggestedJobs />
 
-						{/* Formations : prochaines sessions ouvertes */}
-						<TrainingsSuggestions />
 
 						{/* Stats */}
 						{/* <HStack space='md' style={{ width: "100%" }}>

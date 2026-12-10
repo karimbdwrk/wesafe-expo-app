@@ -114,7 +114,7 @@ const LastMinuteJobs = () => {
 				icon={Zap}
 				accent='warning'
 				subtitle={contextLine}
-				onAction={() => router.push("lastminute")}
+				onAction={() => router.navigate("/tabs/(tabs)/tab3")}
 			/>
 
 			{loading ? (

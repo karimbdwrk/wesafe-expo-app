@@ -64,6 +64,8 @@ import {
 	Info,
 	Settings,
 	BookmarkCheck,
+	GraduationCap,
+	Zap,
 } from "lucide-react-native";
 
 import Colors from "@/constants/Colors";
@@ -258,8 +260,15 @@ export default function TabLayout({ theme = "light" }) {
 				tabBar={(props) => (
 					<AppTabBar
 						{...props}
-						// Centre de formation : pas d'onglet « Offres » (catalogue en phase 3)
-						hiddenRoutes={role === "center" ? ["tab2"] : []}
+						// « Last Minute » et « Formations » : candidats seulement.
+						// Centre de formation : pas d'onglet « Offres » non plus.
+						hiddenRoutes={
+							role === "candidat"
+								? []
+								: role === "center"
+									? ["tab2", "tab3", "tab4"]
+									: ["tab3", "tab4"]
+						}
 						centerAction={
 							role === "pro" && userCompany
 								? {
@@ -447,6 +456,24 @@ export default function TabLayout({ theme = "light" }) {
 						title: "Offres",
 						tabBarIcon: ({ color }) => (
 							<Layers color={color} size={24} strokeWidth={2} />
+						),
+					}}
+				/>
+				<Tabs.Screen
+					name='tab3'
+					options={{
+						title: "Last Minute",
+						tabBarIcon: ({ color }) => (
+							<Zap color={color} size={24} strokeWidth={2} />
+						),
+					}}
+				/>
+				<Tabs.Screen
+					name='tab4'
+					options={{
+						title: "Formations",
+						tabBarIcon: ({ color }) => (
+							<GraduationCap color={color} size={24} strokeWidth={2} />
 						),
 					}}
 				/>

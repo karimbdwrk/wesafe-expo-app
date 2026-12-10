@@ -31,7 +31,8 @@ Pas d'Expo Go : l'app utilise des modules natifs → **dev build** obligatoire. 
 ```
 app/                 Écrans (1 fichier = 1 route expo-router, navigation Stack)
   _layout.jsx        Providers + garde d'auth/redirections + deep links des notifs
-  tabs/(tabs)/       Barre d'onglets : tab1 (Accueil, contenu selon rôle), tab2 (Toutes les offres)
+  tabs/(tabs)/       Barre d'onglets : tab1 (Accueil, contenu selon rôle), tab2 (Offres hors Last Minute),
+                     tab3 (Last Minute) et tab4 (Formations) : candidats seulement (`hiddenRoutes`)
 components/          Composants métier (JobsList, JobCard, ApplyCard, MessageThread, HomePro, ProCardForm…)
 components/ui/       Composants gluestack générés — ne pas modifier sauf besoin réel
 context/             AuthContext, DataContext, NotificationsContext, ThemeContext, ImageContext
@@ -103,6 +104,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Documents : pièce d'identité (CNI/passeport recto-verso + nationalité), sécurité sociale (carte Vitale / attestation + numéro), documents pro `prodocs` (carte CNAPS, diplômes, certifications → validation par l'admin), cartes pro / diplôme SSIAP (`addprocard`, `procards`)
 - CV / expériences (`curriculumvitae`)
 - Recherche d'offres (accueil + `tab2`/`JobsList` avec filtres), offres **Last Minute**, détail `job`, wishlist, candidature
+- Formations : onglet `tab4` (catalogue `TrainingsCatalog`), section d'accueil `TrainingsSuggestions` (sessions près de chez soi, bandeau « recyclage à prévoir » quand une carte CNAPS / SSIAP / SST expire sous 90 jours — `utils/candidateTrainings.js`, calculé dans l'app)
 - Suivi des candidatures (`applications` → `application`) avec messagerie et contrat
 
 ### Pro (entreprise)

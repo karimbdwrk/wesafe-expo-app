@@ -218,6 +218,8 @@ export default function JobsList({
 	pageNbr = 1,
 	itemsPerPage = ITEMS_PER_PAGE,
 	isLastMinute = false,
+	// Marge basse supplémentaire sous la pagination (écran empilé, sans barre d'onglets)
+	bottomInset = isLastMinute,
 	header = null,
 }) {
 	const scrollRef = useRef(null);
@@ -591,7 +593,7 @@ export default function JobsList({
 		})),
 	];
 
-	const paginationHeight = isLastMinute ? 92 : 76;
+	const paginationHeight = bottomInset ? 92 : 76;
 
 	return (
 		<>
@@ -1260,7 +1262,7 @@ export default function JobsList({
 							justifyContent: "space-between",
 							paddingHorizontal: 20,
 							paddingTop: 12,
-							paddingBottom: isLastMinute ? 32 : 16,
+							paddingBottom: bottomInset ? 32 : 16,
 							backgroundColor: palette.background,
 							borderTopWidth: 1,
 							borderTopColor: palette.border,

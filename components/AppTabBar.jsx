@@ -113,6 +113,10 @@ const CenterAction = ({ palette, enabled, onPress, label }) => (
 export default function AppTabBar({
 	state,
 	descriptors,
+	// expo-router 58 : `emitter` + `navigateToTab(route.key)` ;
+	// anciennes versions de react-navigation : `navigation`
+	emitter,
+	navigateToTab,
 	navigation,
 	centerAction,
 	hiddenRoutes = [],
@@ -127,24 +131,26 @@ export default function AppTabBar({
 	// Un seul onglet et pas d'action centrale : la barre n'apporte rien
 	if (visibleRoutes.length <= 1 && !centerAction) return null;
 
-	const items = state.routes.map((route, index) => {
-		if (hiddenRoutes.includes(route.name)) return null;
+	const items = state.routes.flatMap((route, index) => {
+		if (hiddenRoutes.includes(route.name)) return [];
 		const { options } = descriptors[route.key];
 		const focused = state.index === index;
 
 		// Comportement standard des onglets (tabPress → navigation, sauf si annulé)
+		const events = emitter ?? navigation;
 		const onPress = () => {
-			const event = navigation.emit({
+			const event = events?.emit({
 				type: "tabPress",
 				target: route.key,
 				canPreventDefault: true,
 			});
-			if (!focused && !event.defaultPrevented) {
-				navigation.navigate(route.name, route.params);
+			if (!focused && !event?.defaultPrevented) {
+				if (navigateToTab) navigateToTab(route.key);
+				else navigation?.navigate(route.name, route.params);
 			}
 		};
 		const onLongPress = () =>
-			navigation.emit({ type: "tabLongPress", target: route.key });
+			events?.emit({ type: "tabLongPress", target: route.key });
 
 		return (
 			<TabItem

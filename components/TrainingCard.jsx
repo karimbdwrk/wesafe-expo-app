@@ -21,6 +21,8 @@ export default function TrainingCard({
 	training,
 	categoryLabel,
 	onPress,
+	// Carrousel : la carte remplit la hauteur de la rangée (cartes alignées)
+	fill = false,
 }) {
 	const next = training.openSessions?.[0];
 	const left = next ? seatsLeft(next) : 0;
@@ -37,6 +39,7 @@ export default function TrainingCard({
 	return (
 		<PressableScale
 			onPress={onPress}
+			style={fill ? { flex: 1 } : undefined}
 			accessibilityRole='button'
 			accessibilityLabel={[
 				training.title,
@@ -47,6 +50,7 @@ export default function TrainingCard({
 				.join(", ")}>
 			<View
 				style={{
+					flex: fill ? 1 : undefined,
 					borderRadius: 12,
 					borderCurve: "continuous",
 					padding: 16,
