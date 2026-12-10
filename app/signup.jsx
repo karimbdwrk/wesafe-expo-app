@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
 	View,
+	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -41,6 +42,31 @@ const SignUpScreen = () => {
 	const { isDark } = useTheme();
 	const initialRef = useRef(null);
 	const password2Ref = useRef(null);
+	const scrollRef = useRef(null);
+	const keyboardSubRef = useRef(null);
+
+	// Focus sur un mot de passe : faire défiler jusqu'en bas pour garder les
+	// deux champs et le bouton « Créer mon compte » au-dessus du clavier.
+	// On attend que le clavier soit affiché (la zone visible a alors rétréci).
+	const scrollToPasswords = () => {
+		const scroll = () =>
+			setTimeout(
+				() => scrollRef.current?.scrollToEnd({ animated: true }),
+				Platform.OS === "android" ? 80 : 0,
+			);
+		keyboardSubRef.current?.remove();
+		if (Keyboard.isVisible()) {
+			scroll();
+			return;
+		}
+		keyboardSubRef.current = Keyboard.addListener("keyboardDidShow", () => {
+			keyboardSubRef.current?.remove();
+			keyboardSubRef.current = null;
+			scroll();
+		});
+	};
+
+	useEffect(() => () => keyboardSubRef.current?.remove(), []);
 
 	const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 
@@ -198,6 +224,7 @@ const SignUpScreen = () => {
 				style={{ flex: 1 }}
 				behavior={Platform.OS === "ios" ? "padding" : "height"}>
 				<ScrollView
+					ref={scrollRef}
 					contentContainerStyle={{
 						flexGrow: 1,
 						paddingHorizontal: 20,
@@ -335,6 +362,7 @@ const SignUpScreen = () => {
 									onSubmitEditing={() =>
 										password2Ref.current?.focus()
 									}
+									onFocus={scrollToPasswords}
 									submitBehavior='submit'
 								/>
 								<AuthField
@@ -356,6 +384,7 @@ const SignUpScreen = () => {
 									onSubmitEditing={() =>
 										canSubmitStep2 && handleLogup()
 									}
+									onFocus={scrollToPasswords}
 									last
 								/>
 							</View>
