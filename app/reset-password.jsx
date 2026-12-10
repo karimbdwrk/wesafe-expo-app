@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
 	KeyboardAvoidingView,
 	Platform,
@@ -10,6 +10,7 @@ import {
 import * as Linking from "expo-linking";
 import axios from "axios";
 import Constants from "expo-constants";
+import useAfterKeyboard from "@/utils/useAfterKeyboard";
 import { useRouter, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -43,6 +44,13 @@ export default function ResetPassword() {
 	const [submitting, setSubmitting] = useState(false);
 	const [done, setDone] = useState(false);
 	const [linkError, setLinkError] = useState(false);
+	const scrollRef = useRef(null);
+	const afterKeyboard = useAfterKeyboard();
+
+	// Focus sur un mot de passe : défiler jusqu'en bas pour garder les champs
+	// et le bouton « Réinitialiser » au-dessus du clavier.
+	const scrollToForm = () =>
+		afterKeyboard(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
 	useEffect(() => {
 		// Web: token passed as search param by index.jsx after hash interception
@@ -152,6 +160,7 @@ export default function ResetPassword() {
 				behavior={Platform.OS === "ios" ? "padding" : "height"}
 				style={{ flex: 1 }}>
 				<ScrollView
+					ref={scrollRef}
 					contentContainerStyle={{ flexGrow: 1, padding: 20 }}
 					keyboardShouldPersistTaps='handled'>
 					{/* Back button */}
@@ -307,6 +316,7 @@ export default function ResetPassword() {
 											secureTextEntry={!showPassword}
 											value={password}
 											onChangeText={setPassword}
+											onFocus={scrollToForm}
 											style={{ color: textPrimary }}
 										/>
 										<InputSlot
@@ -353,6 +363,7 @@ export default function ResetPassword() {
 											secureTextEntry={!showConfirm}
 											value={confirmPassword}
 											onChangeText={setConfirmPassword}
+											onFocus={scrollToForm}
 											style={{ color: textPrimary }}
 										/>
 										<InputSlot

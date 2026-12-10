@@ -1,7 +1,6 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef } from "react";
 import {
 	View,
-	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -11,6 +10,7 @@ import {
 import axios from "axios";
 import Constants from "expo-constants";
 import { useAuth } from "@/context/AuthContext";
+import useAfterKeyboard from "@/utils/useAfterKeyboard";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -38,27 +38,7 @@ const SignInScreen = () => {
 	const cardYRef = useRef(0);
 	const passwordRef = useRef(null);
 
-	const keyboardSubRef = useRef(null);
-
-	// Lance `scroll` une fois le clavier affiché (la zone visible a alors
-	// rétréci) ; tout de suite s'il est déjà ouvert.
-	const afterKeyboard = (scroll) => {
-		const run = () =>
-			setTimeout(scroll, Platform.OS === "android" ? 80 : 0);
-		keyboardSubRef.current?.remove();
-		keyboardSubRef.current = null;
-		if (Keyboard.isVisible()) {
-			run();
-			return;
-		}
-		keyboardSubRef.current = Keyboard.addListener("keyboardDidShow", () => {
-			keyboardSubRef.current?.remove();
-			keyboardSubRef.current = null;
-			run();
-		});
-	};
-
-	useEffect(() => () => keyboardSubRef.current?.remove(), []);
+	const afterKeyboard = useAfterKeyboard();
 
 	const scrollToEmail = () =>
 		afterKeyboard(() =>

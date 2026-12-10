@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
 	View,
-	Keyboard,
 	KeyboardAvoidingView,
 	Platform,
 	ScrollView,
@@ -35,6 +34,7 @@ import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { createSupabaseClient } from "../lib/supabase";
 import OTPForm from "../components/OTPForm";
+import useAfterKeyboard from "@/utils/useAfterKeyboard";
 
 const SignUpScreen = () => {
 	const { signUp, loading } = useAuth();
@@ -43,30 +43,12 @@ const SignUpScreen = () => {
 	const initialRef = useRef(null);
 	const password2Ref = useRef(null);
 	const scrollRef = useRef(null);
-	const keyboardSubRef = useRef(null);
+	const afterKeyboard = useAfterKeyboard();
 
-	// Focus sur un mot de passe : faire défiler jusqu'en bas pour garder les
-	// deux champs et le bouton « Créer mon compte » au-dessus du clavier.
-	// On attend que le clavier soit affiché (la zone visible a alors rétréci).
-	const scrollToPasswords = () => {
-		const scroll = () =>
-			setTimeout(
-				() => scrollRef.current?.scrollToEnd({ animated: true }),
-				Platform.OS === "android" ? 80 : 0,
-			);
-		keyboardSubRef.current?.remove();
-		if (Keyboard.isVisible()) {
-			scroll();
-			return;
-		}
-		keyboardSubRef.current = Keyboard.addListener("keyboardDidShow", () => {
-			keyboardSubRef.current?.remove();
-			keyboardSubRef.current = null;
-			scroll();
-		});
-	};
-
-	useEffect(() => () => keyboardSubRef.current?.remove(), []);
+	// Focus sur un mot de passe : défiler jusqu'en bas pour garder les deux
+	// champs et le bouton « Créer mon compte » au-dessus du clavier.
+	const scrollToPasswords = () =>
+		afterKeyboard(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
 	const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 
