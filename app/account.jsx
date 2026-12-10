@@ -907,7 +907,6 @@ const AccountScreen = () => {
 			title: "Mes formations",
 			subtitle: "Vos inscriptions aux formations",
 			onPress: () => router.push("/trainingbookings"),
-			disabled: awaitingValidation,
 		},
 		{
 			key: "trainer",
