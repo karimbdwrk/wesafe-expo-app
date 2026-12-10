@@ -60,6 +60,7 @@ import { DRIVING_LICENSES } from "@/constants/drivinglicences";
 import { languages as LANGUAGES } from "@/constants/languages";
 import { regions } from "@/constants/regions";
 import { sendPhoneOtp, verifyPhoneOtp } from "@/services/twilioApi";
+import useAfterKeyboard from "@/utils/useAfterKeyboard";
 
 const GENDER_OPTIONS = [
 	{ label: "Homme", value: "male" },
@@ -134,22 +135,24 @@ const UpdateProfile = () => {
 	const heightRef = useRef(null);
 	const weightRef = useRef(null);
 
-	const scrollToInput = (inputRef, offset = 120) => {
-		if (inputRef.current && scrollViewRef.current) {
-			setTimeout(() => {
-				inputRef.current.measureLayout(
-					scrollViewRef.current,
-					(x, y) => {
-						scrollViewRef.current.scrollTo({
-							y: y - offset,
-							animated: true,
-						});
-					},
-					() => {},
-				);
-			}, 100);
-		}
-	};
+	const afterKeyboard = useAfterKeyboard();
+
+	// Focus sur un champ : le placer près du haut de la zone visible, une fois
+	// le clavier ouvert (avant, la mesure tombe à côté).
+	const scrollToInput = (inputRef, offset = 120) =>
+		afterKeyboard(() => {
+			if (!inputRef.current || !scrollViewRef.current) return;
+			inputRef.current.measureLayout(
+				scrollViewRef.current,
+				(x, y) => {
+					scrollViewRef.current?.scrollTo({
+						y: Math.max(0, y - offset),
+						animated: true,
+					});
+				},
+				() => {},
+			);
+		});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [loading, setLoading] = useState(true);
 
@@ -788,6 +791,7 @@ const UpdateProfile = () => {
 													placeholder='Code reçu'
 													placeholderTextColor={palette.muted}
 													value={otpInput}
+													onFocus={() => scrollToInput(phoneRef)}
 													onChangeText={(v) => {
 														setOtpInput(v);
 														setOtpError(null);
