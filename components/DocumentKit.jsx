@@ -173,14 +173,18 @@ export const ChoiceRow = ({
 	onPress,
 	trailing,
 	last,
+	disabled = false,
 }) => (
 	<View>
 		<Pressable
 			onPress={onPress}
+			disabled={disabled}
 			accessibilityRole='button'
+			accessibilityState={{ disabled }}
 			accessibilityLabel={[title, subtitle].filter(Boolean).join(", ")}
 			style={({ pressed }) => ({
-				backgroundColor: pressed ? palette.muted20 : "transparent",
+				backgroundColor:
+					pressed && !disabled ? palette.muted20 : "transparent",
 			})}>
 			<View
 				style={{
@@ -190,6 +194,7 @@ export const ChoiceRow = ({
 					minHeight: 60,
 					paddingHorizontal: 16,
 					paddingVertical: 10,
+					opacity: disabled ? 0.45 : 1,
 				}}>
 				<View
 					style={{

@@ -65,13 +65,28 @@ const bannerFor = (center, verifiedCount, total) => {
 			title: "Centre vérifié",
 			message: "Vos formations publiées sont visibles par les candidats.",
 		};
-	if (verifiedCount + pendingCount(center) < total)
+	const sentCount = verifiedCount + pendingCount(center);
+	const missing = sentCount < total;
+	// Compte pas encore validé : même bandeau que les candidats et les entreprises
+	if (center?.status !== "verified")
+		return {
+			icon: Clock,
+			tone: "warning",
+			title: "Compte en attente de validation",
+			message: missing
+				? `Envoyez vos ${total} documents légaux pour que notre équipe vérifie votre centre (${sentCount}/${total} envoyé${sentCount > 1 ? "s" : ""}).`
+				: "Votre centre est en cours de vérification par notre équipe. Vous serez notifié dès que votre compte sera activé (généralement sous 24–48h).",
+			footnote: missing ? null : "En cas de question : support@wesafeapp.fr",
+			cta: missing ? "Ajouter mes documents" : null,
+		};
+	// Centre déjà vérifié mais un document est à renouveler
+	if (missing)
 		return {
 			icon: FileText,
 			tone: "tint",
 			title: "Complétez votre dossier",
 			message:
-				"Envoyez vos 4 documents légaux pour que notre équipe vérifie votre centre.",
+				"Un document légal est à renouveler pour que vos formations restent visibles.",
 			cta: "Ajouter mes documents",
 		};
 	return {
@@ -79,7 +94,7 @@ const bannerFor = (center, verifiedCount, total) => {
 		tone: "warning",
 		title: "Vérification en cours",
 		message:
-			"Notre équipe vérifie vos documents. Vous serez prévenu dès que votre centre sera validé.",
+			"Notre équipe vérifie vos nouveaux documents. Vos formations restent visibles en attendant.",
 	};
 };
 
@@ -122,6 +137,8 @@ export default function HomeCenter() {
 	const total = CENTER_DOCUMENTS.length;
 	const verifiedCount = countVerifiedCenterDocuments(documents);
 	const banner = bannerFor(center, verifiedCount, total);
+	// Activité (réservations, formations, formateurs) : centre validé uniquement
+	const isVerified = center?.status === "verified";
 	const BannerIcon = banner.icon;
 
 	return (
@@ -176,31 +193,23 @@ export default function HomeCenter() {
 				accessible
 				accessibilityLabel={`${banner.title}. ${banner.message}`}
 				style={{
-					borderRadius: 14,
+					borderRadius: 12,
 					borderCurve: "continuous",
 					padding: 16,
 					gap: 12,
-					backgroundColor: palette.cardBackground,
-					borderWidth: 1,
-					borderColor: palette.border,
+					backgroundColor: palette[`${banner.tone}20`],
 				}}>
 				<View style={{ flexDirection: "row", gap: 12 }}>
-					<View
-						style={{
-							width: 40,
-							height: 40,
-							borderRadius: 20,
-							alignItems: "center",
-							justifyContent: "center",
-							backgroundColor: palette[`${banner.tone}20`],
-						}}>
-						<BannerIcon size={20} color={palette[banner.tone]} />
-					</View>
-					<View style={{ flex: 1, gap: 2 }}>
+					<BannerIcon
+						size={20}
+						color={palette[banner.tone === "muted" ? "text" : banner.tone]}
+						style={{ marginTop: 1 }}
+					/>
+					<View style={{ flex: 1, gap: 4 }}>
 						<Text
 							style={{
-								fontSize: 17,
-								lineHeight: 22,
+								fontSize: 15,
+								lineHeight: 20,
 								fontFamily: "Inter_600SemiBold",
 								color: palette.text,
 							}}>
@@ -214,6 +223,17 @@ export default function HomeCenter() {
 							}}>
 							{banner.message}
 						</Text>
+						{banner.footnote ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									fontFamily: "Inter_500Medium",
+									color: palette.text,
+								}}>
+								{banner.footnote}
+							</Text>
+						) : null}
 					</View>
 				</View>
 				{banner.cta ? (
@@ -275,7 +295,14 @@ export default function HomeCenter() {
 			</FormSection>
 
 			{/* Catalogue et équipe */}
-			<FormSection palette={palette} title='Votre activité'>
+			<FormSection
+				palette={palette}
+				title='Votre activité'
+				footer={
+					isVerified
+						? null
+						: "Disponible dès que votre centre sera validé. Vous pouvez déjà choisir votre abonnement."
+				}>
 				<ChoiceRow
 					palette={palette}
 					icon={Inbox}
@@ -287,6 +314,7 @@ export default function HomeCenter() {
 							: "Demandes d'inscription des candidats"
 					}
 					onPress={() => router.push("/trainingbookings")}
+					disabled={!isVerified}
 				/>
 				<ChoiceRow
 					palette={palette}
@@ -294,6 +322,7 @@ export default function HomeCenter() {
 					title='Mes formations'
 					subtitle='Créez vos formations et programmez vos sessions'
 					onPress={() => router.push("/centertrainings")}
+					disabled={!isVerified}
 				/>
 				<ChoiceRow
 					palette={palette}
@@ -301,6 +330,7 @@ export default function HomeCenter() {
 					title='Vos formateurs'
 					subtitle='Invitez vos formateurs et suivez leur vérification'
 					onPress={() => router.push("/centertrainers")}
+					disabled={!isVerified}
 				/>
 				<ChoiceRow
 					palette={palette}
@@ -312,6 +342,7 @@ export default function HomeCenter() {
 							: "Avec l'offre Premium"
 					}
 					onPress={() => router.push("/centerjoboffers")}
+					disabled={!isVerified}
 				/>
 				<ChoiceRow
 					palette={palette}
