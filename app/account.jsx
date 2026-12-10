@@ -59,7 +59,6 @@ import {
 	Languages,
 	Ruler,
 	Settings,
-	LogOut,
 	Mail,
 	Phone,
 	CheckCircle2,
@@ -71,6 +70,7 @@ import {
 	Presentation,
 	BadgeCheck,
 	ShieldCheck,
+	Lock,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -83,6 +83,7 @@ import { useNotifications } from "@/context/NotificationsContext";
 import { useImage } from "@/context/ImageContext";
 import { createSupabaseClient } from "@/lib/supabase";
 import MessageThread from "@/components/MessageThread";
+import { getProfileChecklist } from "@/utils/profileCompletion";
 import {
 	OPEN_SUPPORT_CHAT,
 	SIGN_OUT,
@@ -217,13 +218,17 @@ const ListRow = ({
 	detailAccent,
 	onPress,
 	last,
+	disabled = false,
 }) => (
 	<Pressable
 		onPress={onPress}
+		disabled={disabled}
 		accessibilityRole='button'
+		accessibilityState={{ disabled }}
 		accessibilityLabel={[title, subtitle, detail].filter(Boolean).join(", ")}
 		style={({ pressed }) => ({
-			backgroundColor: pressed ? palette.muted20 : "transparent",
+			backgroundColor:
+				pressed && !disabled ? palette.muted20 : "transparent",
 		})}>
 		<View
 			style={{
@@ -232,6 +237,7 @@ const ListRow = ({
 				gap: 12,
 				paddingHorizontal: 16,
 				paddingVertical: 12,
+				opacity: disabled ? 0.45 : 1,
 			}}>
 			<View
 				style={{
@@ -315,64 +321,11 @@ const InfoLine = ({ palette, icon: IconCmp, children, secondary, last }) => (
 
 const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 	const palette = isDark ? Colors.dark : Colors.light;
-	const items = [
-		{
-			id: "avatar",
-			label: "Photo de profil",
-			done: !!profile?.avatar_url,
-			onPress: null,
-		},
-		{
-			id: "name",
-			label: "Prénom et nom",
-			done: !!(profile?.firstname && profile?.lastname),
-			onPress: () => router.push("/updateprofile"),
-		},
-		{
-			id: "phone",
-			label: "Numéro de téléphone",
-			done: !!profile?.phone,
-			onPress: () => router.push("/updateprofile"),
-		},
-		{
-			id: "birthday",
-			label: "Date de naissance",
-			done: !!profile?.birthday,
-			onPress: () => router.push("/updateprofile"),
-		},
-		{
-			id: "city",
-			label: "Ville / Localisation",
-			done: !!profile?.city,
-			onPress: () => router.push("/updateprofile"),
-		},
-		{
-			id: "signature",
-			label: "Signature",
-			done: !!profile?.signature_url,
-			onPress: () => router.push("/signature"),
-		},
-		{
-			id: "id_doc",
-			label: "Pièce d'identité",
-			done: ["pending", "verified"].includes(profile?.id_verification_status),
-			onPress: () => router.push("/iddocumentverification"),
-		},
-		{
-			id: "social_security",
-			label: "N° de sécurité sociale",
-			done: ["pending", "verified"].includes(
-				profile?.social_security_verification_status,
-			),
-			onPress: () => router.push("/socialsecuritydocumentverification"),
-		},
-		{
-			id: "pro_doc",
-			label: "Diplôme ou carte CNAPS",
-			done: !!hasProDoc,
-			onPress: () => router.push("/prodocs"),
-		},
-	];
+	// Critères partagés avec le bandeau de l'accueil (utils/profileCompletion)
+	const items = getProfileChecklist(profile, hasProDoc).map((item) => ({
+		...item,
+		onPress: item.route ? () => router.push(item.route) : null,
+	}));
 
 	const doneCount = items.filter((i) => i.done).length;
 	const progressPercent = Math.round((doneCount / items.length) * 100);
@@ -400,61 +353,63 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 				accessibilityState={{ expanded: isOpen }}
 				accessibilityLabel={`Complétez votre profil, ${doneCount} sur ${items.length} complétés`}
 				style={({ pressed }) => ({
-					padding: 16,
-					gap: 12,
 					backgroundColor: pressed ? palette.muted20 : "transparent",
 				})}>
-				<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-					<View style={{ flex: 1, gap: 2 }}>
+				{/* Marges sur une View : le style en fonction du Pressable n'est
+				    pas fiable avec NativeWind pour la mise en page */}
+				<View style={{ padding: 16, gap: 12 }}>
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+						<View style={{ flex: 1, gap: 2 }}>
+							<Text
+								style={{
+									fontSize: 17,
+									lineHeight: 22,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+								}}>
+								Complétez votre profil
+							</Text>
+							<Text
+								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								{allDone
+									? "Tout est prêt, votre profil est en cours de vérification"
+									: `Encore ${remaining.length} étape${remaining.length > 1 ? "s" : ""} pour activer votre compte`}
+							</Text>
+						</View>
 						<Text
 							style={{
-								fontSize: 17,
-								lineHeight: 22,
-								fontFamily: "Inter_600SemiBold",
-								color: palette.text,
+								fontSize: 15,
+								fontFamily: "Inter_700Bold",
+								color: palette[accent],
 							}}>
-							Complétez votre profil
+							{progressPercent}%
 						</Text>
-						<Text
-							style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
-							{allDone
-								? "Tout est prêt, votre profil est en cours de vérification"
-								: `Encore ${remaining.length} étape${remaining.length > 1 ? "s" : ""} pour activer votre compte`}
-						</Text>
+						<View
+							style={{
+								transform: [{ rotate: isOpen ? "180deg" : "0deg" }],
+							}}>
+							<ChevronDown size={18} color={palette.muted} />
+						</View>
 					</View>
-					<Text
-						style={{
-							fontSize: 15,
-							fontFamily: "Inter_700Bold",
-							color: palette[accent],
-						}}>
-						{progressPercent}%
-					</Text>
 					<View
 						style={{
-							transform: [{ rotate: isOpen ? "180deg" : "0deg" }],
-						}}>
-						<ChevronDown size={18} color={palette.muted} />
-					</View>
-				</View>
-				<View
-					style={{
-						height: 6,
-						backgroundColor: palette[`${accent}20`],
-						borderRadius: 3,
-						overflow: "hidden",
-					}}>
-					<Animated.View
-						style={{
-							width: animProgress.interpolate({
-								inputRange: [0, 100],
-								outputRange: ["0%", "100%"],
-							}),
-							height: "100%",
-							backgroundColor: palette[accent],
+							height: 6,
+							backgroundColor: palette[`${accent}20`],
 							borderRadius: 3,
-						}}
-					/>
+							overflow: "hidden",
+						}}>
+						<Animated.View
+							style={{
+								width: animProgress.interpolate({
+									inputRange: [0, 100],
+									outputRange: ["0%", "100%"],
+								}),
+								height: "100%",
+								backgroundColor: palette[accent],
+								borderRadius: 3,
+							}}
+						/>
+					</View>
 				</View>
 			</Pressable>
 
@@ -638,9 +593,12 @@ const AccountScreen = () => {
 		}
 	}, [accessToken]);
 
+	// QR code réservé aux profils vérifiés (sinon pas de jeton généré)
+	const qrAvailable = profile?.profile_status === "verified";
+
 	// Lancer/arrêter le renouvellement automatique selon l'état du modal
 	useEffect(() => {
-		if (showQRModal) {
+		if (showQRModal && qrAvailable) {
 			generateQrToken();
 			qrIntervalRef.current = setInterval(generateQrToken, 30000);
 		} else {
@@ -654,7 +612,7 @@ const AccountScreen = () => {
 			if (qrIntervalRef.current) clearInterval(qrIntervalRef.current);
 			if (qrProgressRef.current) clearInterval(qrProgressRef.current);
 		};
-	}, [showQRModal]);
+	}, [showQRModal, qrAvailable]);
 
 	// Secondes restantes avant le prochain code (affichage seulement)
 	const [qrSecondsLeft, setQrSecondsLeft] = useState(30);
@@ -781,6 +739,13 @@ const AccountScreen = () => {
 
 	const palette = isDark ? Colors.dark : Colors.light;
 	const qrUrl = qrToken ? `wesafe://profile?token=${qrToken}` : "";
+	// Message de la feuille QR quand le profil n'est pas vérifié
+	const qrLockedText =
+		profile?.profile_status === "rejected"
+			? "Votre profil n'a pas été validé. Corrigez les éléments demandés pour obtenir votre QR code."
+			: profile?.profile_status === "suspended"
+				? "Votre compte est suspendu. Contactez le support pour plus d'informations."
+				: "Votre QR code sera disponible dès que votre profil aura été vérifié par l'équipe WeSafe. Complétez votre profil pour lancer la vérification.";
 
 	const openQr = () => {
 		setShowQRModal(true);
@@ -909,6 +874,9 @@ const AccountScreen = () => {
 		},
 	];
 
+	// Candidatures et formations : profil validé uniquement
+	const awaitingValidation = !!profile && profile.profile_status !== "verified";
+
 	const activityRows = [
 		{
 			key: "applications",
@@ -922,6 +890,7 @@ const AccountScreen = () => {
 					: null,
 			detailAccent: "tint",
 			onPress: () => router.push("/applications"),
+			disabled: awaitingValidation,
 		},
 		{
 			key: "wishlist",
@@ -938,6 +907,7 @@ const AccountScreen = () => {
 			title: "Mes formations",
 			subtitle: "Vos inscriptions aux formations",
 			onPress: () => router.push("/trainingbookings"),
+			disabled: awaitingValidation,
 		},
 		{
 			key: "trainer",
@@ -1053,206 +1023,274 @@ const AccountScreen = () => {
 							</PressableScale>
 						</View>
 
-						{/* Carte : toujours blanche, encre sombre (lecture des scanners) */}
-						<View
-							style={{
-								alignSelf: "center",
-								width: QR_SIZE + 48,
-								borderRadius: 24,
-								backgroundColor: "#FFFFFF",
-								borderWidth: isDark ? 0 : 1,
-								borderColor: palette.border,
-								shadowColor: "#000000",
-								shadowOffset: { width: 0, height: 12 },
-								shadowOpacity: isDark ? 0.5 : 0.1,
-								shadowRadius: 28,
-								elevation: 8,
-								overflow: "hidden",
-							}}>
-							{/* Identité */}
+						{!qrAvailable ? (
+							/* Profil pas encore vérifié : pas de QR code */
 							<View
+								accessible
+								accessibilityLabel={`QR code indisponible. ${qrLockedText}`}
 								style={{
-									flexDirection: "row",
 									alignItems: "center",
 									gap: 12,
-									paddingHorizontal: 20,
-									paddingTop: 20,
+									paddingVertical: 24,
+									paddingHorizontal: 12,
 								}}>
-								{profile?.avatar_url ? (
-									<Image
-										source={{ uri: profile.avatar_url }}
-										style={{
-											width: 40,
-											height: 40,
-											borderRadius: 20,
-										}}
-									/>
-								) : (
-									<View
-										style={{
-											width: 40,
-											height: 40,
-											borderRadius: 20,
-											alignItems: "center",
-											justifyContent: "center",
-											backgroundColor: "#F1F0FE",
-										}}>
-										<User
-											size={20}
-											color={Colors.light.tint}
-										/>
-									</View>
-								)}
-								<View style={{ flex: 1 }}>
+								<View
+									style={{
+										width: 64,
+										height: 64,
+										borderRadius: 32,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.muted20,
+									}}>
+									<Lock size={28} color={palette.muted} />
+								</View>
+								<Text
+									style={{
+										fontSize: 20,
+										lineHeight: 25,
+										letterSpacing: -0.2,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
+										textAlign: "center",
+									}}>
+									QR code indisponible
+								</Text>
+								<Text
+									style={{
+										fontSize: 15,
+										lineHeight: 21,
+										color: palette.muted,
+										textAlign: "center",
+									}}>
+									{qrLockedText}
+								</Text>
+								<PressableScale
+									onPress={() => setShowQRModal(false)}
+									accessibilityRole='button'
+									style={{
+										alignSelf: "stretch",
+										marginTop: 8,
+										height: 52,
+										borderRadius: 12,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.tint,
+									}}>
 									<Text
-										numberOfLines={1}
 										style={{
-											fontSize: 16,
-											lineHeight: 21,
+											fontSize: 17,
 											fontFamily: "Inter_600SemiBold",
-											color: QR_INK,
+											color: "#FFFFFF",
 										}}>
-										{[profile?.firstname, profile?.lastname]
-											.filter(Boolean)
-											.join(" ") || "Mon profil"}
+										Compris
 									</Text>
-									<View
-										style={{
-											flexDirection: "row",
-											alignItems: "center",
-											gap: 4,
-										}}>
-										{profile?.profile_status ===
-											"verified" && (
-											<BadgeCheck
-												size={13}
-												color={Colors.light.success}
-											/>
-										)}
-										<Text
+								</PressableScale>
+							</View>
+						) : (
+							<>
+							{/* Carte : toujours blanche, encre sombre (lecture des scanners) */}
+							<View
+								style={{
+									alignSelf: "center",
+									width: QR_SIZE + 48,
+									borderRadius: 24,
+									backgroundColor: "#FFFFFF",
+									borderWidth: isDark ? 0 : 1,
+									borderColor: palette.border,
+									shadowColor: "#000000",
+									shadowOffset: { width: 0, height: 12 },
+									shadowOpacity: isDark ? 0.5 : 0.1,
+									shadowRadius: 28,
+									elevation: 8,
+									overflow: "hidden",
+								}}>
+								{/* Identité */}
+								<View
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 12,
+										paddingHorizontal: 20,
+										paddingTop: 20,
+									}}>
+									{profile?.avatar_url ? (
+										<Image
+											source={{ uri: profile.avatar_url }}
 											style={{
-												fontSize: 13,
-												lineHeight: 18,
-												color: QR_INK_MUTED,
+												width: 40,
+												height: 40,
+												borderRadius: 20,
+											}}
+										/>
+									) : (
+										<View
+											style={{
+												width: 40,
+												height: 40,
+												borderRadius: 20,
+												alignItems: "center",
+												justifyContent: "center",
+												backgroundColor: "#F1F0FE",
+											}}>
+											<User
+												size={20}
+												color={Colors.light.tint}
+											/>
+										</View>
+									)}
+									<View style={{ flex: 1 }}>
+										<Text
+											numberOfLines={1}
+											style={{
+												fontSize: 16,
+												lineHeight: 21,
+												fontFamily: "Inter_600SemiBold",
+												color: QR_INK,
+											}}>
+											{[profile?.firstname, profile?.lastname]
+												.filter(Boolean)
+												.join(" ") || "Mon profil"}
+										</Text>
+										<View
+											style={{
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 4,
 											}}>
 											{profile?.profile_status ===
-											"verified"
-												? "Profil vérifié · WeSafe"
-												: "Candidat · WeSafe"}
-										</Text>
+												"verified" && (
+												<BadgeCheck
+													size={13}
+													color={Colors.light.success}
+												/>
+											)}
+											<Text
+												style={{
+													fontSize: 13,
+													lineHeight: 18,
+													color: QR_INK_MUTED,
+												}}>
+												{profile?.profile_status ===
+												"verified"
+													? "Profil vérifié · WeSafe"
+													: "Candidat · WeSafe"}
+											</Text>
+										</View>
 									</View>
+								</View>
+
+								{/* Code */}
+								<View
+									style={{
+										alignItems: "center",
+										justifyContent: "center",
+										paddingVertical: 20,
+									}}
+									accessible
+									accessibilityLabel='QR code de votre profil'>
+									{qrUrl ? (
+										<Reanimated.View
+											key={qrToken}
+											entering={FadeIn.duration(200)}>
+											<SvgQRCode
+												value={qrUrl}
+												size={QR_SIZE}
+												color={QR_INK}
+												backgroundColor='#FFFFFF'
+											/>
+										</Reanimated.View>
+									) : (
+										<Skeleton
+											width={QR_SIZE}
+											height={QR_SIZE}
+											radius={8}
+										/>
+									)}
+								</View>
+
+								{/* Compte à rebours */}
+								<View
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										justifyContent: "center",
+										gap: 8,
+										paddingVertical: 14,
+										borderTopWidth: 1,
+										borderTopColor: "#ECECEF",
+									}}
+									accessible
+									accessibilityLiveRegion='none'
+									accessibilityLabel={`Nouveau code dans ${qrSecondsLeft} secondes`}>
+									<Svg
+										width={RING_SIZE}
+										height={RING_SIZE}
+										style={{
+											transform: [{ rotate: "-90deg" }],
+										}}>
+										<SvgCircle
+											cx={RING_SIZE / 2}
+											cy={RING_SIZE / 2}
+											r={(RING_SIZE - RING_STROKE) / 2}
+											stroke='#ECECEF'
+											strokeWidth={RING_STROKE}
+											fill='none'
+										/>
+										<AnimatedSvgCircle
+											cx={RING_SIZE / 2}
+											cy={RING_SIZE / 2}
+											r={(RING_SIZE - RING_STROKE) / 2}
+											stroke={Colors.light.tint}
+											strokeWidth={RING_STROKE}
+											strokeLinecap='round'
+											fill='none'
+											strokeDasharray={RING_CIRC}
+											strokeDashoffset={progressAnim.interpolate(
+												{
+													inputRange: [0, 1],
+													outputRange: [RING_CIRC, 0],
+												},
+											)}
+										/>
+									</Svg>
+									<Text
+										style={{
+											fontSize: 14,
+											lineHeight: 19,
+											fontFamily: "Inter_500Medium",
+											fontVariant: ["tabular-nums"],
+											color: QR_INK_MUTED,
+										}}>
+										{qrUrl
+											? `Nouveau code dans ${qrSecondsLeft} s`
+											: "Génération du code…"}
+									</Text>
 								</View>
 							</View>
 
-							{/* Code */}
-							<View
-								style={{
-									alignItems: "center",
-									justifyContent: "center",
-									paddingVertical: 20,
-								}}
-								accessible
-								accessibilityLabel='QR code de votre profil'>
-								{qrUrl ? (
-									<Reanimated.View
-										key={qrToken}
-										entering={FadeIn.duration(200)}>
-										<SvgQRCode
-											value={qrUrl}
-											size={QR_SIZE}
-											color={QR_INK}
-											backgroundColor='#FFFFFF'
-										/>
-									</Reanimated.View>
-								) : (
-									<Skeleton
-										width={QR_SIZE}
-										height={QR_SIZE}
-										radius={8}
-									/>
-								)}
-							</View>
-
-							{/* Compte à rebours */}
+							{/* Note de confidentialité */}
 							<View
 								style={{
 									flexDirection: "row",
 									alignItems: "center",
-									justifyContent: "center",
 									gap: 8,
-									paddingVertical: 14,
-									borderTopWidth: 1,
-									borderTopColor: "#ECECEF",
-								}}
-								accessible
-								accessibilityLiveRegion='none'
-								accessibilityLabel={`Nouveau code dans ${qrSecondsLeft} secondes`}>
-								<Svg
-									width={RING_SIZE}
-									height={RING_SIZE}
-									style={{
-										transform: [{ rotate: "-90deg" }],
-									}}>
-									<SvgCircle
-										cx={RING_SIZE / 2}
-										cy={RING_SIZE / 2}
-										r={(RING_SIZE - RING_STROKE) / 2}
-										stroke='#ECECEF'
-										strokeWidth={RING_STROKE}
-										fill='none'
-									/>
-									<AnimatedSvgCircle
-										cx={RING_SIZE / 2}
-										cy={RING_SIZE / 2}
-										r={(RING_SIZE - RING_STROKE) / 2}
-										stroke={Colors.light.tint}
-										strokeWidth={RING_STROKE}
-										strokeLinecap='round'
-										fill='none'
-										strokeDasharray={RING_CIRC}
-										strokeDashoffset={progressAnim.interpolate(
-											{
-												inputRange: [0, 1],
-												outputRange: [RING_CIRC, 0],
-											},
-										)}
-									/>
-								</Svg>
+									paddingHorizontal: 8,
+								}}>
+								<ShieldCheck size={16} color={palette.muted} />
 								<Text
 									style={{
-										fontSize: 14,
-										lineHeight: 19,
-										fontFamily: "Inter_500Medium",
-										fontVariant: ["tabular-nums"],
-										color: QR_INK_MUTED,
+										flex: 1,
+										fontSize: 13,
+										lineHeight: 18,
+										color: palette.muted,
 									}}>
-									{qrUrl
-										? `Nouveau code dans ${qrSecondsLeft} s`
-										: "Génération du code…"}
+									Le code change toutes les 30 secondes pour
+									protéger votre profil.
 								</Text>
 							</View>
-						</View>
-
-						{/* Note de confidentialité */}
-						<View
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								gap: 8,
-								paddingHorizontal: 8,
-							}}>
-							<ShieldCheck size={16} color={palette.muted} />
-							<Text
-								style={{
-									flex: 1,
-									fontSize: 13,
-									lineHeight: 18,
-									color: palette.muted,
-								}}>
-								Le code change toutes les 30 secondes pour
-								protéger votre profil.
-							</Text>
-						</View>
+							</>
+						)}
 					</View>
 				</ActionsheetContent>
 			</Actionsheet>
@@ -1574,6 +1612,19 @@ const AccountScreen = () => {
 								<View style={groupCard(palette)}>
 									{renderRows(activityRows)}
 								</View>
+								{awaitingValidation ? (
+									<Text
+										style={{
+											marginTop: 8,
+											marginHorizontal: 4,
+											fontSize: 13,
+											lineHeight: 18,
+											color: palette.muted,
+										}}>
+										Candidatures et formations sont disponibles dès que votre
+										profil est validé.
+									</Text>
+								) : null}
 							</View>
 
 							{/* === Application === */}
@@ -1594,30 +1645,38 @@ const AccountScreen = () => {
 							</View>
 
 							{/* === Déconnexion === */}
-							<Pressable
-								onPress={() => setShowLogoutDialog(true)}
-								accessibilityRole='button'
-								style={({ pressed }) => ({
-									...groupCard(palette),
-									height: 52,
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									gap: 8,
-									backgroundColor: pressed
-										? palette.muted20
-										: palette.cardBackground,
-								})}>
-								<LogOut size={18} color={palette.danger} />
-								<Text
-									style={{
-										fontSize: 16,
-										fontFamily: "Inter_600SemiBold",
-										color: palette.danger,
-									}}>
-									Se déconnecter
-								</Text>
-							</Pressable>
+							{/* Ligne groupée façon Réglages iOS : libellé rouge centré.
+							    Mise en page sur des View (le style en fonction du
+							    Pressable ne sert qu'au surlignage). */}
+							<View style={groupCard(palette)}>
+								<Pressable
+									onPress={() => setShowLogoutDialog(true)}
+									accessibilityRole='button'
+									accessibilityHint='Demande une confirmation'
+									style={({ pressed }) => ({
+										backgroundColor: pressed
+											? palette.muted20
+											: "transparent",
+									})}>
+									<View
+										style={{
+											minHeight: 52,
+											paddingHorizontal: 16,
+											alignItems: "center",
+											justifyContent: "center",
+										}}>
+										<Text
+											style={{
+												fontSize: 17,
+												lineHeight: 22,
+												fontFamily: "Inter_500Medium",
+												color: palette.danger,
+											}}>
+											Se déconnecter
+										</Text>
+									</View>
+								</Pressable>
+							</View>
 						</Reanimated.View>
 					)}
 				</ScrollView>
@@ -1700,7 +1759,7 @@ const AccountScreen = () => {
 										fontFamily: "Inter_600SemiBold",
 										color: "#FFFFFF",
 									}}>
-									Déconnexion
+									Se déconnecter
 								</Text>
 							</PressableScale>
 						</View>
