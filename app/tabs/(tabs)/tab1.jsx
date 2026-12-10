@@ -81,13 +81,20 @@ import { width } from "dom-helpers";
 import { Spinner } from "@/components/ui/spinner";
 import HomePro from "../../../components/HomePro";
 import TrainingsSuggestions from "@/components/TrainingsSuggestions";
+import {
+	fetchHasProDoc,
+	getProfileChecklist,
+} from "@/utils/profileCompletion";
 import HomeCenter from "@/components/HomeCenter";
 import { getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
 
 export default function Tab1() {
 	const router = useRouter();
-	const { user, role, userCompany, userProfile, refreshUser } = useAuth();
+	const { user, role, userCompany, userProfile, refreshUser, accessToken } =
+		useAuth();
+	// Candidat : au moins un document pro envoyé (null tant que non chargé)
+	const [hasProDoc, setHasProDoc] = useState(null);
 	const { getAll, update } = useDataContext();
 	const { isDark, colorMode, toggleColorMode } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
@@ -348,6 +355,20 @@ export default function Tab1() {
 			loadData();
 			refreshUser();
 		}, [role, timePeriod, userProfile?.id]),
+	);
+
+	// Complétude du profil (bandeau « en cours de vérification » seulement à 100 %)
+	useFocusEffect(
+		useCallback(() => {
+			if (role !== "candidat" || !user?.id) return;
+			let active = true;
+			fetchHasProDoc(accessToken, user.id)
+				.then((v) => active && setHasProDoc(v))
+				.catch(() => active && setHasProDoc(false));
+			return () => {
+				active = false;
+			};
+		}, [role, user?.id, accessToken]),
 	);
 	// Recherche avec debounce
 	useEffect(() => {
@@ -818,7 +839,13 @@ export default function Tab1() {
 		);
 	}
 
-	// Bandeau de statut du profil candidat (mêmes messages qu'avant)
+	// Éléments du profil encore manquants (mêmes critères que l'écran Compte)
+	const profileMissing =
+		hasProDoc === null
+			? null
+			: getProfileChecklist(userProfile, hasProDoc).filter((i) => !i.done);
+
+	// Bandeau de statut du profil candidat
 	const statusBanner =
 		userProfile?.profile_status === "rejected"
 			? {
@@ -837,13 +864,23 @@ export default function Tab1() {
 						message: "Votre compte est suspendu. Contactez support@wesafe.fr",
 					}
 				: userProfile?.profile_status === "pending"
-					? {
-							icon: Clock,
-							accent: "warning",
-							title: "Profil en cours de vérification",
-							message:
-								"Vous serez notifié dès que votre profil sera validé (24–48h).",
-						}
+					? profileMissing === null
+						? null // complétude pas encore connue : pas de bandeau trompeur
+						: profileMissing.length > 0
+							? {
+									icon: ClipboardList,
+									accent: "tint",
+									title: "Complétez votre profil",
+									message: `Il manque encore ${profileMissing.length} élément${profileMissing.length > 1 ? "s" : ""} avant la vérification de votre profil : ${profileMissing.map((i) => i.label.toLowerCase()).join(", ")}.`,
+									cta: "Compléter mon profil",
+								}
+							: {
+									icon: Clock,
+									accent: "warning",
+									title: "Profil en cours de vérification",
+									message:
+										"Vous serez notifié dès que votre profil sera validé (24–48h).",
+								}
 					: null;
 
 	// Version CANDIDAT
@@ -1058,6 +1095,32 @@ export default function Tab1() {
 											}}>
 											{statusBanner.message}
 										</Text>
+										{statusBanner.cta ? (
+											<PressableScale
+												onPress={() => router.push("/account")}
+												accessibilityRole='button'
+												style={{
+													alignSelf: "flex-start",
+													marginTop: 8,
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 4,
+													height: 36,
+													paddingHorizontal: 14,
+													borderRadius: 18,
+													backgroundColor: palette.tint,
+												}}>
+												<Text
+													style={{
+														fontSize: 15,
+														fontFamily: "Inter_600SemiBold",
+														color: "#FFFFFF",
+													}}>
+													{statusBanner.cta}
+												</Text>
+												<ChevronRight size={16} color='#FFFFFF' />
+											</PressableScale>
+										) : null}
 									</View>
 								</View>
 							)}
