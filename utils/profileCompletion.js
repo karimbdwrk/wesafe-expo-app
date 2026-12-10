@@ -2,6 +2,8 @@
  * Complétude du profil candidat : liste des éléments attendus avant la
  * vérification par l'équipe WeSafe. Partagée par l'écran Compte (liste
  * « Complétez votre profil ») et l'accueil (bandeau de statut).
+ * Un candidat qui débute dans la sécurité (profiles.is_beginner) n'a pas de
+ * document pro à fournir : seule son identité est vérifiée.
  */
 import { createSupabaseClient } from "@/lib/supabase";
 
@@ -57,12 +59,26 @@ export const getProfileChecklist = (profile, hasProDoc) => [
 		),
 		route: "/socialsecuritydocumentverification",
 	},
-	{
-		id: "pro_doc",
-		label: "Diplôme ou carte CNAPS",
-		done: !!hasProDoc,
-		route: "/prodocs",
-	},
+	...(profile?.is_beginner
+		? []
+		: [
+				{
+					id: "pro_doc",
+					label: "Diplôme ou carte CNAPS",
+					done: !!hasProDoc,
+					route: "/prodocs",
+				},
+			]),
+];
+
+/** Le candidat peut-il postuler aux offres d'emploi ? (débutant : non) */
+export const canApplyToJobs = (profile) => !profile?.is_beginner;
+
+/** Catégories de formation pour entrer dans le métier (training_categories.code). */
+export const BEGINNER_TRAINING_CATEGORIES = [
+	{ code: "tfp_aps", label: "Agent de sécurité (APS)" },
+	{ code: "ssiap_1", label: "Agent incendie (SSIAP 1)" },
+	{ code: "sst", label: "Secourisme (SST)" },
 ];
 
 /** Au moins un document pro (carte CNAPS, diplôme, certification) envoyé ou vérifié. */

@@ -7,7 +7,7 @@ import {
 	useRouter,
 } from "expo-router";
 import { toast } from "sonner-native";
-import { ScrollView, View } from "react-native";
+import { Alert, ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -50,6 +50,7 @@ import {
 
 // Tableau des catégories métiers
 import { getCategoryLabel } from "@/constants/categories";
+import { canApplyToJobs } from "@/utils/profileCompletion";
 import { formatSalary } from "@/constants/salary";
 
 // Libellé + couleur d'accent (clé de token) des statuts de candidature
@@ -266,6 +267,25 @@ const JobScreen = () => {
 	};
 
 	const handleApply = () => {
+		// Débutant : pas de candidature sans carte professionnelle (bloqué aussi en base)
+		if (role === "candidat" && !canApplyToJobs(userProfile)) {
+			Alert.alert(
+				"Carte professionnelle requise",
+				"Pour postuler, il faut une carte professionnelle CNAPS. Formez-vous avec un centre partenaire, puis ajoutez votre carte dans vos documents professionnels.",
+				[
+					{ text: "Plus tard", style: "cancel" },
+					{
+						text: "Mes documents",
+						onPress: () => router.push("/prodocs"),
+					},
+					{
+						text: "Voir les formations",
+						onPress: () => router.navigate("/tabs/(tabs)/tab4"),
+					},
+				],
+			);
+			return;
+		}
 		if (role === "candidat" && userProfile?.profile_status !== "verified") {
 			profileToast.show({
 				placement: "top",

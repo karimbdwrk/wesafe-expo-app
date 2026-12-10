@@ -106,6 +106,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Recherche d'offres (accueil + `tab2`/`JobsList` avec filtres), offres **Last Minute**, détail `job`, wishlist, candidature
 - Formations : onglet `tab4` (catalogue `TrainingsCatalog`), section d'accueil `TrainingsSuggestions` (sessions près de chez soi, bandeau « recyclage à prévoir » quand une carte CNAPS / SSIAP / SST expire sous 90 jours — `utils/candidateTrainings.js`, calculé dans l'app)
 - Suivi des candidatures (`applications` → `application`) avec messagerie et contrat
+- Profil **débutant** (`profiles.is_beginner`, « Je débute dans la sécurité » dans `createprofile` / `updateprofile` / `prodocs`) : vérifié sans document pro, peut réserver des formations, **ne peut pas postuler** (bloqué dans `job.jsx` et par trigger sur `applications`, migration `20261214090000`) ; carte « Démarrer dans la sécurité » sur l'accueil (`BEGINNER_TRAINING_CATEGORIES`, `utils/profileCompletion.js`)
 
 ### Pro (entreprise)
 

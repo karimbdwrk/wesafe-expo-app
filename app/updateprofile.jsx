@@ -110,6 +110,8 @@ const UpdateProfile = () => {
 	const [addrSelected, setAddrSelected] = useState(null);
 	const [addrLoading, setAddrLoading] = useState(false);
 	const [formerSoldier, setFormerSoldier] = useState(false);
+	// Débute dans la sécurité (pas de carte pro ni de diplôme)
+	const [isBeginner, setIsBeginner] = useState(false);
 	const [drivingLicenses, setDrivingLicenses] = useState([]);
 	const [languages, setLanguages] = useState([]);
 	const [showDrivingLicenseSheet, setShowDrivingLicenseSheet] = useState(false);
@@ -200,6 +202,7 @@ const UpdateProfile = () => {
 					setAddrQuery(label);
 				}
 				setFormerSoldier(profile.former_soldier || false);
+				setIsBeginner(profile.is_beginner || false);
 				setDrivingLicenses(
 					(() => {
 						const raw = profile.driving_licenses || "";
@@ -333,6 +336,7 @@ const UpdateProfile = () => {
 				latitude,
 				longitude,
 				former_soldier: formerSoldier,
+				is_beginner: isBeginner,
 				driving_licenses: drivingLicenses.length
 					? JSON.stringify(drivingLicenses)
 					: null,
@@ -934,6 +938,23 @@ const UpdateProfile = () => {
 							</FormSection>
 
 							{/* === Profil === */}
+							<FormSection
+								palette={palette}
+								title='Expérience'
+								footer="Vous n'avez pas encore de carte professionnelle ni de diplôme de sécurité ? Activez cette option : vous pourrez réserver une formation pour démarrer, puis postuler aux offres une fois votre carte pro ajoutée.">
+								<FormRow
+									palette={palette}
+									label='Je débute'
+									minHeight={56}
+									last>
+									<View style={{ flex: 1 }} />
+									<Switch
+										value={isBeginner}
+										onValueChange={setIsBeginner}
+									/>
+								</FormRow>
+							</FormSection>
+
 							<FormSection palette={palette} title='Profil'>
 								<FormRow
 									palette={palette}

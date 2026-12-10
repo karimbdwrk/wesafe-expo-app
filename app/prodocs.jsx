@@ -43,6 +43,7 @@ import {
 	Briefcase,
 	Presentation,
 	Plus,
+	Sprout,
 	X,
 } from "lucide-react-native";
 
@@ -504,7 +505,7 @@ const DETAIL_TEXTS = {
 /* ------------------------------------------------------------------ */
 
 const ProDocs = () => {
-	const { user, accessToken, isTrainer } = useAuth();
+	const { user, accessToken, isTrainer, userProfile, refreshUser } = useAuth();
 	const { trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 	const router = useRouter();
@@ -823,6 +824,9 @@ const ProDocs = () => {
 			});
 
 			await loadDocs();
+			// Carte CNAPS ajoutée par un débutant : proposer de pouvoir postuler
+			const addedCnapsAsBeginner =
+				selectedCategory === "cnaps" && userProfile?.is_beginner;
 			// Reset wizard
 			setStep("list");
 			setSelectedCategory(null);
@@ -845,6 +849,15 @@ const ProDocs = () => {
 					/>
 				),
 			});
+			if (addedCnapsAsBeginner)
+				Alert.alert(
+					"Prêt à postuler ?",
+					"Vous avez ajouté votre carte professionnelle : votre profil n'est plus « débutant » et vous pouvez postuler aux offres.",
+					[
+						{ text: "Plus tard", style: "cancel" },
+						{ text: "Postuler aux offres", onPress: () => saveBeginner(false) },
+					],
+				);
 		} catch (e) {
 			console.error("handleSubmit error:", e);
 			toast.show({
@@ -1052,6 +1065,47 @@ const ProDocs = () => {
 	/* Étape : LISTE                                                      */
 	/* ---------------------------------------------------------------- */
 
+	/* Profil « Je débute dans la sécurité » (profiles.is_beginner) :
+	   pas de candidature aux offres tant qu'il n'a pas de carte pro. */
+	const isBeginner = !!userProfile?.is_beginner;
+
+	const saveBeginner = async (value) => {
+		try {
+			const { error } = await createSupabaseClient(accessToken)
+				.from("profiles")
+				.update({ is_beginner: value })
+				.eq("id", user.id);
+			if (error) throw error;
+			await refreshUser();
+		} catch (e) {
+			console.error("is_beginner :", e);
+			Alert.alert(
+				"Erreur",
+				"Impossible de mettre à jour votre profil. Réessayez plus tard.",
+			);
+		}
+	};
+
+	const confirmStartBeginner = () =>
+		Alert.alert(
+			"Vous débutez dans la sécurité ?",
+			"Vous pourrez réserver des formations pour démarrer. Pour postuler aux offres, il faudra ajouter votre carte professionnelle.",
+			[
+				{ text: "Annuler", style: "cancel" },
+				{ text: "Je débute", onPress: () => saveBeginner(true) },
+			],
+		);
+
+	const confirmLeaveBeginner = () =>
+		Alert.alert(
+			"Vous avez votre carte professionnelle ?",
+			"Ajoutez-la dans vos documents : vous pourrez postuler aux offres dès maintenant, pendant sa vérification.",
+			[
+				{ text: "Pas encore", style: "cancel" },
+				{ text: "Oui, je l'ai", onPress: () => saveBeginner(false) },
+			],
+		);
+
 	const renderList = () => {
 		const jobs = jobCategories
 			.map((id) => CATEGORY.find((c) => c.id === id))
@@ -1075,6 +1129,43 @@ const ProDocs = () => {
 						onPress={() => startAdd()}
 					/>
 				</View>
+
+				{/* Débutant : se former d'abord ; sinon, proposé tant qu'aucun document */}
+				{isBeginner ? (
+					<FormSection
+						palette={palette}
+						title='Expérience'
+						footer='Il faut une carte professionnelle CNAPS pour postuler aux offres. Une fois obtenue, ajoutez-la ci-dessous.'>
+						<ChoiceRow
+							palette={palette}
+							icon={Sprout}
+							tone='success'
+							title='Je débute dans la sécurité'
+							subtitle='Votre profil est vérifié sans document professionnel.'
+							onPress={confirmLeaveBeginner}
+						/>
+						<ChoiceRow
+							palette={palette}
+							icon={GraduationCap}
+							title='Trouver ma formation'
+							subtitle='APS, SSIAP 1, SST… près de chez vous'
+							onPress={() => router.navigate("/tabs/(tabs)/tab4")}
+							last
+						/>
+					</FormSection>
+				) : !loadingDocs && docs.length === 0 ? (
+					<FormSection palette={palette} title='Expérience'>
+						<ChoiceRow
+							palette={palette}
+							icon={Sprout}
+							tone='success'
+							title='Je débute dans la sécurité'
+							subtitle='Pas encore de carte pro ni de diplôme ? Commencez par une formation.'
+							onPress={confirmStartBeginner}
+							last
+						/>
+					</FormSection>
+				) : null}
 
 				{/* Métier(s) */}
 				<FormSection

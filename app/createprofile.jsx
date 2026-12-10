@@ -32,6 +32,7 @@ import {
 	SheetHeader,
 } from "@/components/FormKit";
 import { InfoRow } from "@/components/DocumentKit";
+import { Switch } from "@/components/ui/switch";
 import AddressField, {
 	withAdministrativeArea,
 } from "@/components/AddressField";
@@ -156,6 +157,8 @@ const CreateProfile = () => {
 		useState(false);
 	const [languages, setLanguages] = useState([]);
 	const [showLanguageSheet, setShowLanguageSheet] = useState(false);
+	// Débute dans la sécurité (pas de carte pro ni de diplôme)
+	const [isBeginner, setIsBeginner] = useState(false);
 
 	const toggleIn = (setter, value) =>
 		setter((prev) =>
@@ -201,6 +204,7 @@ const CreateProfile = () => {
 				...(languages.length > 0 && {
 					languages: languages.join(", "),
 				}),
+				is_beginner: isBeginner,
 				profile_status: "pending",
 			};
 
@@ -503,6 +507,23 @@ const CreateProfile = () => {
 										last
 									/>
 								</FormSection>
+
+								<FormSection
+									palette={palette}
+									title='Expérience'
+									footer="Vous n'avez pas encore de carte professionnelle ni de diplôme de sécurité ? Activez cette option : vous pourrez réserver une formation pour démarrer, puis postuler aux offres une fois votre carte pro ajoutée.">
+									<FormRow
+										palette={palette}
+										label='Je débute'
+										minHeight={56}
+										last>
+										<View style={{ flex: 1 }} />
+										<Switch
+											value={isBeginner}
+											onValueChange={setIsBeginner}
+										/>
+									</FormRow>
+								</FormSection>
 							</>
 						)}
 
@@ -582,6 +603,15 @@ const CreateProfile = () => {
 											drivingLicenses.length
 												? drivingLicenses.join(", ")
 												: "—"
+										}
+									/>
+									<InfoRow
+										palette={palette}
+										label='Expérience'
+										value={
+											isBeginner
+												? "Je débute dans la sécurité"
+												: "Agent de sécurité"
 										}
 										last
 									/>
