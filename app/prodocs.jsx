@@ -1,31 +1,26 @@
+/**
+ * Documents professionnels du candidat : cartes CNAPS, diplômes et
+ * certifications (vérifiés par l'équipe WeSafe), et métiers déclarés.
+ * Parcours d'ajout en 3 étapes : catégorie → type → fichier.
+ * Le retour (en-tête, geste iOS, bouton Android) remonte d'une étape.
+ */
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as FileSystem from "expo-file-system/legacy";
 import * as ImageManipulator from "expo-image-manipulator";
 import DateTimePickerModal from "react-native-modal-datetime-picker";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useFocusEffect, usePreventRemove, useRouter } from "expo-router";
 import {
-	ScrollView,
-	TouchableOpacity,
-	KeyboardAvoidingView,
-	Platform,
-	Dimensions,
+	ActivityIndicator,
+	Alert,
+	Linking,
+	Pressable,
+	View,
+	useWindowDimensions,
 } from "react-native";
 
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Image } from "@/components/ui/image";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { Divider } from "@/components/ui/divider";
-import { Pressable } from "@/components/ui/pressable";
-import { Input, InputField } from "@/components/ui/input";
 import {
 	Actionsheet,
 	ActionsheetContent,
@@ -38,24 +33,42 @@ import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 import {
 	CheckCircle,
-	Clock,
 	AlertCircle,
-	Camera,
-	Image as ImageIcon,
-	Upload,
-	X,
 	CreditCard,
 	GraduationCap,
 	Award,
 	FileText,
 	ChevronRight,
-	ChevronLeft,
 	Paperclip,
-	CalendarDays,
 	Briefcase,
 	Presentation,
+	Plus,
+	X,
 } from "lucide-react-native";
 
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
+import {
+	CheckRow,
+	FieldNote,
+	FormRow,
+	FormSection,
+	Hairline,
+	PickerRow,
+	PrimaryButton,
+	RowInput,
+	SheetHeader,
+} from "@/components/FormKit";
+import {
+	BottomActionBar,
+	ChoiceRow,
+	DocumentSlot,
+	DocumentStatusChip,
+	DocumentStatusHero,
+	InfoRow,
+} from "@/components/DocumentKit";
+import { StepBody, StepHeader } from "@/components/StepFlowKit";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useImage } from "@/context/ImageContext";
@@ -69,8 +82,6 @@ import { CERTIFICATIONS as CERTIFICATIONS_CONST } from "@/constants/certificatio
 import { CATEGORY } from "@/constants/categories";
 import Constants from "expo-constants";
 
-const screenHeight = Dimensions.get("window").height;
-
 const JOB_GROUP_LABELS = {
 	surveillance_humaine: "Surveillance humaine",
 	securite_incendie: "Sécurité incendie",
@@ -79,6 +90,7 @@ const JOB_GROUP_LABELS = {
 	videoprotection: "Surveillance technique",
 	surete_aeroportuaire: "Sûreté aéroportuaire",
 	transport_fonds: "Transport de fonds",
+	formation: "Formation",
 };
 
 const JOBS_GROUPED = CATEGORY.reduce((acc, job) => {
@@ -126,24 +138,60 @@ const CERTIFICATIONS = Object.entries(CERTIFICATIONS_CONST)
 	}))
 	.sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
+/** Les trois familles de documents (ordre d'affichage). */
+const DOC_CATEGORIES = [
+	{
+		key: "cnaps",
+		section: "Cartes CNAPS",
+		label: "Carte professionnelle CNAPS",
+		subtitle: "Carte d'agent privé de sécurité, valable 5 ans",
+		addLabel: "Ajouter une carte CNAPS",
+		short: "Carte CNAPS",
+		icon: CreditCard,
+		tone: "tint",
+	},
+	{
+		key: "diploma",
+		section: "Diplômes",
+		label: "Diplôme professionnel",
+		subtitle: "TFP APS, SSIAP 1/2/3, TFP ASC…",
+		addLabel: "Ajouter un diplôme",
+		short: "Diplôme",
+		icon: GraduationCap,
+		tone: "success",
+	},
+	{
+		key: "certification",
+		section: "Certifications",
+		label: "Certification",
+		subtitle: "SST, H0B0, formation au tir…",
+		addLabel: "Ajouter une certification",
+		short: "Certification",
+		icon: Award,
+		tone: "info",
+	},
+];
+
+const getCategoryConfig = (key) =>
+	DOC_CATEGORIES.find((c) => c.key === key) || DOC_CATEGORIES[2];
+
 /* ------------------------------------------------------------------ */
 /* Helpers                                                              */
 /* ------------------------------------------------------------------ */
-
-const getStatusConfig = (status) => {
-	const map = {
-		verified: { action: "success", icon: CheckCircle, label: "Vérifié" },
-		pending: { action: "warning", icon: Clock, label: "En attente" },
-		rejected: { action: "error", icon: AlertCircle, label: "Rejeté" },
-	};
-	return map[status] || map.pending;
-};
 
 const formatDate = (iso) => {
 	if (!iso) return null;
 	return new Date(iso).toLocaleDateString("fr-FR");
 };
 
+const formatLongDate = (d) =>
+	d.toLocaleDateString("fr-FR", {
+		day: "numeric",
+		month: "long",
+		year: "numeric",
+	});
+
+/** Échéance : libellé + ton (danger expiré, warning sous 6 mois, sinon neutre). */
 const getExpiryInfo = (expiresAt) => {
 	if (!expiresAt) return null;
 	const now = new Date();
@@ -151,45 +199,10 @@ const getExpiryInfo = (expiresAt) => {
 	const inSixMonths = new Date();
 	inSixMonths.setMonth(inSixMonths.getMonth() + 6);
 	if (exp < now)
-		return {
-			label: `Expiré le ${formatDate(expiresAt)}`,
-			color: isDark ? Colors.dark.danger : Colors.light.danger,
-			icon: "expired",
-		};
+		return { label: `Expiré le ${formatDate(expiresAt)}`, tone: "danger" };
 	if (exp <= inSixMonths)
-		return {
-			label: `Expire le ${formatDate(expiresAt)}`,
-			color: isDark ? Colors.dark.warning : Colors.light.warning,
-			icon: "soon",
-		};
-	return {
-		label: `Expire le ${formatDate(expiresAt)}`,
-		color: null,
-		icon: null,
-	};
-};
-
-const getCategoryIcon = (cat) => {
-	if (cat === "cnaps") return CreditCard;
-	if (cat === "diploma") return GraduationCap;
-	return Award;
-};
-
-const getCategoryColor = (cat, isDark) => {
-	if (cat === "cnaps")
-		return {
-			bg: isDark ? Colors.dark.tint20 : Colors.light.tint20,
-			icon: isDark ? Colors.dark.tint : Colors.light.tint,
-		};
-	if (cat === "diploma")
-		return {
-			bg: isDark ? Colors.dark.success20 : Colors.light.success20,
-			icon: isDark ? Colors.dark.success : Colors.light.success,
-		};
-	return {
-		bg: isDark ? Colors.dark.tint20 : Colors.light.tint20,
-		icon: isDark ? Colors.dark.tint : Colors.light.tint,
-	};
+		return { label: `Expire le ${formatDate(expiresAt)}`, tone: "warning" };
+	return { label: `Expire le ${formatDate(expiresAt)}`, tone: null };
 };
 
 const getDocInfo = (category, typeCode) => {
@@ -203,6 +216,287 @@ const getDocInfo = (category, typeCode) => {
 		const c = CERTIFICATIONS.find((c) => c.code === typeCode);
 		return { acronym: c?.acronym || null, name: c?.name || typeCode };
 	}
+};
+
+const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
+
+/* ------------------------------------------------------------------ */
+/* Lignes (hors du composant : pas recréées à chaque rendu)             */
+/* ------------------------------------------------------------------ */
+
+/** Pastille d'acronyme (TFP APS, SST…). */
+const AcronymBadge = ({ palette, children, tone = "tint", muted }) => (
+	<View
+		style={{
+			minWidth: 44,
+			paddingHorizontal: 8,
+			height: 26,
+			borderRadius: 8,
+			alignItems: "center",
+			justifyContent: "center",
+			flexShrink: 0,
+			backgroundColor: muted ? palette.muted20 : palette[`${tone}20`],
+		}}>
+		<Text
+			numberOfLines={1}
+			style={{
+				fontSize: 12,
+				lineHeight: 16,
+				fontFamily: "Inter_700Bold",
+				color: muted ? palette.muted : palette[tone],
+			}}>
+			{children}
+		</Text>
+	</View>
+);
+
+/** Ligne d'un document du dossier : intitulé, numéro, échéance, statut. */
+const DocRow = ({ palette, doc, tone, onPress, last }) => {
+	const info = getDocInfo(doc._category, doc.type);
+	const exp = getExpiryInfo(doc.expires_at);
+	const number =
+		doc._category === "cnaps" && doc.number ? `N° ···${doc.number}` : null;
+	return (
+		<View>
+			<Pressable
+				onPress={onPress}
+				accessibilityRole='button'
+				accessibilityLabel={[
+					info.acronym,
+					info.name,
+					number,
+					exp?.label,
+				]
+					.filter(Boolean)
+					.join(", ")}
+				style={({ pressed }) => ({
+					backgroundColor: pressed ? palette.muted20 : "transparent",
+				})}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+						minHeight: 64,
+						paddingHorizontal: 16,
+						paddingVertical: 12,
+					}}>
+					<AcronymBadge palette={palette} tone={tone}>
+						{info.acronym || "DOC"}
+					</AcronymBadge>
+					<View style={{ flex: 1, gap: 2 }}>
+						<Text
+							numberOfLines={2}
+							style={{
+								fontSize: 16,
+								lineHeight: 21,
+								color: palette.text,
+							}}>
+							{info.name}
+						</Text>
+						{number || exp ? (
+							<Text
+								numberOfLines={1}
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+									fontVariant: ["tabular-nums"],
+								}}>
+								{number}
+								{number && exp ? " · " : ""}
+								{exp ? (
+									<Text
+										style={{
+											fontSize: 13,
+											fontFamily: exp.tone
+												? "Inter_600SemiBold"
+												: "Inter_400Regular",
+											color: exp.tone
+												? palette[exp.tone]
+												: palette.muted,
+										}}>
+										{exp.label}
+									</Text>
+								) : null}
+							</Text>
+						) : null}
+					</View>
+					<DocumentStatusChip palette={palette} status={doc.status} />
+					<ChevronRight size={18} color={palette.muted} />
+				</View>
+			</Pressable>
+			{!last && <Hairline palette={palette} inset={16 + 44 + 12} />}
+		</View>
+	);
+};
+
+/** Ligne d'action en violet (« Ajouter une carte CNAPS »). */
+const AddRow = ({ palette, label, onPress }) => (
+	<Pressable
+		onPress={onPress}
+		accessibilityRole='button'
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 52,
+				paddingHorizontal: 16,
+			}}>
+			<View
+				style={{
+					width: 44,
+					alignItems: "center",
+				}}>
+				<Plus size={20} color={palette.tint} strokeWidth={2.25} />
+			</View>
+			<Text
+				style={{
+					flex: 1,
+					fontSize: 16,
+					lineHeight: 21,
+					fontFamily: "Inter_500Medium",
+					color: palette.tint,
+				}}>
+				{label}
+			</Text>
+		</View>
+	</Pressable>
+);
+
+/**
+ * Type de document à choisir (étape 2). Un document déjà dans le dossier est
+ * grisé avec son statut ; un document expiré peut être renouvelé.
+ */
+const TypeRow = ({ palette, item, tone, existing, expired, onPress, last }) => {
+	const locked = !!existing && !expired;
+	return (
+		<View>
+			<Pressable
+				onPress={locked ? undefined : onPress}
+				disabled={locked}
+				accessibilityRole='button'
+				accessibilityState={{ disabled: locked }}
+				accessibilityLabel={[
+					item.acronym,
+					item.name,
+					locked ? "déjà dans votre dossier" : null,
+					expired ? "expiré, à renouveler" : null,
+				]
+					.filter(Boolean)
+					.join(", ")}
+				style={({ pressed }) => ({
+					backgroundColor:
+						pressed && !locked ? palette.muted20 : "transparent",
+				})}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+						minHeight: 60,
+						paddingHorizontal: 16,
+						paddingVertical: 10,
+						opacity: locked ? 0.55 : 1,
+					}}>
+					<AcronymBadge palette={palette} tone={tone} muted={locked}>
+						{item.acronym || "DOC"}
+					</AcronymBadge>
+					<View style={{ flex: 1, gap: 2 }}>
+						<Text
+							style={{
+								fontSize: 16,
+								lineHeight: 21,
+								color: palette.text,
+							}}>
+							{item.name}
+						</Text>
+						{expired ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.warning,
+								}}>
+								Expiré, à renouveler
+							</Text>
+						) : item.validity_years && !locked ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+								}}>
+								Valable {plural(item.validity_years, "an")}
+							</Text>
+						) : null}
+					</View>
+					{locked ? (
+						<DocumentStatusChip
+							palette={palette}
+							status={existing.status}
+						/>
+					) : (
+						<ChevronRight size={18} color={palette.muted} />
+					)}
+				</View>
+			</Pressable>
+			{!last && <Hairline palette={palette} inset={16 + 44 + 12} />}
+		</View>
+	);
+};
+
+/** Fichier PDF choisi (à la place de l'aperçu photo). */
+const PdfPreview = ({ palette, name, onRemove }) => (
+	<View
+		style={{
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 12,
+			margin: 12,
+			padding: 12,
+			borderRadius: 8,
+			backgroundColor: palette.muted20,
+		}}>
+		<FileText size={28} color={palette.tint} />
+		<Text
+			numberOfLines={2}
+			style={{ flex: 1, fontSize: 15, lineHeight: 20, color: palette.text }}>
+			{name || "document.pdf"}
+		</Text>
+		<Pressable
+			onPress={onRemove}
+			hitSlop={10}
+			accessibilityRole='button'
+			accessibilityLabel='Retirer le fichier'
+			style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+			<X size={20} color={palette.muted} />
+		</Pressable>
+	</View>
+);
+
+/** Textes du bandeau de statut de la fiche d'un document. */
+const DETAIL_TEXTS = {
+	verified: {
+		title: "Document vérifié",
+		description:
+			"Il figure sur votre profil. Un document vérifié ne peut plus être modifié.",
+	},
+	pending: {
+		title: "En cours de vérification",
+		description:
+			"L'équipe WeSafe vérifie votre document. Vous serez notifié dès qu'il sera validé.",
+	},
+	rejected: {
+		title: "Document refusé",
+		description:
+			"Supprimez-le puis envoyez un document lisible et en cours de validité.",
+	},
 };
 
 /* ------------------------------------------------------------------ */
@@ -692,1984 +986,721 @@ const ProDocs = () => {
 	};
 
 	/* ---------------------------------------------------------------- */
-	/* Sub-components                                                     */
+	/* Navigation dans le parcours                                        */
 	/* ---------------------------------------------------------------- */
 
-	const StatusBadge = ({ status }) => {
-		const cfg = getStatusConfig(status);
-		return (
-			<Badge size='sm' variant='solid' action={cfg.action}>
-				<BadgeIcon as={cfg.icon} />
-				<BadgeText style={{ marginLeft: 4 }}>{cfg.label}</BadgeText>
-			</Badge>
-		);
+	const palette = isDark ? Colors.dark : Colors.light;
+	const { height: windowHeight } = useWindowDimensions();
+
+	// Ajout lancé depuis une section (« Ajouter une carte CNAPS ») : le choix
+	// de la catégorie est sauté, le parcours compte alors 2 étapes
+	const [startedAtType, setStartedAtType] = useState(false);
+
+	const startAdd = (category = null) => {
+		setSelectedType(null);
+		setDocImage(null);
+		setCnapsCardNumber("");
+		setValidityDate(null);
+		setSelectedCategory(category);
+		setStartedAtType(!!category);
+		setStep(category ? "type" : "category");
 	};
 
-	const SectionHeader = ({ title, subtitle, onBack, step: stepLabel }) => (
-		<VStack
-			style={{
-				paddingVertical: 20,
-				paddingHorizontal: 4,
-				gap: 12,
-			}}>
-			{/* Bouton retour + étape */}
-			<HStack
-				style={{
-					alignItems: "center",
-					justifyContent: "space-between",
-				}}>
-				{onBack ? (
-					<Pressable onPress={onBack}>
-						<HStack
-							alignItems='center'
-							gap={4}
-							style={({ pressed }) => ({
-								opacity: pressed ? 0.6 : 1,
-							})}>
-							<Icon
-								as={ChevronLeft}
-								size='sm'
-								style={{
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-								}}
-							/>
-							<Text
-								size='sm'
-								style={{
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									fontWeight: "600",
-								}}>
-								Retour
-							</Text>
-						</HStack>
-					</Pressable>
-				) : (
-					<Box />
-				)}
-				{stepLabel && (
-					<Badge size='sm' variant='solid' action='info'>
-						<BadgeText>{stepLabel}</BadgeText>
-					</Badge>
-				)}
-			</HStack>
-			{/* Titre + sous-titre */}
-			<VStack style={{ gap: 4 }}>
-				<Heading
-					size='2xl'
-					style={{
-						color: isDark ? Colors.dark.text : Colors.light.text,
-						lineHeight: 32,
-					}}>
-					{title}
-				</Heading>
-				{subtitle && (
-					<Text
-						size='sm'
-						style={{
-							color: isDark
-								? Colors.dark.muted
-								: Colors.light.muted,
-						}}>
-						{subtitle}
-					</Text>
-				)}
-			</VStack>
-			<Divider />
-		</VStack>
-	);
+	/** Remonte d'une étape (bouton retour de l'en-tête, geste, Android). */
+	const goBack = () => {
+		if (step === "detail") {
+			setStep("list");
+			setSelectedDoc(null);
+		} else if (step === "category") {
+			setStep("list");
+		} else if (step === "type") {
+			setSelectedCategory(startedAtType ? null : selectedCategory);
+			setStep(startedAtType ? "list" : "category");
+		} else if (step === "upload") {
+			setSelectedType(null);
+			setDocImage(null);
+			setCnapsCardNumber("");
+			setValidityDate(null);
+			setStep("type");
+		}
+	};
+
+	// Hors de la liste, « retour » ramène à l'étape précédente au lieu de
+	// quitter l'écran (et de perdre la saisie)
+	usePreventRemove(step !== "list", () => goBack());
+
+	const flowSteps = startedAtType
+		? ["type", "upload"]
+		: ["category", "type", "upload"];
+	const flowIndex = flowSteps.indexOf(step) + 1;
+
+	const deleteDoc = (doc) =>
+		Alert.alert(
+			"Supprimer ce document ?",
+			"Il sera retiré de votre dossier. Vous pourrez en envoyer un nouveau.",
+			[
+				{ text: "Annuler", style: "cancel" },
+				{
+					text: "Supprimer",
+					style: "destructive",
+					onPress: () => handleArchive(doc),
+				},
+			],
+		);
 
 	/* ---------------------------------------------------------------- */
-	/* Step: LIST                                                         */
+	/* Étape : LISTE                                                      */
 	/* ---------------------------------------------------------------- */
 
 	const renderList = () => {
-		const grouped = {
-			cnaps: docs.filter((d) => d._category === "cnaps"),
-			diploma: docs.filter((d) => d._category === "diploma"),
-			certification: docs.filter((d) => d._category === "certification"),
-		};
-
-		const sections = [
-			{
-				key: "cnaps",
-				label: "Carte CNAPS",
-				icon: CreditCard,
-				color: getCategoryColor("cnaps", isDark),
-			},
-			{
-				key: "diploma",
-				label: "Diplômes",
-				icon: GraduationCap,
-				color: getCategoryColor("diploma", isDark),
-			},
-			{
-				key: "certification",
-				label: "Certifications",
-				icon: Award,
-				color: getCategoryColor("certification", isDark),
-			},
-		];
+		const jobs = jobCategories
+			.map((id) => CATEGORY.find((c) => c.id === id))
+			.filter(Boolean);
 
 		return (
-			<VStack space='2xl'>
-				{/* Header */}
-				<VStack space='sm'>
-					<Heading
-						size='2xl'
-						style={{
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						Documents professionnels
-					</Heading>
+			<>
+				<View style={{ gap: 16 }}>
 					<Text
-						size='md'
 						style={{
-							color: isDark
-								? Colors.dark.muted
-								: Colors.light.muted,
+							fontSize: 15,
+							lineHeight: 21,
+							color: palette.muted,
 						}}>
-						Cartes CNAPS, diplômes et certifications
+						Vos cartes CNAPS, diplômes et certifications sont vérifiés
+						par l'équipe WeSafe avant d'apparaître sur votre profil.
 					</Text>
-				</VStack>
+					<PrimaryButton
+						palette={palette}
+						label='Ajouter un document'
+						onPress={() => startAdd()}
+					/>
+				</View>
 
 				{/* Métier(s) */}
-				<VStack space='sm'>
-					<Button
-						size='lg'
-						variant='outline'
+				<FormSection
+					palette={palette}
+					title='Mon métier'
+					footer='Vos métiers servent à vous proposer des offres adaptées.'>
+					<ChoiceRow
+						palette={palette}
+						icon={Briefcase}
+						title={
+							jobs.length
+								? jobs.map((j) => j.acronym).join(", ")
+								: "Choisir mon métier"
+						}
+						subtitle={
+							jobs.length
+								? plural(jobs.length, "métier") + " sélectionné" + (jobs.length > 1 ? "s" : "")
+								: "Agent APS, SSIAP, cynophile…"
+						}
 						onPress={openJobSheet}
-						style={{
-							borderRadius: 12,
-							borderColor: isDark
-								? Colors.dark.tint
-								: Colors.light.tint,
-						}}>
-						<ButtonIcon
-							as={Briefcase}
-							style={{
-								color: isDark
-									? Colors.dark.tint
-									: Colors.light.tint,
-							}}
-						/>
-						<ButtonText
-							style={{
-								fontWeight: "700",
-								color: isDark
-									? Colors.dark.tint
-									: Colors.light.tint,
-							}}>
-							{jobCategories.length > 0
-								? `Mon métier (${jobCategories.length})`
-								: "Choisir mon métier"}
-						</ButtonText>
-					</Button>
-					{jobCategories.length > 0 && (
-						<HStack space='xs' style={{ flexWrap: "wrap" }}>
-							{jobCategories.map((jobId) => {
-								const job = CATEGORY.find(
-									(c) => c.id === jobId,
-								);
-								if (!job) return null;
-								return (
-									<Badge
-										key={jobId}
-										size='sm'
-										variant='solid'
-										action='info'>
-										<BadgeIcon as={Briefcase} />
-										<BadgeText style={{ marginLeft: 4 }}>
-											{job.acronym}
-										</BadgeText>
-									</Badge>
-								);
-							})}
-						</HStack>
-					)}
+						last={!(jobCategories.includes("formateur") && !isTrainer)}
+					/>
 					{/* Métier « Formateur » sans Espace formateur : les spécialités
 					    (vérifiées par catégorie) se déclarent là-bas */}
 					{jobCategories.includes("formateur") && !isTrainer && (
-						<Pressable
+						<ChoiceRow
+							palette={palette}
+							icon={Presentation}
+							tone='info'
+							title='Déclarez vos spécialités'
+							subtitle='SSIAP, SST, APS… à faire vérifier dans l’Espace formateur pour être recruté par les centres.'
 							onPress={() => router.push("/trainerspace")}
-							accessibilityRole='button'
-							accessibilityLabel='Déclarer vos spécialités dans l’Espace formateur'>
-							{({ pressed }) => (
-								<HStack
-									space='md'
-									style={{
-										alignItems: "center",
-										padding: 14,
-										borderRadius: 12,
-										opacity: pressed ? 0.7 : 1,
-										backgroundColor: isDark
-											? Colors.dark.info20
-											: Colors.light.info20,
-									}}>
-									<Icon
-										as={Presentation}
-										size='md'
-										style={{
-											color: isDark
-												? Colors.dark.info
-												: Colors.light.info,
-										}}
-									/>
-									<VStack style={{ flex: 1, gap: 2 }}>
-										<Text
-											style={{
-												fontWeight: "600",
-												fontSize: 15,
-												color: isDark
-													? Colors.dark.text
-													: Colors.light.text,
-											}}>
-											Déclarez vos spécialités
-										</Text>
-										<Text
-											size='sm'
-											style={{
-												color: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-											}}>
-											SSIAP, SST, APS… Faites-les vérifier
-											dans l’Espace formateur pour être
-											recruté par les centres.
-										</Text>
-									</VStack>
-									<Icon
-										as={ChevronRight}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}
-									/>
-								</HStack>
-							)}
-						</Pressable>
+							last
+						/>
 					)}
-				</VStack>
+				</FormSection>
 
-				{/* Add button */}
-				<Button
-					size='lg'
-					onPress={() => setStep("category")}
-					style={{
-						borderRadius: 12,
-						backgroundColor: isDark
-							? Colors.dark.tint
-							: Colors.light.tint,
-					}}>
-					<ButtonIcon as={Upload} />
-					<ButtonText style={{ fontWeight: "700" }}>
-						Ajouter un document
-					</ButtonText>
-				</Button>
-
-				{/* Sections */}
-				{sections.map(({ key, label, icon, color }) => (
-					<VStack key={key} space='md'>
-						<HStack space='sm' style={{ alignItems: "center" }}>
-							<Box
-								style={{
-									width: 32,
-									height: 32,
-									borderRadius: 8,
-									backgroundColor: isDark
-										? Colors.dark.elevated
-										: color.bg,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Icon
-									as={icon}
-									size='sm'
-									style={{ color: color.icon }}
-								/>
-							</Box>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 15,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								{label}
-							</Text>
-						</HStack>
-
-						{grouped[key].length === 0 ? (
-							<Card
-								style={{
-									padding: 16,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.cardBackground,
-									borderRadius: 12,
-								}}>
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-									}}>
-									Aucun document ajouté
-								</Text>
-							</Card>
-						) : (
-							<VStack space='sm'>
-								{grouped[key].map((doc) => (
-									<Pressable
+				{loadingDocs && !docs.length ? (
+					<ActivityIndicator
+						color={palette.tint}
+						style={{ marginTop: 8 }}
+					/>
+				) : (
+					DOC_CATEGORIES.map((cat) => {
+						const items = docs.filter((d) => d._category === cat.key);
+						return (
+							<FormSection
+								key={cat.key}
+								palette={palette}
+								title={cat.section}>
+								{items.map((doc) => (
+									<DocRow
 										key={doc.id}
+										palette={palette}
+										doc={doc}
+										tone={cat.tone}
 										onPress={() => {
 											setSelectedDoc(doc);
 											setStep("detail");
-										}}>
-										<Card
-											style={{
-												padding: 16,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												shadowColor: "#000",
-												shadowOffset: {
-													width: 0,
-													height: 1,
-												},
-												shadowOpacity: 0.04,
-												shadowRadius: 4,
-												elevation: 1,
-											}}>
-											<HStack
-												style={{
-													justifyContent:
-														"space-between",
-													alignItems: "flex-start",
-												}}>
-												<VStack
-													space='xs'
-													style={{
-														flex: 1,
-														marginRight: 12,
-													}}>
-													{(() => {
-														const info = getDocInfo(
-															doc._category,
-															doc.type,
-														);
-														return (
-															<>
-																{info.acronym ? (
-																	<Text
-																		style={{
-																			fontWeight:
-																				"800",
-																			fontSize: 15,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}>
-																		{
-																			info.acronym
-																		}
-																	</Text>
-																) : null}
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																		lineHeight: 18,
-																	}}>
-																	{info.name}
-																</Text>
-															</>
-														);
-													})()}
-													{doc._category ===
-														"cnaps" &&
-													doc.number ? (
-														<Text
-															size='xs'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.tint
-																	: Colors
-																			.light
-																			.tint,
-																fontWeight:
-																	"700",
-																letterSpacing: 2,
-															}}>
-															N° ···{doc.number}
-														</Text>
-													) : null}
-													{(() => {
-														const exp =
-															getExpiryInfo(
-																doc.expires_at,
-															);
-														if (!exp) return null;
-														return (
-															<HStack
-																space='xs'
-																style={{
-																	alignItems:
-																		"center",
-																	gap: 4,
-																}}>
-																{exp.icon ===
-																"expired" ? (
-																	<Icon
-																		as={
-																			AlertCircle
-																		}
-																		size='2xs'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger,
-																		}}
-																	/>
-																) : exp.icon ===
-																  "soon" ? (
-																	<Icon
-																		as={
-																			Clock
-																		}
-																		size='2xs'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.warning
-																				: Colors
-																						.light
-																						.warning,
-																		}}
-																	/>
-																) : null}
-																<Text
-																	size='xs'
-																	style={{
-																		fontWeight:
-																			exp.icon
-																				? "600"
-																				: "400",
-																		color:
-																			exp.color ??
-																			(isDark
-																				? Colors
-																						.dark
-																						.muted
-																				: Colors
-																						.light
-																						.muted),
-																	}}>
-																	{exp.label}
-																</Text>
-															</HStack>
-														);
-													})()}
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Soumis le{" "}
-														{formatDate(
-															doc.created_at,
-														)}
-													</Text>
-												</VStack>
-												<StatusBadge
-													status={doc.status}
-												/>
-											</HStack>
-										</Card>
-									</Pressable>
+										}}
+									/>
 								))}
-							</VStack>
-						)}
-					</VStack>
-				))}
-			</VStack>
+								<AddRow
+									palette={palette}
+									label={cat.addLabel}
+									onPress={() => startAdd(cat.key)}
+								/>
+							</FormSection>
+						);
+					})
+				)}
+			</>
 		);
 	};
 
 	/* ---------------------------------------------------------------- */
-	/* Step: DETAIL                                                       */
+	/* Étape : FICHE D'UN DOCUMENT                                        */
 	/* ---------------------------------------------------------------- */
 
 	const renderDetail = () => {
 		if (!selectedDoc) return null;
 		const doc = selectedDoc;
 		const info = getDocInfo(doc._category, doc.type);
+		const cat = getCategoryConfig(doc._category);
 		const exp = getExpiryInfo(doc.expires_at);
-		const isVerified = doc.status === "verified";
-		const catColor = getCategoryColor(doc._category, isDark);
-		const CatIcon = getCategoryIcon(doc._category);
-
-		const categoryLabel =
-			doc._category === "cnaps"
-				? "Carte CNAPS"
-				: doc._category === "diploma"
-					? "Diplôme"
-					: "Certification";
 
 		return (
-			<VStack space='xl'>
-				<SectionHeader
-					title={info.acronym || info.name}
-					subtitle={info.acronym ? info.name : categoryLabel}
-					onBack={() => {
-						setStep("list");
-						setSelectedDoc(null);
-					}}
+			<>
+				<DocumentStatusHero
+					palette={palette}
+					status={doc.status}
+					texts={DETAIL_TEXTS}
 				/>
 
-				{/* Icône catégorie */}
-				<VStack style={{ alignItems: "center" }} space='xs'>
-					<Box
+				<FormSection palette={palette} title={cat.short}>
+					<View
 						style={{
-							width: 64,
-							height: 64,
-							borderRadius: 18,
-							backgroundColor: isDark
-								? Colors.dark.elevated
-								: catColor.bg,
-							justifyContent: "center",
+							flexDirection: "row",
 							alignItems: "center",
+							gap: 12,
+							padding: 16,
 						}}>
-						<Icon
-							as={CatIcon}
-							size='xl'
-							style={{ color: catColor.icon }}
-						/>
-					</Box>
-					<StatusBadge status={doc.status} />
-				</VStack>
-
-				{/* Infos */}
-				<Card
-					style={{
-						padding: 20,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 16,
-						gap: 14,
-					}}>
-					{/* Nom complet */}
-					<VStack space='xs'>
+						<AcronymBadge palette={palette} tone={cat.tone}>
+							{info.acronym || "DOC"}
+						</AcronymBadge>
 						<Text
-							size='xs'
+							accessibilityRole='header'
 							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								fontWeight: "600",
-								textTransform: "uppercase",
-								letterSpacing: 1,
-							}}>
-							Document
-						</Text>
-						<Text
-							style={{
-								fontWeight: "700",
-								fontSize: 15,
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
+								flex: 1,
+								fontSize: 17,
+								lineHeight: 22,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
 							}}>
 							{info.name}
 						</Text>
-					</VStack>
-
-					{/* Numéro CNAPS */}
+					</View>
+					<Hairline palette={palette} />
 					{doc._category === "cnaps" && doc.number ? (
-						<VStack space='xs'>
-							<Text
-								size='xs'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									fontWeight: "600",
-									textTransform: "uppercase",
-									letterSpacing: 1,
-								}}>
-								Numéro de carte
-							</Text>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 15,
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									letterSpacing: 2,
-								}}>
-								{doc.number}
-							</Text>
-						</VStack>
+						<InfoRow
+							palette={palette}
+							label='N° de carte'
+							value={doc.number}
+						/>
 					) : null}
-
-					{/* Date d'expiration */}
-					{doc.expires_at ? (
-						<VStack space='xs'>
-							<Text
-								size='xs'
+					{exp ? (
+						<View>
+							<View
 								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									fontWeight: "600",
-									textTransform: "uppercase",
-									letterSpacing: 1,
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 12,
+									minHeight: 48,
+									paddingHorizontal: 16,
 								}}>
-								Date d'expiration
-							</Text>
-							<HStack space='xs' style={{ alignItems: "center" }}>
-								{exp?.icon === "expired" && (
-									<Icon
-										as={AlertCircle}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-										}}
-									/>
-								)}
-								{exp?.icon === "soon" && (
-									<Icon
-										as={Clock}
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.warning
-												: Colors.light.warning,
-										}}
-									/>
-								)}
 								<Text
 									style={{
-										fontWeight: exp?.icon ? "600" : "400",
-										fontSize: 15,
-										color:
-											exp?.color ??
-											(isDark
-												? Colors.dark.text
-												: Colors.light.text),
+										fontSize: 16,
+										lineHeight: 21,
+										color: palette.text,
+									}}>
+									Fin de validité
+								</Text>
+								<Text
+									style={{
+										flex: 1,
+										textAlign: "right",
+										fontSize: 16,
+										lineHeight: 21,
+										fontFamily: exp.tone
+											? "Inter_600SemiBold"
+											: "Inter_400Regular",
+										color: exp.tone
+											? palette[exp.tone]
+											: palette.muted,
 									}}>
 									{formatDate(doc.expires_at)}
 								</Text>
-							</HStack>
-						</VStack>
+							</View>
+							<Hairline palette={palette} />
+						</View>
 					) : null}
+					<InfoRow
+						palette={palette}
+						label='Envoyé le'
+						value={formatDate(doc.created_at)}
+						last
+					/>
+				</FormSection>
 
-					{/* Date de soumission */}
-					<VStack space='xs'>
-						<Text
-							size='xs'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								fontWeight: "600",
-								textTransform: "uppercase",
-								letterSpacing: 1,
-							}}>
-							Soumis le
-						</Text>
-						<Text
-							style={{
-								fontSize: 15,
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
-							}}>
-							{formatDate(doc.created_at)}
-						</Text>
-					</VStack>
-				</Card>
-
-				{/* Fichier joint */}
 				{doc.document_url ? (
-					<VStack space='sm'>
-						<Text
-							size='xs'
-							style={{
-								fontWeight: "600",
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								textTransform: "uppercase",
-								letterSpacing: 1,
-							}}>
-							Fichier joint
-						</Text>
-						<HStack
-							space='sm'
-							style={{
-								alignItems: "center",
-								padding: 12,
-								borderRadius: 10,
-								backgroundColor: isDark
-									? Colors.dark.elevated
-									: "#f3f4f6",
-							}}>
-							<Icon
-								as={
-									doc.document_url.endsWith(".pdf")
-										? FileText
-										: ImageIcon
-								}
-								size='sm'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-								}}
-							/>
-							<Text
-								size='sm'
-								numberOfLines={1}
-								style={{
-									flex: 1,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								{doc.document_url.split("/").pop()}
-							</Text>
-						</HStack>
-					</VStack>
+					<FormSection palette={palette}>
+						<ChoiceRow
+							palette={palette}
+							icon={
+								doc.document_url.toLowerCase().endsWith(".pdf")
+									? FileText
+									: Paperclip
+							}
+							title='Voir le fichier envoyé'
+							subtitle={doc.document_url.split("/").pop()}
+							onPress={() =>
+								Linking.openURL(doc.document_url).catch(() => {})
+							}
+							last
+						/>
+					</FormSection>
 				) : null}
 
-				{/* Message si vérifié */}
-				{isVerified && (
-					<HStack
-						space='sm'
+				<Pressable
+					onPress={() => deleteDoc(doc)}
+					disabled={isArchiving}
+					accessibilityRole='button'
+					style={({ pressed }) => ({
+						alignSelf: "center",
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 8,
+						paddingVertical: 12,
+						paddingHorizontal: 16,
+						opacity: pressed || isArchiving ? 0.5 : 1,
+					})}>
+					{isArchiving ? (
+						<ActivityIndicator size='small' color={palette.danger} />
+					) : null}
+					<Text
 						style={{
-							alignItems: "center",
-							padding: 12,
-							borderRadius: 10,
-							backgroundColor: isDark
-								? Colors.dark.success20
-								: Colors.light.success20,
+							fontSize: 16,
+							fontFamily: "Inter_500Medium",
+							color: palette.danger,
 						}}>
-						<Icon
-							as={CheckCircle}
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.success
-									: Colors.light.success,
-							}}
-						/>
-						<Text
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.success
-									: Colors.light.success,
-								fontWeight: "600",
-								flex: 1,
-							}}>
-							Document vérifié — la modification n'est pas
-							disponible.
-						</Text>
-					</HStack>
-				)}
-
-				{/* Actions */}
-				<VStack space='md'>
-					{/* Supprimer */}
-					<Button
-						size='lg'
-						isDisabled={isArchiving}
-						onPress={() => handleArchive(doc)}
-						style={{
-							borderRadius: 12,
-							backgroundColor: isDark
-								? (Colors.dark.danger20 ?? "#3b0c0c")
-								: "#fef2f2",
-							borderWidth: 1,
-							borderColor: isDark
-								? Colors.dark.danger
-								: Colors.light.danger,
-						}}>
-						{isArchiving ? (
-							<ButtonText
-								style={{
-									color: isDark
-										? Colors.dark.danger
-										: Colors.light.danger,
-									fontWeight: "700",
-								}}>
-								Suppression…
-							</ButtonText>
-						) : (
-							<>
-								<ButtonIcon
-									as={X}
-									style={{
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-									}}
-								/>
-								<ButtonText
-									style={{
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-										fontWeight: "700",
-									}}>
-									Supprimer ce document
-								</ButtonText>
-							</>
-						)}
-					</Button>
-				</VStack>
-			</VStack>
+						{isArchiving ? "Suppression…" : "Supprimer ce document"}
+					</Text>
+				</Pressable>
+			</>
 		);
 	};
 
 	/* ---------------------------------------------------------------- */
-	/* Step: CATEGORY                                                     */
+	/* Étape : CATÉGORIE                                                  */
 	/* ---------------------------------------------------------------- */
 
-	const renderCategory = () => {
-		const categories = [
-			{
-				key: "cnaps",
-				label: "Carte professionnelle CNAPS",
-				subtitle: "Carte d'agent privé de sécurité — validité 5 ans",
-				icon: CreditCard,
-				color: getCategoryColor("cnaps", isDark),
-			},
-			{
-				key: "diploma",
-				label: "Diplôme professionnel",
-				subtitle: "TFP APS, SSIAP 1/2/3, TFP ASC…",
-				icon: GraduationCap,
-				color: getCategoryColor("diploma", isDark),
-			},
-			{
-				key: "certification",
-				label: "Certification",
-				subtitle: "SST, H0B0, PSE1/2, MAC SSIAP…",
-				icon: Award,
-				color: getCategoryColor("certification", isDark),
-			},
-		];
-
-		return (
-			<VStack space='xl'>
-				<SectionHeader
-					title='Type de document'
-					subtitle='Choisissez la catégorie de votre document'
-					step='Étape 1 / 3'
-					onBack={() => setStep("list")}
+	const renderCategory = () => (
+		<FormSection palette={palette}>
+			{DOC_CATEGORIES.map((cat, i) => (
+				<ChoiceRow
+					key={cat.key}
+					palette={palette}
+					icon={cat.icon}
+					tone={cat.tone}
+					title={cat.label}
+					subtitle={cat.subtitle}
+					onPress={() => {
+						setSelectedCategory(cat.key);
+						setStep("type");
+					}}
+					last={i === DOC_CATEGORIES.length - 1}
 				/>
-				{categories.map(({ key, label, subtitle, icon, color }) => (
-					<TouchableOpacity
-						key={key}
-						activeOpacity={0.7}
-						onPress={() => {
-							setSelectedCategory(key);
-							setStep("type");
-						}}>
-						<Card
-							style={{
-								padding: 20,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-								borderRadius: 12,
-								borderWidth: 2,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}>
-							<HStack space='md' style={{ alignItems: "center" }}>
-								<Box
-									style={{
-										width: 52,
-										height: 52,
-										borderRadius: 26,
-										backgroundColor: isDark
-											? Colors.dark.background
-											: color.bg,
-										justifyContent: "center",
-										alignItems: "center",
-									}}>
-									<Icon
-										as={icon}
-										size='xl'
-										style={{ color: color.icon }}
-									/>
-								</Box>
-								<VStack style={{ flex: 1 }} space='xs'>
-									<Text
-										size='lg'
-										style={{
-											fontWeight: "700",
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}>
-										{label}
-									</Text>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										{subtitle}
-									</Text>
-								</VStack>
-								<Icon
-									as={ChevronRight}
-									size='md'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}
-								/>
-							</HStack>
-						</Card>
-					</TouchableOpacity>
-				))}
-			</VStack>
-		);
-	};
+			))}
+		</FormSection>
+	);
 
 	/* ---------------------------------------------------------------- */
-	/* Step: TYPE                                                         */
+	/* Étape : TYPE                                                       */
 	/* ---------------------------------------------------------------- */
 
 	const renderType = () => {
-		let items = [];
-		if (selectedCategory === "cnaps") {
-			items = CNAPS_ACTIVITIES.map((act) => ({
-				...act,
-				validity_years: 5,
-			}));
-		} else if (selectedCategory === "diploma") {
-			items = DIPLOMAS;
-		} else {
-			items = CERTIFICATIONS;
-		}
-
-		const categoryLabel =
+		const cat = getCategoryConfig(selectedCategory);
+		const items =
 			selectedCategory === "cnaps"
-				? "Carte CNAPS"
+				? CNAPS_ACTIVITIES
 				: selectedCategory === "diploma"
-					? "Diplôme"
-					: "Certification";
-
-		const existingTypes = new Set(
-			docs
-				.filter((d) => {
-					if (d._category !== selectedCategory) return false;
-					// Exclure les documents expirés : ils peuvent être re-soumis
-					if (d.expires_at && new Date(d.expires_at) < new Date())
-						return false;
-					return true;
-				})
-				.map((d) => d.type),
-		);
+					? DIPLOMAS
+					: CERTIFICATIONS;
+		const now = new Date();
+		const isExpiredDoc = (d) =>
+			!!d.expires_at && new Date(d.expires_at) < now;
 
 		return (
-			<VStack space='xl'>
-				<SectionHeader
-					title={categoryLabel}
-					subtitle='Sélectionnez votre document'
-					step='Étape 2 / 3'
-					onBack={() => {
-						setStep("category");
-						setSelectedCategory(null);
-					}}
-				/>
-				<VStack space='sm'>
-					{items.map((item) => {
-						const alreadyAdded = existingTypes.has(item.code);
-						// Vérifier si le doc existe mais est expiré (re-soumission autorisée)
-						const expiredDoc = docs.find(
-							(d) =>
-								d._category === selectedCategory &&
-								d.type === item.code &&
-								d.expires_at &&
-								new Date(d.expires_at) < new Date(),
-						);
-						const isExpired = !!expiredDoc;
-						return (
-							<TouchableOpacity
-								key={item.code}
-								activeOpacity={
-									alreadyAdded && !isExpired ? 1 : 0.7
-								}
-								disabled={alreadyAdded && !isExpired}
-								onPress={() => {
-									if (alreadyAdded && !isExpired) return;
-									setSelectedType(item);
-									setStep("upload");
-								}}>
-								<Card
-									style={{
-										padding: 16,
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderRadius: 12,
-										borderWidth: 1,
-										borderColor: isExpired
-											? isDark
-												? Colors.dark.warning
-												: Colors.light.warning
-											: alreadyAdded
-												? isDark
-													? Colors.dark.elevated
-													: Colors.light.elevated
-												: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-										opacity:
-											alreadyAdded && !isExpired
-												? 0.55
-												: 1,
-									}}>
-									<HStack
-										style={{
-											justifyContent: "space-between",
-											alignItems: "center",
-										}}>
-										<VStack
-											space='xs'
-											style={{ flex: 1, marginRight: 8 }}>
-											{item.acronym ? (
-												<Text
-													style={{
-														fontWeight: "800",
-														fontSize: 15,
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													{item.acronym}
-												</Text>
-											) : null}
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													lineHeight: 18,
-												}}>
-												{item.name}
-											</Text>
-											{item.validity_years ? (
-												<Text
-													size='xs'
-													style={{
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-													}}>
-													Validité :{" "}
-													{item.validity_years} an
-													{item.validity_years > 1
-														? "s"
-														: ""}
-												</Text>
-											) : null}
-										</VStack>
-										{alreadyAdded && !isExpired ? (
-											<Badge
-												size='sm'
-												variant='solid'
-												action='success'>
-												<BadgeIcon as={CheckCircle} />
-												<BadgeText
-													style={{ marginLeft: 4 }}>
-													Déjà soumis
-												</BadgeText>
-											</Badge>
-										) : isExpired &&
-										  selectedCategory === "diploma" ? (
-											<Badge
-												size='sm'
-												variant='solid'
-												action='warning'>
-												<BadgeIcon as={AlertCircle} />
-												<BadgeText
-													style={{ marginLeft: 4 }}>
-													Expiré — renouveler
-												</BadgeText>
-											</Badge>
-										) : (
-											<Icon
-												as={ChevronRight}
-												size='md'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}
-											/>
-										)}
-									</HStack>
-								</Card>
-							</TouchableOpacity>
-						);
-					})}
-				</VStack>
-			</VStack>
+			<FormSection
+				palette={palette}
+				footer='Un document déjà dans votre dossier ne peut pas être envoyé deux fois.'>
+				{items.map((item, i) => {
+					const sameType = docs.filter(
+						(d) =>
+							d._category === selectedCategory &&
+							d.type === item.code,
+					);
+					// Document en cours de validité (bloque un nouvel envoi)
+					const existing = sameType.find((d) => !isExpiredDoc(d));
+					// Uniquement expiré : re-soumission autorisée
+					const expired = !existing && sameType.length > 0;
+					return (
+						<TypeRow
+							key={item.code}
+							palette={palette}
+							item={item}
+							tone={cat.tone}
+							existing={existing}
+							expired={expired}
+							onPress={() => {
+								setSelectedType(item);
+								setStep("upload");
+							}}
+							last={i === items.length - 1}
+						/>
+					);
+				})}
+			</FormSection>
 		);
 	};
 
 	/* ---------------------------------------------------------------- */
-	/* Step: UPLOAD                                                       */
+	/* Étape : FICHIER                                                    */
 	/* ---------------------------------------------------------------- */
 
+	const numberLeft = 7 - cnapsCardNumber.length;
+	const needsNumber = selectedCategory === "cnaps";
+	const canSubmit =
+		!!docImage && !isSubmitting && (!needsNumber || numberLeft === 0);
+	const missingNote = !docImage
+		? "Ajoutez une photo ou un fichier du document."
+		: needsNumber && numberLeft > 0
+			? `Saisissez le numéro de carte (${plural(numberLeft, "chiffre")} restant${numberLeft > 1 ? "s" : ""}).`
+			: null;
+
 	const renderUpload = () => {
-		const CategoryIcon = getCategoryIcon(selectedCategory);
+		const cat = getCategoryConfig(selectedCategory);
+		const hasDetails = needsNumber || !!selectedType?.validity_years;
 
 		return (
-			<VStack space='xl'>
-				<SectionHeader
-					title='Ajouter le document'
-					subtitle='Téléchargez une photo ou un PDF de votre document'
-					step='Étape 3 / 3'
-					onBack={() => {
-						setStep("type");
-						setSelectedType(null);
-						setDocImage(null);
-						setCnapsCardNumber("");
-						setValidityDate(null);
-					}}
-				/>
-
-				{/* Récapitulatif */}
-				<Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark
-							? Colors.dark.success20
-							: Colors.light.success20,
-						borderRadius: 12,
-					}}>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						<Icon
-							as={CategoryIcon}
-							size='lg'
-							style={{
-								color: isDark
-									? Colors.dark.success
-									: Colors.light.success,
-							}}
-						/>
-						<VStack style={{ flex: 1 }} space='xs'>
+			<>
+				<FormSection palette={palette} title={cat.short}>
+					<ChoiceRow
+						palette={palette}
+						icon={cat.icon}
+						tone={cat.tone}
+						title={selectedType?.acronym || selectedType?.name}
+						subtitle={selectedType?.acronym ? selectedType.name : null}
+						onPress={goBack}
+						trailing={
 							<Text
 								style={{
-									fontWeight: "700",
 									fontSize: 15,
-									color: isDark
-										? Colors.dark.success
-										: Colors.light.success,
+									fontFamily: "Inter_500Medium",
+									color: palette.tint,
 								}}>
-								{selectedType?.acronym || selectedType?.name}
+								Modifier
 							</Text>
-							{selectedType?.acronym ? (
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.success
-											: Colors.light.success,
-									}}>
-									{selectedType.name}
-								</Text>
-							) : null}
-						</VStack>
-					</HStack>
-				</Card>
+						}
+						last
+					/>
+				</FormSection>
 
-				{/* Date de validité */}
-				{selectedType?.validity_years ? (
-					<Card
-						style={{
-							padding: 20,
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							borderRadius: 12,
-						}}>
-						<VStack space='md'>
-							<VStack space='xs'>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 15,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Date de fin de validité
-								</Text>
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Durée de validité :{" "}
-									{selectedType.validity_years} an
-									{selectedType.validity_years > 1 ? "s" : ""}
-								</Text>
-							</VStack>
-							<TouchableOpacity
-								activeOpacity={0.7}
-								onPress={() => setShowDatePicker(true)}>
-								<HStack
-									space='sm'
-									style={{
-										alignItems: "center",
-										padding: 14,
-										borderRadius: 10,
-										borderWidth: 1.5,
-										borderColor: validityDate
-											? isDark
-												? Colors.dark.tint
-												: Colors.light.tint
-											: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										backgroundColor: validityDate
-											? isDark
-												? Colors.dark.tint20
-												: Colors.light.tint20
-											: isDark
-												? Colors.dark.background
-												: Colors.light.background,
-									}}>
-									<Icon
-										as={CalendarDays}
-										size='md'
-										style={{
-											color: validityDate
-												? isDark
-													? Colors.dark.tint
-													: Colors.light.tint
-												: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-										}}
-									/>
-									<Text
-										style={{
-											flex: 1,
-											fontSize: 15,
-											color: validityDate
-												? isDark
-													? Colors.dark.text
-													: Colors.light.text
-												: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-										}}>
-										{validityDate
-											? validityDate.toLocaleDateString(
-													"fr-FR",
-												)
-											: "Sélectionner la date de fin de validité…"}
-									</Text>
-									{validityDate ? (
-										<TouchableOpacity
-											onPress={() =>
-												setValidityDate(null)
-											}>
-											<Icon
-												as={X}
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.danger
-														: Colors.light.danger,
-												}}
-											/>
-										</TouchableOpacity>
-									) : null}
-								</HStack>
-							</TouchableOpacity>
-						</VStack>
-					</Card>
-				) : null}
-
-				<DateTimePickerModal
-					isVisible={showDatePicker}
-					mode='date'
-					minimumDate={new Date()}
-					onConfirm={(date) => {
-						setValidityDate(date);
-						setShowDatePicker(false);
-					}}
-					onCancel={() => setShowDatePicker(false)}
-					locale='fr_FR'
-				/>
-
-				{/* Numéro de carte CNAPS */}
-				{selectedCategory === "cnaps" ? (
-					<Card
-						style={{
-							padding: 20,
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							borderRadius: 12,
-						}}>
-						<VStack space='md'>
-							<VStack space='xs'>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 15,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Numéro de carte
-								</Text>
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Saisissez les 7 derniers chiffres du numéro
-									indiqué sur votre carte
-								</Text>
-							</VStack>
-							<Input
-								size='lg'
-								variant='outline'
-								style={{
-									borderRadius: 10,
-									borderColor:
-										cnapsCardNumber.length === 7
-											? isDark
-												? Colors.dark.success
-												: Colors.light.success
-											: cnapsCardNumber.length > 0
-												? isDark
-													? Colors.dark.warning
-													: Colors.light.warning
-												: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.background,
-								}}>
-								<InputField
+				{hasDetails ? (
+					<FormSection
+						palette={palette}
+						title='Informations'
+						footer={
+							needsNumber && cnapsCardNumber.length > 0 && numberLeft > 0 ? (
+								<FieldNote palette={palette} tone='warning'>
+									{plural(numberLeft, "chiffre")} restant
+									{numberLeft > 1 ? "s" : ""}
+								</FieldNote>
+							) : needsNumber && numberLeft === 0 ? (
+								<FieldNote
+									palette={palette}
+									tone='success'
+									icon={CheckCircle}>
+									Numéro complet
+								</FieldNote>
+							) : needsNumber ? (
+								<FieldNote palette={palette}>
+									Les 7 derniers chiffres du numéro inscrit sur
+									votre carte.
+								</FieldNote>
+							) : null
+						}>
+						{needsNumber ? (
+							<FormRow
+								palette={palette}
+								label='N° de carte'
+								required
+								last={!selectedType?.validity_years}>
+								<RowInput
+									palette={palette}
 									value={cnapsCardNumber}
 									onChangeText={(t) =>
 										setCnapsCardNumber(
 											t.replace(/\D/g, "").slice(0, 7),
 										)
 									}
-									keyboardType='numeric'
+									keyboardType='number-pad'
 									maxLength={7}
-									placeholder='1234567'
-									placeholderTextColor={
-										isDark
-											? Colors.dark.muted
-											: Colors.light.muted
-									}
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										fontSize: 18,
-										letterSpacing: 4,
-										fontWeight: "700",
-									}}
+									placeholder='7 derniers chiffres'
+									accessibilityLabel='Numéro de carte, 7 derniers chiffres'
+									style={{ fontVariant: ["tabular-nums"] }}
 								/>
-							</Input>
-							{cnapsCardNumber.length > 0 &&
-							cnapsCardNumber.length < 7 ? (
-								<Text
-									size='xs'
-									style={{
-										color: isDark
-											? Colors.dark.warning
-											: Colors.light.warning,
-									}}>
-									{7 - cnapsCardNumber.length} chiffre
-									{7 - cnapsCardNumber.length > 1
-										? "s"
-										: ""}{" "}
-									restant
-									{7 - cnapsCardNumber.length > 1 ? "s" : ""}
-								</Text>
-							) : null}
-						</VStack>
-					</Card>
+							</FormRow>
+						) : null}
+						{selectedType?.validity_years ? (
+							<PickerRow
+								palette={palette}
+								label='Fin de validité'
+								value={
+									validityDate ? formatLongDate(validityDate) : null
+								}
+								placeholder='Facultatif'
+								onPress={() => setShowDatePicker(true)}
+								last
+							/>
+						) : null}
+					</FormSection>
 				) : null}
 
-				{/* Upload block */}
-				<Card
-					style={{
-						padding: 20,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 12,
-						borderWidth: 2,
-						borderColor: docImage
-							? isDark
-								? Colors.dark.success
-								: Colors.light.success
-							: isDark
-								? Colors.dark.border
-								: Colors.light.border,
-						borderStyle: docImage ? "solid" : "dashed",
-					}}>
-					<VStack space='md'>
-						<HStack
+				{validityDate ? (
+					<Pressable
+						onPress={() => setValidityDate(null)}
+						accessibilityRole='button'
+						hitSlop={8}
+						style={({ pressed }) => ({
+							alignSelf: "flex-start",
+							marginTop: -16,
+							marginLeft: 4,
+							opacity: pressed ? 0.5 : 1,
+						})}>
+						<Text
 							style={{
-								justifyContent: "space-between",
-								alignItems: "center",
+								fontSize: 14,
+								fontFamily: "Inter_500Medium",
+								color: palette.tint,
 							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 15,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Photo / Fichier
-							</Text>
-							{docImage ? (
-								<TouchableOpacity
-									onPress={() => setDocImage(null)}>
-									<Box
-										style={{
-											width: 32,
-											height: 32,
-											borderRadius: 16,
-											backgroundColor: isDark
-												? Colors.dark.danger20
-												: Colors.light.danger20,
-											justifyContent: "center",
-											alignItems: "center",
-										}}>
-										<Icon
-											as={X}
-											size='sm'
-											style={{
-												color: isDark
-													? Colors.dark.danger
-													: Colors.light.danger,
-											}}
-										/>
-									</Box>
-								</TouchableOpacity>
-							) : null}
-						</HStack>
-
-						{docImage ? (
-							docImage.isPdf ? (
-								<HStack
-									space='sm'
-									style={{
-										alignItems: "center",
-										padding: 16,
-										backgroundColor: isDark
-											? Colors.dark.elevated
-											: Colors.light.elevated,
-										borderRadius: 8,
-									}}>
-									<Icon
-										as={FileText}
-										size='xl'
-										style={{
-											color: isDark
-												? Colors.dark.tint
-												: Colors.light.tint,
-										}}
-									/>
-									<Text
-										size='sm'
-										style={{
-											flex: 1,
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}>
-										{docImage.name || "document.pdf"}
-									</Text>
-								</HStack>
-							) : (
-								<Box
-									style={{
-										borderRadius: 8,
-										overflow: "hidden",
-									}}>
-									<Image
-										source={{ uri: docImage.uri }}
-										alt='document'
-										style={{
-											width: "100%",
-											height: 200,
-											borderRadius: 8,
-										}}
-										resizeMode='cover'
-									/>
-								</Box>
-							)
-						) : (
-							<Box
-								style={{
-									height: 120,
-									borderRadius: 8,
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.background,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Icon
-									as={ImageIcon}
-									size='xl'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}
-								/>
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										marginTop: 8,
-									}}>
-									Aucun fichier sélectionné
-								</Text>
-							</Box>
-						)}
-
-						<HStack space='sm'>
-							<Button
-								variant='outline'
-								style={{ flex: 1, borderRadius: 8 }}
-								onPress={pickFromGallery}>
-								<ButtonIcon as={ImageIcon} />
-								<ButtonText>Galerie</ButtonText>
-							</Button>
-							<Button
-								variant='outline'
-								style={{ flex: 1, borderRadius: 8 }}
-								onPress={pickFromFiles}>
-								<ButtonIcon as={Paperclip} />
-								<ButtonText>Fichiers</ButtonText>
-							</Button>
-							<Button
-								style={{
-									flex: 1,
-									borderRadius: 8,
-									backgroundColor: isDark
-										? Colors.dark.success
-										: Colors.light.success,
-								}}
-								onPress={() => {
-									setProDocImage(null);
-									router.push("/cameraprodocs");
-								}}>
-								<ButtonIcon as={Camera} />
-								<ButtonText>Caméra</ButtonText>
-							</Button>
-						</HStack>
-					</VStack>
-				</Card>
-
-				{/* Submit */}
-				<Button
-					size='lg'
-					isDisabled={
-						!docImage ||
-						isSubmitting ||
-						(selectedCategory === "cnaps" &&
-							cnapsCardNumber.trim().length !== 7)
-					}
-					onPress={handleSubmit}
-					style={{
-						borderRadius: 12,
-						backgroundColor:
-							docImage &&
-							!isSubmitting &&
-							(selectedCategory !== "cnaps" ||
-								cnapsCardNumber.trim().length === 7)
-								? isDark
-									? Colors.dark.success
-									: Colors.light.success
-								: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-					}}>
-					<ButtonIcon as={Upload} />
-					<ButtonText style={{ fontSize: 16, fontWeight: "700" }}>
-						{isSubmitting ? "Envoi en cours…" : "Soumettre"}
-					</ButtonText>
-				</Button>
-
-				{!docImage ? (
-					<Text
-						size='sm'
-						style={{
-							color: isDark
-								? Colors.dark.muted
-								: Colors.light.muted,
-							textAlign: "center",
-						}}>
-						Veuillez ajouter une photo ou un fichier du document
-					</Text>
+							Retirer la date
+						</Text>
+					</Pressable>
 				) : null}
-			</VStack>
+
+				<FormSection
+					palette={palette}
+					title='Fichier'
+					footer='Photo nette, document entier et lisible. Les PDF sont acceptés.'>
+					{docImage?.isPdf ? (
+						<PdfPreview
+							palette={palette}
+							name={docImage.name}
+							onRemove={() => setDocImage(null)}
+						/>
+					) : (
+						<DocumentSlot
+							palette={palette}
+							label={selectedType?.acronym || "Document"}
+							image={docImage}
+							aspectRatio={needsNumber ? 1.586 : 4 / 3}
+							onPick={pickFromGallery}
+							onCamera={() => {
+								setProDocImage(null);
+								router.push("/cameraprodocs");
+							}}
+							onRemove={() => setDocImage(null)}
+						/>
+					)}
+					<Hairline palette={palette} />
+					<ChoiceRow
+						palette={palette}
+						icon={Paperclip}
+						tone='muted'
+						title='Importer un fichier'
+						subtitle='PDF ou image depuis Fichiers'
+						onPress={pickFromFiles}
+						last
+					/>
+				</FormSection>
+
+				<DateTimePickerModal
+					isVisible={showDatePicker}
+					mode='date'
+					minimumDate={new Date()}
+					date={validityDate || undefined}
+					onConfirm={(date) => {
+						setValidityDate(date);
+						setShowDatePicker(false);
+					}}
+					onCancel={() => setShowDatePicker(false)}
+					locale='fr_FR'
+					// iOS : la roue a une largeur fixe et se calait à gauche
+					pickerStyleIOS={{ alignItems: "center" }}
+					// Thème de l'app (peut différer du réglage système)
+					isDarkModeEnabled={isDark}
+					confirmTextIOS='Valider'
+					cancelTextIOS='Annuler'
+					buttonTextColorIOS={palette.tint}
+				/>
+			</>
 		);
 	};
 
 	/* ---------------------------------------------------------------- */
-	/* Root render                                                        */
+	/* Rendu                                                              */
 	/* ---------------------------------------------------------------- */
 
-	return (
-		<KeyboardAvoidingView
-			style={{ flex: 1 }}
-			behavior={Platform.OS === "ios" ? "padding" : "height"}>
-			<ScrollView
-				ref={scrollRef}
-				style={{
-					flex: 1,
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.background,
-				}}
-				keyboardShouldPersistTaps='handled'
-				showsVerticalScrollIndicator={false}>
-				<Box style={{ padding: 20, paddingBottom: 60 }}>
-					{step === "list" && renderList()}
-					{step === "detail" && renderDetail()}
-					{step === "category" && renderCategory()}
-					{step === "type" && renderType()}
-					{step === "upload" && renderUpload()}
-				</Box>
-			</ScrollView>
+	const STEP_TITLES = {
+		category: {
+			title: "Quel type de document ?",
+			subtitle: "Choisissez la catégorie de votre document.",
+		},
+		type: {
+			title: getCategoryConfig(selectedCategory).label,
+			subtitle: "Sélectionnez le document à ajouter.",
+		},
+		upload: {
+			title: "Ajouter le document",
+			subtitle: "Une photo ou un PDF, bien lisible et en cours de validité.",
+		},
+	};
+	const inFlow = flowIndex > 0;
 
-			{/* Actionsheet — Mon métier */}
+	return (
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<KeyboardAvoidingContainer>
+				<KeyboardAwareScrollView
+					ref={scrollRef}
+					showsVerticalScrollIndicator={false}
+					contentContainerStyle={{
+						paddingHorizontal: 20,
+						paddingTop: 20,
+						paddingBottom: 32,
+						gap: 28,
+					}}>
+					{inFlow ? (
+						<StepHeader
+							palette={palette}
+							step={flowIndex}
+							total={flowSteps.length}
+							title={STEP_TITLES[step].title}
+							subtitle={STEP_TITLES[step].subtitle}
+						/>
+					) : null}
+					<StepBody step={step}>
+						{step === "list" && renderList()}
+						{step === "detail" && renderDetail()}
+						{step === "category" && renderCategory()}
+						{step === "type" && renderType()}
+						{step === "upload" && renderUpload()}
+					</StepBody>
+				</KeyboardAwareScrollView>
+
+				{step === "upload" ? (
+					<BottomActionBar
+						palette={palette}
+						note={missingNote}
+						label={
+							isSubmitting
+								? "Envoi en cours…"
+								: "Envoyer pour vérification"
+						}
+						onPress={handleSubmit}
+						disabled={!canSubmit}
+						loading={isSubmitting}
+					/>
+				) : null}
+			</KeyboardAvoidingContainer>
+
+			{/* Feuille — Mon métier */}
 			<Actionsheet
 				isOpen={showJobSheet}
 				onClose={() => setShowJobSheet(false)}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.cardBackground,
+						backgroundColor: palette.cardBackground,
 						paddingBottom: 0,
+						paddingHorizontal: 0,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
 						<ActionsheetDragIndicator />
 					</ActionsheetDragIndicatorWrapper>
-					<VStack style={{ width: "100%", paddingTop: 8 }}>
-						<HStack
-							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-								paddingHorizontal: 4,
-								marginBottom: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 17,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Mon métier
-							</Text>
-							{tempJobCategories.length > 0 && (
-								<Pressable
-									onPress={() => setTempJobCategories([])}>
-									<Text
-										style={{
-											fontSize: 13,
-											color: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-										}}>
-										Tout effacer
-									</Text>
-								</Pressable>
-							)}
-						</HStack>
-						<ActionsheetScrollView
-							showsVerticalScrollIndicator={false}
-							style={{
-								width: "100%",
-								height: screenHeight * 0.5,
-							}}>
-							<VStack space='lg' style={{ paddingBottom: 16 }}>
-								{Object.entries(JOBS_GROUPED).map(
-									([groupKey, items]) => (
-										<VStack key={groupKey} space='sm'>
-											<Text
-												style={{
-													fontSize: 12,
-													fontWeight: "700",
-													letterSpacing: 0.8,
-													textTransform: "uppercase",
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													paddingHorizontal: 4,
-												}}>
-												{JOB_GROUP_LABELS[groupKey] ||
-													groupKey}
-											</Text>
-											<VStack space='xs'>
-												{items.map((job) => {
-													const isSel =
-														tempJobCategories.includes(
-															job.id,
-														);
-													return (
-														<Pressable
-															key={job.id}
-															onPress={() =>
-																setTempJobCategories(
-																	(prev) =>
-																		isSel
-																			? prev.filter(
-																					(
-																						v,
-																					) =>
-																						v !==
-																						job.id,
-																				)
-																			: [
-																					...prev,
-																					job.id,
-																				],
-																)
-															}>
-															<Box
-																style={{
-																	padding: 14,
-																	borderRadius: 10,
-																	borderWidth: 2,
-																	borderColor:
-																		isSel
-																			? isDark
-																				? Colors
-																						.dark
-																						.tint
-																				: Colors
-																						.light
-																						.tint
-																			: isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
-																	backgroundColor:
-																		isSel
-																			? isDark
-																				? Colors
-																						.dark
-																						.tint20
-																				: "#dbeafe"
-																			: isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																}}>
-																<HStack
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"center",
-																	}}>
-																	<Box
-																		style={{
-																			paddingHorizontal: 8,
-																			paddingVertical: 3,
-																			borderRadius: 6,
-																			backgroundColor:
-																				isSel
-																					? isDark
-																						? Colors
-																								.dark
-																								.tint
-																						: Colors
-																								.light
-																								.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																		}}>
-																		<Text
-																			style={{
-																				fontSize: 11,
-																				fontWeight:
-																					"800",
-																				color: isSel
-																					? isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.cardBackground
-																					: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																			}}>
-																			{
-																				job.acronym
-																			}
-																		</Text>
-																	</Box>
-																	<Text
-																		style={{
-																			flex: 1,
-																			fontSize: 14,
-																			color: isSel
-																				? isDark
-																					? Colors
-																							.dark
-																							.tint
-																					: Colors
-																							.light
-																							.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																			fontWeight:
-																				isSel
-																					? "600"
-																					: "400",
-																		}}>
-																		{
-																			job.name
-																		}
-																	</Text>
-																</HStack>
-															</Box>
-														</Pressable>
-													);
-												})}
-											</VStack>
-										</VStack>
-									),
-								)}
-							</VStack>
-						</ActionsheetScrollView>
-						<Box
-							style={{
-								paddingTop: 12,
-								paddingBottom: 32,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.cardBackground,
-							}}>
-							<Button
-								isDisabled={savingJobs}
-								style={{
-									backgroundColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-								}}
-								onPress={saveJobCategories}>
-								<ButtonText
-									style={{
-										color: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-									}}>
-									{savingJobs
-										? "Enregistrement…"
-										: "Valider"}
-								</ButtonText>
-							</Button>
-						</Box>
-					</VStack>
+					<SheetHeader
+						palette={palette}
+						title='Mon métier'
+						onClear={
+							tempJobCategories.length > 0
+								? () => setTempJobCategories([])
+								: null
+						}
+					/>
+					<ActionsheetScrollView
+						showsVerticalScrollIndicator={false}
+						style={{ width: "100%", height: windowHeight * 0.5 }}
+						contentContainerStyle={{
+							paddingHorizontal: 20,
+							paddingBottom: 16,
+							gap: 24,
+						}}>
+						{Object.entries(JOBS_GROUPED).map(([groupKey, items]) => (
+							<FormSection
+								key={groupKey}
+								palette={palette}
+								title={JOB_GROUP_LABELS[groupKey] || groupKey}>
+								{items.map((job, i) => {
+									const isSel = tempJobCategories.includes(job.id);
+									return (
+										<CheckRow
+											key={job.id}
+											palette={palette}
+											badge={job.acronym}
+											label={job.name}
+											selected={isSel}
+											onPress={() =>
+												setTempJobCategories((prev) =>
+													isSel
+														? prev.filter((v) => v !== job.id)
+														: [...prev, job.id],
+												)
+											}
+											last={i === items.length - 1}
+										/>
+									);
+								})}
+							</FormSection>
+						))}
+					</ActionsheetScrollView>
+					<View
+						style={{
+							width: "100%",
+							paddingHorizontal: 20,
+							paddingTop: 12,
+							paddingBottom: 32,
+							borderTopWidth: 1,
+							borderTopColor: palette.border,
+						}}>
+						<PrimaryButton
+							palette={palette}
+							label={
+								savingJobs
+									? "Enregistrement…"
+									: tempJobCategories.length > 0
+										? `Enregistrer (${tempJobCategories.length})`
+										: "Enregistrer"
+							}
+							onPress={saveJobCategories}
+							loading={savingJobs}
+						/>
+					</View>
 				</ActionsheetContent>
 			</Actionsheet>
-		</KeyboardAvoidingView>
+		</View>
 	);
 };
 
