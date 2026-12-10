@@ -182,12 +182,21 @@ export default function TrainingCenterSpace() {
 				/>
 			</FormSection>
 
-			<FormSection palette={palette} title='Équipe pédagogique'>
+			<FormSection
+				palette={palette}
+				title='Équipe pédagogique'
+				footer={
+					center?.status === "verified"
+						? null
+						: "Disponible dès que votre centre sera validé."
+				}>
 				<ChoiceRow
 					palette={palette}
 					icon={UserPlus}
 					title='Vos formateurs'
 					onPress={() => router.push("/centertrainers")}
+					// Comme sur l'accueil : centre validé uniquement
+					disabled={center?.status !== "verified"}
 					last
 				/>
 			</FormSection>
