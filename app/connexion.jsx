@@ -1,9 +1,19 @@
 import React from "react";
-import { View, ScrollView, ActivityIndicator } from "react-native";
+import {
+	View,
+	ScrollView,
+	ActivityIndicator,
+	useWindowDimensions,
+} from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
-import { Shield, Briefcase, FileCheck, Users } from "lucide-react-native";
+import {
+	Shield,
+	Briefcase,
+	FileCheck,
+	GraduationCap,
+} from "lucide-react-native";
 
 import PressableScale from "@/components/PressableScale";
 import { PrimaryButton } from "@/components/FormKit";
@@ -17,29 +27,36 @@ import Colors from "@/constants/Colors";
 
 const FEATURES = [
 	{
-		icon: Shield,
-		title: "Documents vérifiés",
-		subtitle: "Carte CNAPS, diplômes et certifications contrôlés",
-	},
-	{
 		icon: Briefcase,
 		title: "Missions en quelques clics",
 		subtitle: "Trouvez une offre et postulez sans paperasse",
+	},
+	{
+		icon: GraduationCap,
+		title: "Formations près de chez vous",
+		subtitle: "APS, SSIAP, SST… réservez votre session",
+	},
+	{
+		icon: Shield,
+		title: "Profils vérifiés",
+		subtitle: "Cartes CNAPS, diplômes et centres contrôlés",
 	},
 	{
 		icon: FileCheck,
 		title: "Contrats signés en ligne",
 		subtitle: "Génération et signature électronique dans l'app",
 	},
-	{
-		icon: Users,
-		title: "Contact direct",
-		subtitle: "Agents et employeurs échangent sans intermédiaire",
-	},
 ];
 
 /** Ligne d'avantage : pastille d'icône, titre et explication. */
-const FeatureRow = ({ palette, icon: IconCmp, title, subtitle, last }) => (
+const FeatureRow = ({
+	palette,
+	icon: IconCmp,
+	title,
+	subtitle,
+	compact,
+	last,
+}) => (
 	<View>
 		<View
 			accessible
@@ -49,7 +66,7 @@ const FeatureRow = ({ palette, icon: IconCmp, title, subtitle, last }) => (
 				alignItems: "center",
 				gap: 12,
 				paddingHorizontal: 16,
-				paddingVertical: 12,
+				paddingVertical: 10,
 			}}>
 			<View
 				style={{
@@ -72,14 +89,16 @@ const FeatureRow = ({ palette, icon: IconCmp, title, subtitle, last }) => (
 					}}>
 					{title}
 				</Text>
-				<Text
-					style={{
-						fontSize: 14,
-						lineHeight: 19,
-						color: palette.muted,
-					}}>
-					{subtitle}
-				</Text>
+				{!compact && (
+					<Text
+						style={{
+							fontSize: 14,
+							lineHeight: 19,
+							color: palette.muted,
+						}}>
+						{subtitle}
+					</Text>
+				)}
 			</View>
 		</View>
 		{!last && (
@@ -101,6 +120,12 @@ export default function Connexion() {
 	const palette = isDark ? Colors.dark : Colors.light;
 	const reduceMotion = useReducedMotion();
 	const fadeIn = reduceMotion ? undefined : FadeIn.duration(400);
+	const fadeInLater = (delay) =>
+		reduceMotion ? undefined : FadeIn.duration(400).delay(delay);
+	// Petits écrans (iPhone SE, mini…) : tout doit tenir sans défiler,
+	// boutons compris → logo plus petit et avantages sans sous-titre.
+	const { height } = useWindowDimensions();
+	const compact = height < 820;
 
 	if (authLoading) {
 		return (
@@ -129,34 +154,41 @@ export default function Connexion() {
 			<ScrollView
 				contentContainerStyle={{
 					flexGrow: 1,
+					justifyContent: "center",
 					paddingHorizontal: 20,
-					paddingTop: 40,
-					paddingBottom: 24,
+					paddingTop: compact ? 12 : 8,
+					paddingBottom: 12,
 				}}
 				showsVerticalScrollIndicator={false}>
 				{/* Marque + promesse */}
 				<Animated.View
 					entering={fadeIn}
-					style={{ alignItems: "center", paddingBottom: 32 }}>
+					style={{
+						alignItems: "center",
+						paddingBottom: 20,
+					}}>
 					<LogoTitle
 						colorScheme={isDark ? "dark" : "light"}
-						size={80}
+						size={compact ? 56 : 60}
 					/>
-					<View style={{ marginTop: 16 }}>
-						<Wordmark palette={palette} width={136} />
+					<View style={{ marginTop: compact ? 12 : 16 }}>
+						<Wordmark
+							palette={palette}
+							width={compact ? 112 : 128}
+						/>
 					</View>
 					<Text
 						accessibilityRole='header'
 						style={{
-							marginTop: 28,
-							fontSize: 30,
-							lineHeight: 34,
-							letterSpacing: -0.6,
+							marginTop: 16,
+							fontSize: compact ? 26 : 30,
+							lineHeight: compact ? 30 : 34,
+							letterSpacing: compact ? -0.5 : -0.6,
 							fontFamily: "Inter_700Bold",
 							color: palette.text,
 							textAlign: "center",
 						}}>
-						Le recrutement en{"\n"}sécurité privée
+						Emploi et formation{"\n"}en sécurité privée
 					</Text>
 					<Text
 						style={{
@@ -166,18 +198,14 @@ export default function Connexion() {
 							color: palette.muted,
 							textAlign: "center",
 						}}>
-						La plateforme qui connecte agents{"\n"}et entreprises de
-						sécurité.
+						Agents, entreprises et centres{"\n"}de formation réunis
+						au même endroit.
 					</Text>
 				</Animated.View>
 
 				{/* Avantages */}
 				<Animated.View
-					entering={
-						reduceMotion
-							? undefined
-							: FadeIn.duration(400).delay(80)
-					}
+					entering={fadeInLater(80)}
 					style={{
 						backgroundColor: palette.cardBackground,
 						borderRadius: 12,
@@ -192,15 +220,17 @@ export default function Connexion() {
 							icon={f.icon}
 							title={f.title}
 							subtitle={f.subtitle}
+							compact={compact}
 							last={i === FEATURES.length - 1}
 						/>
 					))}
 				</Animated.View>
 
-				<View style={{ flex: 1, minHeight: 32 }} />
-
-				{/* Actions */}
-				<View style={{ gap: 12 }}>
+				{/* Actions : juste sous les avantages, dans la zone du pouce,
+				    au lieu d'être repoussées tout en bas de l'écran */}
+				<Animated.View
+					entering={fadeInLater(160)}
+					style={{ gap: 12, marginTop: compact ? 20 : 24 }}>
 					<PrimaryButton
 						palette={palette}
 						label='Se connecter'
@@ -237,7 +267,7 @@ export default function Connexion() {
 						En continuant, vous acceptez nos conditions
 						d'utilisation.
 					</Text>
-				</View>
+				</Animated.View>
 			</ScrollView>
 		</SafeAreaView>
 	);
