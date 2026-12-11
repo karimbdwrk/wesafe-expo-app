@@ -1,23 +1,23 @@
 import React, { useState, useCallback, useEffect } from "react";
 import { useRouter } from "expo-router";
-import { ScrollView, TouchableOpacity } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 
 import { VStack } from "@/components/ui/vstack";
 import { HStack } from "@/components/ui/hstack";
 import { Text } from "@/components/ui/text";
-import { Box } from "@/components/ui/box";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { Spinner } from "@/components/ui/spinner";
 
 import JobCard from "@/components/JobCard";
+import {
+	JobCardSkeleton,
+	SectionEmpty,
+	SectionHeader,
+} from "@/components/HomeSection";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { regions } from "@/constants/regions";
 import { CATEGORY } from "@/constants/categories";
-import { useTheme } from "@/context/ThemeContext";
-import Colors from "@/constants/Colors";
 
-import { Info, IdCard, MapPin, Zap, ChevronRight } from "lucide-react-native";
+import { Zap } from "lucide-react-native";
 
 const getRegionName = (code) =>
 	regions.find((r) => r.code === String(code))?.nom ?? String(code);
@@ -26,10 +26,9 @@ const LastMinuteJobs = () => {
 	const { user, userProfile } = useAuth();
 	const { getAll } = useDataContext();
 	const router = useRouter();
-	const { isDark } = useTheme();
 
 	const [suggestedJobs, setSuggestedJobs] = useState([]);
-	const [loading, setLoading] = useState(false);
+	const [loading, setLoading] = useState(!!user?.id);
 
 	// Métiers du candidat, déclarés dans profiles.job_categories (ex: ["aps", "ssiap_1"]).
 	const eligibleCategories = userProfile?.job_categories || [];
@@ -59,7 +58,7 @@ const LastMinuteJobs = () => {
 				: "";
 			const { data: jobs } = await getAll(
 				"jobs",
-				"*, companies(name, logo_url)",
+				"*, companies(name, logo_url, subscription_status)",
 				`&is_archived=eq.false&category=in.(${inList})${regionFilter}&isLastMinute=eq.true&created_at=gte.${limit7d}&or=(start_date.is.null,start_date.gte.${todayISO})`,
 				1,
 				3,
@@ -94,141 +93,50 @@ const LastMinuteJobs = () => {
 		loadSuggestedJobs();
 	}, [loadSuggestedJobs]);
 
-	const tint = isDark ? Colors.dark.tint : Colors.light.tint;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textMuted = isDark ? Colors.dark.muted : Colors.light.muted;
-	const cardBg = isDark
-		? Colors.dark.background
-		: Colors.light.cardBackground;
-	const borderColor = isDark ? Colors.dark.border : Colors.light.border;
-
-	if (loading) {
-		return (
-			<Box
-				style={{
-					backgroundColor: cardBg,
-					borderRadius: 12,
-					borderWidth: 1,
-					borderColor,
-					padding: 14,
-					alignItems: "center",
-					minHeight: 80,
-					justifyContent: "center",
-				}}>
-				<Spinner size='small' />
-			</Box>
-		);
-	}
+	// Contexte en une ligne : « Île-de-France · APS, SSIAP 1 »
+	const contextLine = [
+		userProfile?.region_code ? getRegionName(userProfile.region_code) : null,
+		eligibleCategories
+			.map(
+				(key) =>
+					CATEGORY.find((c) => c.id === key)?.acronym ??
+					key.toUpperCase(),
+			)
+			.join(", ") || null,
+	]
+		.filter(Boolean)
+		.join(" · ");
 
 	return (
-		<Box
-			style={{
-				backgroundColor: cardBg,
-				borderRadius: 12,
-				borderWidth: 1,
-				borderColor,
-				padding: 14,
-			}}>
-			<VStack space='sm'>
-				{/* Header */}
-				<HStack
-					style={{
-						justifyContent: "space-between",
-						alignItems: "center",
-					}}>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						<Box
-							style={{
-								width: 28,
-								height: 28,
-								borderRadius: 8,
-								backgroundColor: isDark ? "#3d2002" : "#fff7ed",
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Zap size={14} color='#f97316' />
-						</Box>
-						<Text
-							size='md'
-							style={{
-								fontWeight: "700",
-								color: textPrimary,
-								fontFamily: "Inter_700Bold",
-							}}>
-							Offres Last Minute
-						</Text>
-					</HStack>
-					{/* <TouchableOpacity
-						onPress={() => router.push("suggestions")}
-						activeOpacity={0.7}>
-						<HStack space='xs' style={{ alignItems: "center" }}>
-							<Text
-								size='sm'
-								style={{ color: tint, fontWeight: "500" }}>
-								Voir tout
-							</Text>
-							<ChevronRight size={14} color={tint} />
-						</HStack>
-					</TouchableOpacity> */}
-				</HStack>
+		<VStack style={{ gap: 12 }}>
+			<SectionHeader
+				title='Last Minute'
+				icon={Zap}
+				accent='warning'
+				subtitle={contextLine}
+				onAction={() => router.navigate("/tabs/(tabs)/tab3")}
+			/>
 
-				{/* Badges : région + métiers éligibles */}
-				{(eligibleCategories.length > 0 ||
-					userProfile?.region_code) && (
-					<VStack space='xs'>
-						<HStack>
-							{userProfile?.region_code && (
-								<Badge size='sm' variant='solid' action='muted'>
-									<BadgeIcon as={MapPin} className='mr-1' />
-									<BadgeText>
-										{getRegionName(userProfile.region_code)}
-									</BadgeText>
-								</Badge>
-							)}
-						</HStack>
-						<ScrollView
-							horizontal
-							showsHorizontalScrollIndicator={false}
-							contentContainerStyle={{
-								gap: 8,
-								paddingVertical: 2,
-							}}>
-							{eligibleCategories.map((key) => {
-								const cat = CATEGORY.find((c) => c.id === key);
-								return (
-									<Badge
-										key={key}
-										size='sm'
-										variant='solid'
-										action='info'>
-										<BadgeIcon
-											as={IdCard}
-											className='mr-1'
-										/>
-										<BadgeText>
-											{cat?.acronym ?? key.toUpperCase()}
-										</BadgeText>
-									</Badge>
-								);
-							})}
-						</ScrollView>
-					</VStack>
-				)}
-
-				{/* Contenu */}
-				{suggestedJobs.length === 0 ? (
-					<Text
-						size='sm'
-						style={{
-							color: textMuted,
-							paddingVertical: 8,
-							textAlign: "center",
-						}}>
-						Aucune offre Last Minute pour votre profil
-					</Text>
-				) : (
-					<VStack style={{ gap: 8 }}>
-						{suggestedJobs.map((job) => (
+			{loading ? (
+				<JobCardSkeleton />
+			) : (
+				<Animated.View
+					entering={FadeIn.duration(220)}
+					style={{ gap: 12 }}>
+					{eligibleCategories.length === 0 ? (
+						<SectionEmpty
+							actionLabel='Ajouter mes métiers'
+							onAction={() => router.push("/prodocs")}>
+							Ajoutez vos métiers pour recevoir des offres
+							adaptées à votre profil.
+						</SectionEmpty>
+					) : suggestedJobs.length === 0 ? (
+						<SectionEmpty>
+							Aucune mission Last Minute pour votre profil en ce
+							moment.
+						</SectionEmpty>
+					) : (
+						suggestedJobs.map((job) => (
 							<JobCard
 								key={job.id}
 								id={job.id}
@@ -236,6 +144,7 @@ const LastMinuteJobs = () => {
 								category={job.category}
 								company_id={job.company_id}
 								company_name={job.companies?.name}
+								subscription_plan={job.companies?.subscription_status}
 								city={job.city}
 								postcode={job.postcode}
 								department={job.department_code}
@@ -261,39 +170,11 @@ const LastMinuteJobs = () => {
 								end_date={job?.end_date}
 								sponsorship_date={job?.sponsorship_date}
 							/>
-						))}
-					</VStack>
-				)}
-
-				{/* CTA */}
-				<TouchableOpacity
-					onPress={() => router.push("lastminute")}
-					activeOpacity={0.75}
-					style={{
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 10,
-						paddingVertical: 11,
-						alignItems: "center",
-						borderWidth: 1,
-						borderColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
-						marginTop: 4,
-					}}>
-					<Text
-						size='sm'
-						style={{
-							fontWeight: "600",
-							color: textPrimary,
-							fontSize: 14,
-						}}>
-						Voir toutes les offres Last Minute
-					</Text>
-				</TouchableOpacity>
-			</VStack>
-		</Box>
+						))
+					)}
+				</Animated.View>
+			)}
+		</VStack>
 	);
 };
 

@@ -1,17 +1,15 @@
 import React, { useState } from "react";
-import { ScrollView, TouchableOpacity } from "react-native";
+import { Pressable, ScrollView, View } from "react-native";
+import Animated, { FadeIn, ZoomIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
-import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
-import { Divider } from "@/components/ui/divider";
+import { FormSection, FieldNote, Hairline } from "@/components/FormKit";
 
-import { Globe, Check, Lock, Info } from "lucide-react-native";
+import { Check } from "lucide-react-native";
 
 import { useTheme } from "@/context/ThemeContext";
+import Colors from "@/constants/Colors";
 
 const LANGUAGES = [
 	{
@@ -30,192 +28,136 @@ const LANGUAGES = [
 	},
 ];
 
+/** Ligne de langue façon Réglages iOS : drapeau, nom natif, nom en français, coche. */
+const LanguageRow = ({ palette, lang, selected, onPress, last }) => {
+	const disabled = !lang.available;
+	return (
+		<View>
+			<Pressable
+				onPress={onPress}
+				disabled={disabled}
+				accessibilityRole='radio'
+				accessibilityState={{ checked: selected, disabled }}
+				accessibilityLabel={`${lang.nativeLabel}${
+					disabled ? ", bientôt disponible" : ""
+				}`}
+				style={({ pressed }) => ({
+					backgroundColor: pressed ? palette.muted20 : "transparent",
+				})}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+						minHeight: 60,
+						paddingHorizontal: 16,
+						paddingVertical: 10,
+					}}>
+					<Text
+						style={{
+							fontSize: 26,
+							lineHeight: 32,
+							opacity: disabled ? 0.5 : 1,
+						}}>
+						{lang.flag}
+					</Text>
+					<View style={{ flex: 1 }}>
+						<Text
+							style={{
+								fontSize: 16,
+								lineHeight: 21,
+								fontFamily: selected
+									? "Inter_500Medium"
+									: "Inter_400Regular",
+								color: disabled ? palette.muted : palette.text,
+							}}>
+							{lang.nativeLabel}
+						</Text>
+						<Text
+							style={{
+								fontSize: 13,
+								lineHeight: 18,
+								color: palette.muted,
+							}}>
+							{lang.label}
+						</Text>
+					</View>
+					{disabled ? (
+						<View
+							style={{
+								paddingHorizontal: 8,
+								paddingVertical: 3,
+								borderRadius: 999,
+								backgroundColor: palette.muted20,
+							}}>
+							<Text
+								style={{
+									fontSize: 12,
+									lineHeight: 16,
+									letterSpacing: 0.1,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.muted,
+								}}>
+								Bientôt
+							</Text>
+						</View>
+					) : selected ? (
+						<Animated.View entering={ZoomIn.duration(180)}>
+							<Check
+								size={20}
+								color={palette.tint}
+								strokeWidth={2.5}
+							/>
+						</Animated.View>
+					) : null}
+				</View>
+			</Pressable>
+			{!last && <Hairline palette={palette} inset={16 + 32 + 12} />}
+		</View>
+	);
+};
+
 const LanguagesScreen = () => {
 	const { isDark } = useTheme();
 	const [selected, setSelected] = useState("fr");
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
 
 	return (
 		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: isDark ? "#1f2937" : "#f9fafb",
+			style={{ flex: 1, backgroundColor: palette.background }}
+			contentContainerStyle={{
+				paddingHorizontal: 20,
+				paddingTop: 24,
+				paddingBottom: Math.max(insets.bottom, 16) + 24,
 			}}>
-			<VStack style={{ padding: 16, gap: 24, paddingBottom: 100 }}>
-				{/* Header */}
-				<VStack style={{ gap: 6, marginTop: 8 }}>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						<Icon
-							as={Globe}
-							size='xl'
-							style={{ color: isDark ? "#60a5fa" : "#2563eb" }}
-						/>
-						<Heading
-							size='2xl'
-							style={{ color: isDark ? "#f3f4f6" : "#111827" }}>
-							Langue
-						</Heading>
-					</HStack>
-					<Text
-						size='md'
-						style={{ color: isDark ? "#9ca3af" : "#6b7280" }}>
-						Choisissez la langue d'affichage de l'application
-					</Text>
-				</VStack>
-
-				{/* Liste des langues */}
-				<Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark ? "#374151" : "#ffffff",
-					}}>
-					<VStack>
-						<Text
-							style={{
-								fontSize: 12,
-								fontWeight: "700",
-								color: isDark ? "#9ca3af" : "#6b7280",
-								marginBottom: 8,
-								textTransform: "uppercase",
-								letterSpacing: 0.5,
-							}}>
-							Langue disponibles
-						</Text>
-
+			<Animated.View entering={FadeIn.duration(200)}>
+				<FormSection
+					palette={palette}
+					title="Langue de l'application"
+					footer={
+						<FieldNote palette={palette}>
+							D'autres langues arriveront prochainement. La langue
+							change l'interface de l'application, pas le contenu
+							des offres rédigées par les entreprises.
+						</FieldNote>
+					}>
+					<View accessibilityRole='radiogroup'>
 						{LANGUAGES.map((lang, index) => (
-							<React.Fragment key={lang.key}>
-								<TouchableOpacity
-									activeOpacity={lang.available ? 0.7 : 1}
-									onPress={() =>
-										lang.available && setSelected(lang.key)
-									}>
-									<HStack
-										space='md'
-										style={{
-											alignItems: "center",
-											paddingVertical: 16,
-											opacity: lang.available ? 1 : 0.45,
-										}}>
-										{/* Flag */}
-										<Text style={{ fontSize: 28 }}>
-											{lang.flag}
-										</Text>
-
-										{/* Labels */}
-										<VStack style={{ flex: 1 }}>
-											<Text
-												style={{
-													fontWeight: "600",
-													fontSize: 16,
-													color: isDark
-														? "#f3f4f6"
-														: "#111827",
-												}}>
-												{lang.label}
-											</Text>
-											<Text
-												style={{
-													fontSize: 13,
-													color: isDark
-														? "#9ca3af"
-														: "#6b7280",
-													marginTop: 1,
-												}}>
-												{lang.nativeLabel}
-												{!lang.available &&
-													" · Bientôt disponible"}
-											</Text>
-										</VStack>
-
-										{/* État droit */}
-										{lang.available ? (
-											selected === lang.key ? (
-												<HStack
-													space='xs'
-													style={{
-														alignItems: "center",
-														backgroundColor: isDark
-															? "rgba(16,185,129,0.15)"
-															: "rgba(16,185,129,0.1)",
-														paddingHorizontal: 10,
-														paddingVertical: 4,
-														borderRadius: 20,
-														borderWidth: 1,
-														borderColor: isDark
-															? "rgba(16,185,129,0.4)"
-															: "rgba(16,185,129,0.3)",
-													}}>
-													<Icon
-														as={Check}
-														size='xs'
-														style={{
-															color: "#10b981",
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: "#10b981",
-															fontWeight: "600",
-														}}>
-														Sélectionné
-													</Text>
-												</HStack>
-											) : null
-										) : (
-											<Icon
-												as={Lock}
-												size='sm'
-												style={{
-													color: isDark
-														? "#6b7280"
-														: "#9ca3af",
-												}}
-											/>
-										)}
-									</HStack>
-								</TouchableOpacity>
-								{index < LANGUAGES.length - 1 && <Divider />}
-							</React.Fragment>
+							<LanguageRow
+								key={lang.key}
+								palette={palette}
+								lang={lang}
+								selected={selected === lang.key}
+								onPress={() =>
+									lang.available && setSelected(lang.key)
+								}
+								last={index === LANGUAGES.length - 1}
+							/>
 						))}
-					</VStack>
-				</Card>
-
-				{/* Info Card */}
-				<Card
-					style={{
-						backgroundColor: isDark
-							? "rgba(59, 130, 246, 0.1)"
-							: "rgba(59, 130, 246, 0.05)",
-						borderRadius: 12,
-						padding: 16,
-						borderWidth: 1,
-						borderColor: isDark
-							? "rgba(59, 130, 246, 0.3)"
-							: "rgba(59, 130, 246, 0.2)",
-					}}>
-					<HStack space='sm' style={{ alignItems: "flex-start" }}>
-						<Icon
-							as={Info}
-							size='sm'
-							style={{
-								color: isDark ? "#60a5fa" : "#2563eb",
-								marginTop: 2,
-							}}
-						/>
-						<Text
-							size='sm'
-							style={{
-								color: isDark ? "#bfdbfe" : "#1e40af",
-								lineHeight: 20,
-								flex: 1,
-							}}>
-							D'autres langues seront disponibles prochainement.
-							La langue affecte l'interface de l'application mais
-							pas le contenu des offres.
-						</Text>
-					</HStack>
-				</Card>
-			</VStack>
+					</View>
+				</FormSection>
+			</Animated.View>
 		</ScrollView>
 	);
 };

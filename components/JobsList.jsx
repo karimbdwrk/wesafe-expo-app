@@ -1,38 +1,26 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import {
 	ScrollView,
-	StyleSheet,
 	View,
 	RefreshControl,
 	Platform,
-	TouchableOpacity,
-	Animated,
-	Easing,
+	Pressable,
+	TextInput,
 	KeyboardAvoidingView,
 } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useFocusEffect } from "expo-router";
 import axios from "axios";
 
 import { Text } from "@/components/ui/text";
-import { Heading } from "@/components/ui/heading";
-import { Box } from "@/components/ui/box";
-import { Input, InputField, InputIcon, InputSlot } from "@/components/ui/input";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
 import {
 	Actionsheet,
 	ActionsheetContent,
-	ActionsheetItem,
-	ActionsheetItemText,
 	ActionsheetDragIndicator,
 	ActionsheetDragIndicatorWrapper,
 	ActionsheetBackdrop,
 	ActionsheetScrollView,
 } from "@/components/ui/actionsheet";
-import { Center } from "@/components/ui/center";
-import { Icon } from "@/components/ui/icon";
 import {
 	Slider,
 	SliderThumb,
@@ -40,23 +28,19 @@ import {
 	SliderFilledTrack,
 } from "@/components/ui/slider";
 
-import { LoaderKitView } from "react-native-loader-kit";
-
 import JobCard from "@/components/JobCard";
-import { Card } from "@/components/ui/card";
+import PressableScale from "@/components/PressableScale";
+import { JobCardSkeleton } from "@/components/HomeSection";
 
 import {
 	ChevronLeft,
 	ChevronRight,
-	Info,
 	SlidersHorizontal,
 	Search,
 	SearchX,
 	X,
 	MapPin,
-	Ticket,
-	IdCard,
-	FileText,
+	Check,
 } from "lucide-react-native";
 
 import { useDataContext } from "@/context/DataContext";
@@ -64,9 +48,143 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { CATEGORY } from "@/constants/categories";
-import { regions } from "@/constants/regions";
-import { departements } from "@/constants/departements";
-import { Pressable } from "@/components/ui/pressable";
+
+const CONTRACT_OPTIONS = [
+	{ label: "CDI", value: "CDI" },
+	{ label: "CDD", value: "CDD" },
+];
+const WORK_TIME_OPTIONS = [
+	{ label: "Temps plein", value: "fulltime" },
+	{ label: "Temps partiel", value: "parttime" },
+];
+// Recherches rapides proposées dans la feuille de recherche
+const KEYWORD_SUGGESTIONS = [
+	"Agent de sécurité",
+	"SSIAP",
+	"Cynophile",
+	"Événementiel",
+	"Rondier",
+	"Magasin",
+];
+
+/** Pastille sélectionnable (filtres). */
+const ChoiceChip = ({ palette, label, selected, onPress }) => (
+	<PressableScale
+		onPress={onPress}
+		pressedScale={0.95}
+		accessibilityRole='button'
+		accessibilityState={{ selected }}
+		style={{
+			flexDirection: "row",
+			alignItems: "center",
+			gap: 6,
+			paddingHorizontal: 14,
+			height: 36,
+			borderRadius: 18,
+			backgroundColor: selected ? palette.tint : palette.muted20,
+		}}>
+		{selected && <Check size={14} color='#FFFFFF' strokeWidth={3} />}
+		<Text
+			style={{
+				fontSize: 14,
+				fontFamily: selected ? "Inter_600SemiBold" : "Inter_500Medium",
+				color: selected ? "#FFFFFF" : palette.text,
+			}}>
+			{label}
+		</Text>
+	</PressableScale>
+);
+
+/** Titre de section d'une feuille. */
+const SheetSection = ({ palette, title, trailing, children }) => (
+	<View style={{ gap: 12 }}>
+		<View
+			style={{
+				flexDirection: "row",
+				justifyContent: "space-between",
+				alignItems: "center",
+			}}>
+			<Text
+				accessibilityRole='header'
+				style={{
+					fontSize: 13,
+					lineHeight: 18,
+					letterSpacing: 0.2,
+					fontFamily: "Inter_600SemiBold",
+					color: palette.muted,
+					textTransform: "uppercase",
+				}}>
+				{title}
+			</Text>
+			{trailing}
+		</View>
+		{children}
+	</View>
+);
+
+/** En-tête de feuille : titre + action secondaire à droite. */
+const SheetHeader = ({ palette, title, actionLabel, onAction }) => (
+	<View
+		style={{
+			width: "100%",
+			flexDirection: "row",
+			alignItems: "center",
+			justifyContent: "space-between",
+			paddingHorizontal: 20,
+			paddingTop: 8,
+			paddingBottom: 16,
+		}}>
+		<Text
+			style={{
+				fontSize: 22,
+				lineHeight: 28,
+				letterSpacing: -0.3,
+				fontFamily: "Inter_700Bold",
+				color: palette.text,
+			}}>
+			{title}
+		</Text>
+		{onAction && (
+			<Pressable
+				onPress={onAction}
+				hitSlop={10}
+				accessibilityRole='button'
+				style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+				<Text
+					style={{
+						fontSize: 15,
+						fontFamily: "Inter_500Medium",
+						color: palette.tint,
+					}}>
+					{actionLabel}
+				</Text>
+			</Pressable>
+		)}
+	</View>
+);
+
+/** Bouton principal en pied de feuille. */
+const PrimaryButton = ({ palette, label, onPress }) => (
+	<PressableScale
+		onPress={onPress}
+		accessibilityRole='button'
+		style={{
+			height: 52,
+			borderRadius: 12,
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: palette.tint,
+		}}>
+		<Text
+			style={{
+				fontSize: 17,
+				fontFamily: "Inter_600SemiBold",
+				color: "#FFFFFF",
+			}}>
+			{label}
+		</Text>
+	</PressableScale>
+);
 
 const ITEMS_PER_PAGE = 100;
 
@@ -100,6 +218,9 @@ export default function JobsList({
 	pageNbr = 1,
 	itemsPerPage = ITEMS_PER_PAGE,
 	isLastMinute = false,
+	// Marge basse supplémentaire sous la pagination (écran empilé, sans barre d'onglets)
+	bottomInset = isLastMinute,
+	header = null,
 }) {
 	const scrollRef = useRef(null);
 	const keywordsInputRef = useRef(null);
@@ -236,8 +357,7 @@ export default function JobsList({
 		const centerLatRad = (centerLat * Math.PI) / 180;
 		const deltaLat = (distanceKm / earthRadiusKm) * (180 / Math.PI);
 		const deltaLon =
-			(distanceKm / (earthRadiusKm * Math.cos(centerLatRad))) *
-			(180 / Math.PI);
+			(distanceKm / (earthRadiusKm * Math.cos(centerLatRad))) * (180 / Math.PI);
 		return {
 			minLat: centerLat - deltaLat,
 			maxLat: centerLat + deltaLat,
@@ -295,8 +415,7 @@ export default function JobsList({
 			const now = new Date();
 			now.setHours(0, 0, 0, 0);
 			const isActiveSponsorship = (job) =>
-				job.sponsorship_date != null &&
-				new Date(job.sponsorship_date) >= now;
+				job.sponsorship_date != null && new Date(job.sponsorship_date) >= now;
 			const getSortPriority = (job) => {
 				const tier = TIER[job.companies?.subscription_status] ?? 2;
 				return isActiveSponsorship(job) ? tier : tier + 3;
@@ -407,504 +526,346 @@ export default function JobsList({
 		if (distanceKm === 0) setDistanceKm(20);
 	};
 
-	const skeletonAnim = useRef(new Animated.Value(0.4)).current;
-	useEffect(() => {
-		const pulse = Animated.loop(
-			Animated.sequence([
-				Animated.timing(skeletonAnim, {
-					toValue: 1,
-					duration: 700,
-					useNativeDriver: true,
-				}),
-				Animated.timing(skeletonAnim, {
-					toValue: 0.4,
-					duration: 700,
-					useNativeDriver: true,
-				}),
-			]),
-		);
-		if (isLoading) pulse.start();
-		else pulse.stop();
-		return () => pulse.stop();
-	}, [isLoading]);
+	const palette = isDark ? Colors.dark : Colors.light;
 
-	const skeletonColor = isDark ? "#374151" : "#e5e7eb";
-	const _cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const _cardBorder = isDark ? Colors.dark.border : Colors.light.border;
+	// Même traitement qu'avant : saisir un mot-clé annule les filtres
+	const onKeywordsChange = (text) => {
+		setKeywords(text);
+		setValues([]);
+		setDistanceKm(0);
+		setUserCity(userProfile?.postcode || "");
+		setSelectedCityName(userProfile?.city || "");
+		setUserCitySelected(false);
+	};
 
-	const SkeletonBox = ({ width, height, style, borderRadius = 8 }) => (
-		<Animated.View
-			style={[
-				{
-					width,
-					height,
-					borderRadius,
-					backgroundColor: skeletonColor,
-					opacity: skeletonAnim,
-				},
-				style,
-			]}
-		/>
-	);
+	const activeFilterCount =
+		values.length +
+		contractTypes.length +
+		workingTimes.length +
+		(distanceKm > 0 ? 1 : 0);
+	const hasActiveCriteria = activeFilterCount > 0 || !!keywords;
+	const resultsLabel = `${totalCount} offre${totalCount > 1 ? "s" : ""}`;
+	const seeResultsLabel = isLoading
+		? "Recherche…"
+		: totalCount > 0
+			? `Voir ${resultsLabel}`
+			: "Aucune offre";
 
-	const SkeletonJobCard = () => (
-		<View
-			style={{
-				backgroundColor: _cardBg,
-				borderRadius: 12,
-				padding: 16,
-				borderWidth: 1,
-				borderColor: _cardBorder,
-				marginBottom: 10,
-			}}>
-			<View
-				style={{
-					flexDirection: "row",
-					gap: 12,
-					alignItems: "flex-start",
-				}}>
-				<SkeletonBox width={44} height={44} borderRadius={22} />
-				<View style={{ flex: 1, gap: 8 }}>
-					<SkeletonBox width='65%' height={14} />
-					<SkeletonBox width='40%' height={12} />
-				</View>
-			</View>
-			<View style={{ flexDirection: "row", gap: 8, marginTop: 14 }}>
-				<SkeletonBox width={60} height={22} borderRadius={20} />
-				<SkeletonBox width={80} height={22} borderRadius={20} />
-				<SkeletonBox width={70} height={22} borderRadius={20} />
-			</View>
-			<View
-				style={{
-					flexDirection: "row",
-					justifyContent: "space-between",
-					marginTop: 14,
-				}}>
-				<SkeletonBox width='45%' height={12} />
-				<SkeletonBox width='30%' height={12} />
-			</View>
-		</View>
-	);
+	const categoryAcronym = (id) =>
+		CATEGORY.find((c) => c.id === id)?.acronym || id;
+
+	// Pastilles des critères actifs (retirables)
+	const activeChips = [
+		...(keywords
+			? [
+					{
+						key: "kw",
+						icon: Search,
+						label: keywords,
+						onRemove: handleResetKeywords,
+					},
+				]
+			: []),
+		...(distanceKm > 0
+			? [
+					{
+						key: "dist",
+						icon: MapPin,
+						label: `${selectedCityName || userCity} · ${distanceKm} km`,
+						onRemove: () => setDistanceKm(0),
+					},
+				]
+			: []),
+		...contractTypes.map((ct) => ({
+			key: `ct-${ct}`,
+			label: ct,
+			onRemove: () => handleRemoveContractType(ct),
+		})),
+		...workingTimes.map((wt) => ({
+			key: `wt-${wt}`,
+			label: wt === "fulltime" ? "Temps plein" : "Temps partiel",
+			onRemove: () => handleRemoveWorkingTime(wt),
+		})),
+		...values.map((v) => ({
+			key: `cat-${v}`,
+			label: categoryAcronym(v),
+			onRemove: () => handleRemoveValue(v),
+		})),
+	];
+
+	const paginationHeight = bottomInset ? 92 : 76;
 
 	return (
 		<>
+			{/* === Feuille Filtres === */}
 			<Actionsheet
-				snapPoints={[80]}
+				snapPoints={[85]}
 				isOpen={activeSheet === "values"}
 				onClose={handleCloseSheet}>
 				<ActionsheetBackdrop />
 				<KeyboardAvoidingView
 					behavior={Platform.OS === "ios" ? "padding" : "height"}
 					style={{ width: "100%" }}>
-					<ActionsheetContent>
+					<ActionsheetContent
+						style={{
+							backgroundColor: palette.cardBackground,
+							paddingHorizontal: 0,
+						}}>
 						<ActionsheetDragIndicatorWrapper>
 							<ActionsheetDragIndicator />
 						</ActionsheetDragIndicatorWrapper>
-						<HStack
-							style={{
-								width: "100%",
-								paddingHorizontal: 10,
-								paddingVertical: 14,
-								borderBottomWidth: 1,
-								borderBottomColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								alignItems: "center",
-								gap: 10,
-							}}>
-							<Box
-								style={{
-									backgroundColor: isDark
-										? "#1e3a5f"
-										: "#dbeafe",
-									borderRadius: 10,
-									padding: 8,
-								}}>
-								<Icon
-									as={SlidersHorizontal}
-									size='md'
-									color={
-										isDark
-											? Colors.dark.tint
-											: Colors.light.tint
-									}
-								/>
-							</Box>
-							<VStack style={{ gap: 1 }}>
-								<Heading
-									size='md'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Filtres
-								</Heading>
-								<Text
-									size='xs'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Localisation, distance, catégories
-								</Text>
-							</VStack>
-						</HStack>
+						<SheetHeader
+							palette={palette}
+							title='Filtres'
+							actionLabel='Réinitialiser'
+							onAction={activeFilterCount > 0 ? handleResetKeywords : null}
+						/>
 						<ActionsheetScrollView
-							style={{ paddingBottom: 20, paddingTop: 10 }}>
-							<VStack
-								space='md'
-								style={{
-									paddingHorizontal: 10,
-									paddingTop: 10,
-								}}>
-								<Heading>Localisation</Heading>
-								<Input>
-									<InputSlot className='pl-3'>
-										<InputIcon as={MapPin} />
-									</InputSlot>
-									<InputField
-										placeholder='Code postal...'
+							style={{ width: "100%" }}
+							contentContainerStyle={{
+								paddingHorizontal: 20,
+								paddingBottom: 24,
+								gap: 28,
+							}}>
+							{/* Localisation */}
+							<SheetSection palette={palette} title='Localisation'>
+								<View
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 10,
+										height: 48,
+										paddingHorizontal: 14,
+										borderRadius: 12,
+										backgroundColor: palette.muted20,
+									}}>
+									<MapPin size={18} color={palette.muted} />
+									<TextInput
+										placeholder='Code postal'
+										placeholderTextColor={palette.muted}
 										keyboardType='numeric'
 										maxLength={5}
 										value={userCity}
 										onChangeText={(text) => {
-											const digits = text
-												.replace(/\D/g, "")
-												.slice(0, 5);
+											const digits = text.replace(/\D/g, "").slice(0, 5);
 											setUserCity(digits);
 											setUserCitySelected(false);
 											setSelectedCityName("");
 										}}
+										style={{
+											flex: 1,
+											fontSize: 16,
+											fontFamily: "Inter_400Regular",
+											color: palette.text,
+										}}
 									/>
-								</Input>
+									{userCity ? (
+										<Pressable
+											onPress={() => {
+												setUserCity("");
+												setUserCitySelected(false);
+												setSelectedCityName("");
+												setDistanceKm(0);
+											}}
+											hitSlop={10}
+											accessibilityRole='button'
+											accessibilityLabel='Effacer le code postal'>
+											<X size={16} color={palette.muted} />
+										</Pressable>
+									) : null}
+								</View>
 
 								{results.length > 0 && (
-									<VStack
-										space='sm'
-										style={{ marginTop: 10 }}>
-										<Text
-											size='sm'
-											style={{
-												fontWeight: "600",
-												color: isDark
-													? Colors.dark.text
-													: Colors.light.text,
-											}}>
-											Sélectionnez la ville
-										</Text>
-										<VStack space='xs'>
-											{results.map((item) => (
-												<TouchableOpacity
+									<View
+										style={{
+											borderRadius: 12,
+											borderWidth: 1,
+											borderColor: palette.border,
+											overflow: "hidden",
+										}}>
+										{results.map((item, i) => {
+											const selected = selectedCityName === item.nom;
+											return (
+												<Pressable
 													key={item.code}
-													onPress={() =>
-														pickCity(item)
-													}>
-													<Box
+													onPress={() => pickCity(item)}
+													accessibilityRole='button'
+													accessibilityState={{ selected }}
+													style={({ pressed }) => ({
+														backgroundColor: pressed
+															? palette.muted20
+															: "transparent",
+													})}>
+													<View
 														style={{
-															padding: 12,
-															backgroundColor:
-																selectedCityName ===
-																item.nom
-																	? isDark
-																		? "#1f2937"
-																		: "#dbeafe"
-																	: isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.background,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																selectedCityName ===
-																item.nom
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
+															flexDirection: "row",
+															alignItems: "center",
+															paddingHorizontal: 14,
+															paddingVertical: 12,
+															gap: 8,
 														}}>
 														<Text
 															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
+																flex: 1,
+																fontSize: 15,
+																fontFamily: selected
+																	? "Inter_600SemiBold"
+																	: "Inter_400Regular",
+																color: palette.text,
 															}}>
-															{item.nom} (
-															{
-																item.department_code
-															}
-															)
+															{item.nom}
+															<Text style={{ color: palette.muted }}>
+																{"  "}
+																{item.department_code}
+															</Text>
 														</Text>
-													</Box>
-												</TouchableOpacity>
-											))}
-										</VStack>
-									</VStack>
+														{selected && (
+															<Check size={18} color={palette.tint} />
+														)}
+													</View>
+													{i < results.length - 1 && (
+														<View
+															style={{
+																height: 1,
+																marginLeft: 14,
+																backgroundColor: palette.border,
+															}}
+														/>
+													)}
+												</Pressable>
+											);
+										})}
+									</View>
 								)}
+							</SheetSection>
 
-								{userCitySelected && (
-									<VStack
-										space='sm'
-										style={{ marginTop: 15 }}>
-										<HStack
+							{/* Distance */}
+							{userCitySelected && (
+								<SheetSection
+									palette={palette}
+									title='Distance'
+									trailing={
+										<Text
 											style={{
-												justifyContent: "space-between",
-												alignItems: "center",
+												fontSize: 15,
+												fontFamily: "Inter_600SemiBold",
+												color: distanceKm > 0 ? palette.tint : palette.muted,
 											}}>
-											<Heading>Distance</Heading>
-											<Text>{distanceKm} km</Text>
-										</HStack>
-										<Center
-											style={{
-												paddingHorizontal: 0,
-												paddingVertical: 10,
-											}}>
-											<Slider
-												defaultValue={30}
-												size='lg'
-												orientation='horizontal'
-												onChange={(value) =>
-													setDistanceKm(value)
-												}
-												value={distanceKm}
-												minValue={0}
-												maxValue={200}
-												step={5}>
-												<SliderTrack>
-													<SliderFilledTrack />
-												</SliderTrack>
-												<SliderThumb />
-											</Slider>
-										</Center>
-									</VStack>
-								)}
-								<VStack space='sm' style={{ marginTop: 10 }}>
-									<Heading>Type de contrat</Heading>
-									<HStack
-										style={{
-											flexWrap: "wrap",
-											gap: 8,
-											marginTop: 8,
-										}}>
-										{["CDI", "CDD"].map((ct) => {
-											const selected =
-												contractTypes.includes(ct);
-											return (
-												<Pressable
-													key={ct}
-													onPress={() =>
-														setContractTypes(
-															(prev) =>
-																prev.includes(
-																	ct,
-																)
-																	? []
-																	: [ct],
-														)
-													}
-													style={{
-														paddingHorizontal: 14,
-														paddingVertical: 7,
-														borderRadius: 20,
-														borderWidth: 1.5,
-														borderColor: selected
-															? Colors.light.tint
-															: Colors.light
-																	.border,
-														backgroundColor:
-															selected
-																? Colors.light
-																		.tint
-																: "transparent",
-													}}>
-													<Text
-														style={{
-															color: selected
-																? "#fff"
-																: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.muted,
-															fontWeight: selected
-																? "700"
-																: "400",
-															fontSize: 13,
-														}}>
-														{ct}
-													</Text>
-												</Pressable>
-											);
-										})}
-									</HStack>
-								</VStack>
-								<VStack space='sm' style={{ marginTop: 15 }}>
-									<Heading>Temps de travail</Heading>
-									<HStack
-										style={{
-											flexWrap: "wrap",
-											gap: 8,
-											marginTop: 8,
-										}}>
-										{[
-											{
-												label: "TEMPS PARTIEL",
-												value: "parttime",
-											},
-											{
-												label: "TEMPS PLEIN",
-												value: "fulltime",
-											},
-										].map((opt) => {
-											const selected =
-												workingTimes.includes(
-													opt.value,
-												);
-											return (
-												<Pressable
-													key={opt.value}
-													onPress={() =>
-														setWorkingTimes(
-															(prev) =>
-																prev.includes(
-																	opt.value,
-																)
-																	? []
-																	: [
-																			opt.value,
-																		],
-														)
-													}
-													style={{
-														paddingHorizontal: 14,
-														paddingVertical: 7,
-														borderRadius: 20,
-														borderWidth: 1.5,
-														borderColor: selected
-															? Colors.light.tint
-															: Colors.light
-																	.border,
-														backgroundColor:
-															selected
-																? Colors.light
-																		.tint
-																: "transparent",
-													}}>
-													<Text
-														style={{
-															color: selected
-																? "#fff"
-																: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.muted,
-															fontWeight: selected
-																? "700"
-																: "400",
-															fontSize: 13,
-														}}>
-														{opt.label}
-													</Text>
-												</Pressable>
-											);
-										})}
-									</HStack>
-								</VStack>
-								<VStack space='sm' style={{ marginTop: 15 }}>
-									<Heading>Catégories</Heading>
-									<HStack
-										style={{
-											flexWrap: "wrap",
-											gap: 8,
-											marginTop: 8,
-										}}>
-										{CATEGORY.map((cat) => {
-											const selected = values.includes(
-												cat.id,
-											);
-											return (
-												<Pressable
-													key={cat.id}
-													onPress={() =>
-														setValues((prev) =>
-															prev.includes(
-																cat.id,
-															)
-																? prev.filter(
-																		(v) =>
-																			v !==
-																			cat.id,
-																	)
-																: [
-																		...prev,
-																		cat.id,
-																	],
-														)
-													}
-													style={{
-														paddingHorizontal: 14,
-														paddingVertical: 7,
-														borderRadius: 20,
-														borderWidth: 1.5,
-														borderColor: selected
-															? Colors.light.tint
-															: Colors.light
-																	.border,
-														backgroundColor:
-															selected
-																? Colors.light
-																		.tint
-																: "transparent",
-													}}>
-													<Text
-														style={{
-															color: selected
-																? "#fff"
-																: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.muted,
-															fontWeight: selected
-																? "700"
-																: "400",
-															fontSize: 13,
-														}}>
-														{cat.acronym}
-													</Text>
-												</Pressable>
-											);
-										})}
-									</HStack>
-								</VStack>
-							</VStack>
+											{distanceKm > 0 ? `${distanceKm} km` : "Toute la France"}
+										</Text>
+									}>
+									<View style={{ paddingVertical: 8 }}>
+										<Slider
+											defaultValue={30}
+											size='lg'
+											orientation='horizontal'
+											onChange={(value) => setDistanceKm(value)}
+											value={distanceKm}
+											minValue={0}
+											maxValue={200}
+											step={5}>
+											<SliderTrack>
+												<SliderFilledTrack />
+											</SliderTrack>
+											<SliderThumb />
+										</Slider>
+									</View>
+								</SheetSection>
+							)}
+
+							{/* Type de contrat */}
+							<SheetSection palette={palette} title='Type de contrat'>
+								<View
+									style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+									{CONTRACT_OPTIONS.map((opt) => (
+										<ChoiceChip
+											key={opt.value}
+											palette={palette}
+											label={opt.label}
+											selected={contractTypes.includes(opt.value)}
+											onPress={() =>
+												setContractTypes((prev) =>
+													prev.includes(opt.value) ? [] : [opt.value],
+												)
+											}
+										/>
+									))}
+								</View>
+							</SheetSection>
+
+							{/* Temps de travail */}
+							<SheetSection palette={palette} title='Temps de travail'>
+								<View
+									style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+									{WORK_TIME_OPTIONS.map((opt) => (
+										<ChoiceChip
+											key={opt.value}
+											palette={palette}
+											label={opt.label}
+											selected={workingTimes.includes(opt.value)}
+											onPress={() =>
+												setWorkingTimes((prev) =>
+													prev.includes(opt.value) ? [] : [opt.value],
+												)
+											}
+										/>
+									))}
+								</View>
+							</SheetSection>
+
+							{/* Catégories */}
+							<SheetSection
+								palette={palette}
+								title='Métiers'
+								trailing={
+									values.length > 0 ? (
+										<Text style={{ fontSize: 13, color: palette.muted }}>
+											{values.length} sélectionné{values.length > 1 ? "s" : ""}
+										</Text>
+									) : null
+								}>
+								<View
+									style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+									{CATEGORY.map((cat) => (
+										<ChoiceChip
+											key={cat.id}
+											palette={palette}
+											label={cat.acronym}
+											selected={values.includes(cat.id)}
+											onPress={() =>
+												setValues((prev) =>
+													prev.includes(cat.id)
+														? prev.filter((v) => v !== cat.id)
+														: [...prev, cat.id],
+												)
+											}
+										/>
+									))}
+								</View>
+							</SheetSection>
 						</ActionsheetScrollView>
+
+						{/* Pied : résultats en direct */}
+						<View
+							style={{
+								width: "100%",
+								paddingHorizontal: 20,
+								paddingTop: 12,
+								paddingBottom: 32,
+								borderTopWidth: 1,
+								borderTopColor: palette.border,
+							}}>
+							<PrimaryButton
+								palette={palette}
+								label={seeResultsLabel}
+								onPress={handleCloseSheet}
+							/>
+						</View>
 					</ActionsheetContent>
 				</KeyboardAvoidingView>
 			</Actionsheet>
+
+			{/* === Feuille Recherche === */}
 			<Actionsheet
 				isOpen={activeSheet === "keywords"}
 				onClose={handleCloseSheet}>
@@ -912,497 +873,460 @@ export default function JobsList({
 				<KeyboardAvoidingView
 					behavior={Platform.OS === "ios" ? "padding" : "height"}
 					style={{ width: "100%" }}>
-					<ActionsheetContent>
+					<ActionsheetContent
+						style={{
+							backgroundColor: palette.cardBackground,
+							paddingHorizontal: 0,
+						}}>
 						<ActionsheetDragIndicatorWrapper>
 							<ActionsheetDragIndicator />
 						</ActionsheetDragIndicatorWrapper>
-						<HStack
+						<SheetHeader palette={palette} title='Rechercher' />
+						<View
 							style={{
 								width: "100%",
-								paddingHorizontal: 10,
-								paddingVertical: 14,
-								borderBottomWidth: 1,
-								borderBottomColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-								alignItems: "center",
-								gap: 10,
+								paddingHorizontal: 20,
+								gap: 20,
+								paddingBottom: 32,
 							}}>
-							<Box
+							<View
 								style={{
-									backgroundColor: isDark
-										? "#1e3a5f"
-										: "#dbeafe",
-									borderRadius: 10,
-									padding: 8,
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 10,
+									height: 48,
+									paddingHorizontal: 14,
+									borderRadius: 12,
+									backgroundColor: palette.muted20,
 								}}>
-								<Icon
-									as={Search}
-									size='md'
-									color={
-										isDark
-											? Colors.dark.tint
-											: Colors.light.tint
-									}
+								<Search size={18} color={palette.muted} />
+								<TextInput
+									ref={keywordsInputRef}
+									placeholder='Intitulé, métier, mot-clé…'
+									placeholderTextColor={palette.muted}
+									value={keywords}
+									onChangeText={onKeywordsChange}
+									returnKeyType='search'
+									onSubmitEditing={handleCloseSheet}
+									autoCorrect={false}
+									style={{
+										flex: 1,
+										fontSize: 16,
+										fontFamily: "Inter_400Regular",
+										color: palette.text,
+									}}
 								/>
-							</Box>
-							<VStack style={{ gap: 1 }}>
-								<Heading
-									size='md'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Recherche
-								</Heading>
-								<Text
-									size='xs'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Recherche par mots-clés
-								</Text>
-							</VStack>
-						</HStack>
+								{keywords ? (
+									<Pressable
+										onPress={() => onKeywordsChange("")}
+										hitSlop={10}
+										accessibilityRole='button'
+										accessibilityLabel='Effacer la recherche'>
+										<X size={16} color={palette.muted} />
+									</Pressable>
+								) : null}
+							</View>
 
-						<ActionsheetScrollView style={{ paddingBottom: 0 }}>
-							<VStack
-								style={{
-									paddingHorizontal: 5,
-									paddingTop: 10,
-								}}>
-								<Input style={{ borderRadius: 12 }}>
-									<InputField
-										ref={keywordsInputRef}
-										placeholder='Search...'
-										value={keywords}
-										onChangeText={(text) => {
-											setKeywords(text);
-											setValues([]);
-											setDistanceKm(0);
-											setUserCity(
-												userProfile?.postcode || "",
-											);
-											setSelectedCityName(
-												userProfile?.city || "",
-											);
-											setUserCitySelected(false);
-										}}
-									/>
-									<InputSlot className='pr-3'>
-										<InputIcon as={Search} />
-									</InputSlot>
-								</Input>
-							</VStack>
-						</ActionsheetScrollView>
+							{!keywords ? (
+								<SheetSection palette={palette} title='Suggestions'>
+									<View
+										style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+										{KEYWORD_SUGGESTIONS.map((s) => (
+											<ChoiceChip
+												key={s}
+												palette={palette}
+												label={s}
+												selected={false}
+												onPress={() => onKeywordsChange(s)}
+											/>
+										))}
+									</View>
+								</SheetSection>
+							) : (
+								<PrimaryButton
+									palette={palette}
+									label={seeResultsLabel}
+									onPress={handleCloseSheet}
+								/>
+							)}
+						</View>
 					</ActionsheetContent>
 				</KeyboardAvoidingView>
 			</Actionsheet>
-			<VStack style={styles.container}>
-				<HStack
-					style={{
-						width: "100%",
-						justifyContent: "flex-end",
-						position: "absolute",
-						bottom:
-							totalPages > 1
-								? isLastMinute
-									? 84
-									: 60
-								: isLastMinute
-									? 24
-									: 0,
-						right: 0,
-						zIndex: 999,
-					}}>
-					<Button
-						onPress={() => handleOpenBottomSheet("values")}
-						size='xl'
-						className='rounded-full p-3.5'
-						action='secondary'
-						style={styles.fabValues}>
-						<ButtonIcon as={SlidersHorizontal} />
-					</Button>
-					<Button
-						onPress={() => handleOpenBottomSheet("keywords")}
-						size='xl'
-						className='rounded-full p-3.5'
-						action='secondary'
-						style={styles.fabKeywords}>
-						<ButtonIcon as={Search} />
-					</Button>
-				</HStack>
-				{(values.length > 0 ||
-					contractTypes.length > 0 ||
-					workingTimes.length > 0 ||
-					keywords ||
-					(selectedCityName && distanceKm > 0)) && (
-					<VStack
-						style={{
-							...styles.filtersRow,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.background,
-						}}>
-						<HStack
-							style={{
-								...styles.filterWrap,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.background,
-							}}>
-							{values.map((value) => (
-								<Badge
-									key={value}
-									size='md'
-									variant='solid'
-									action='muted'>
-									<BadgeIcon as={IdCard} className='mr-2' />
-									<BadgeText>{value}</BadgeText>
-									<BadgeIcon
-										as={X}
-										className='ml-2'
-										onPress={() => handleRemoveValue(value)}
-									/>
-								</Badge>
-							))}
-							{contractTypes.map((ct) => (
-								<Badge
-									key={ct}
-									size='md'
-									variant='solid'
-									action='muted'>
-									<BadgeIcon as={FileText} className='mr-2' />
-									<BadgeText>{ct}</BadgeText>
-									<BadgeIcon
-										as={X}
-										className='ml-2'
-										onPress={() =>
-											handleRemoveContractType(ct)
-										}
-									/>
-								</Badge>
-							))}
-							{workingTimes.map((wt) => (
-								<Badge
-									key={wt}
-									size='md'
-									variant='solid'
-									action='muted'>
-									<BadgeText>
-										{wt === "fulltime"
-											? "Temps plein"
-											: "Temps partiel"}
-									</BadgeText>
-									<BadgeIcon
-										as={X}
-										className='ml-2'
-										onPress={() =>
-											handleRemoveWorkingTime(wt)
-										}
-									/>
-								</Badge>
-							))}
-							{keywords ? (
-								<Badge size='md' variant='solid' action='muted'>
-									<BadgeIcon as={Search} className='mr-2' />
-									<BadgeText>{keywords}</BadgeText>
-									<BadgeIcon
-										as={X}
-										className='ml-2'
-										onPress={handleResetKeywords}
-									/>
-								</Badge>
-							) : null}
-							{distanceKm > 0 ? (
-								<Badge size='md' variant='solid' action='muted'>
-									<BadgeIcon as={MapPin} className='mr-2' />
-									<BadgeText>{`${userCity} < ${distanceKm} km`}</BadgeText>
-									<BadgeIcon
-										as={X}
-										className='ml-2'
-										onPress={() => setDistanceKm(0)}
-									/>
-								</Badge>
-							) : null}
-						</HStack>
-						<HStack style={{ justifyContent: "flex-end" }}>
-							<Text size='sm'>
-								{totalCount} résultat{totalCount > 1 ? "s" : ""}
-							</Text>
-						</HStack>
-					</VStack>
-				)}
 
-				{/* main list */}
+			<View
+				style={{ flex: 1, width: "100%", backgroundColor: palette.background }}>
+				{/* === Barre de recherche + filtres === */}
+				<View
+					style={{
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: 8,
+						gap: 12,
+					}}>
+					<View style={{ flexDirection: "row", gap: 8 }}>
+						<PressableScale
+							onPress={() => handleOpenBottomSheet("keywords")}
+							pressedScale={0.98}
+							accessibilityRole='search'
+							accessibilityLabel={
+								keywords ? `Recherche : ${keywords}` : "Rechercher une offre"
+							}
+							style={{
+								flex: 1,
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 10,
+								height: 44,
+								paddingHorizontal: 14,
+								borderRadius: 12,
+								backgroundColor: palette.muted20,
+							}}>
+							<Search size={18} color={palette.muted} />
+							<Text
+								numberOfLines={1}
+								style={{
+									flex: 1,
+									fontSize: 16,
+									color: keywords ? palette.text : palette.muted,
+								}}>
+								{keywords || "Rechercher une offre"}
+							</Text>
+						</PressableScale>
+						<PressableScale
+							onPress={() => handleOpenBottomSheet("values")}
+							pressedScale={0.94}
+							accessibilityRole='button'
+							accessibilityLabel={
+								activeFilterCount > 0
+									? `Filtres, ${activeFilterCount} actif${activeFilterCount > 1 ? "s" : ""}`
+									: "Filtres"
+							}
+							style={{
+								width: 44,
+								height: 44,
+								borderRadius: 12,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor:
+									activeFilterCount > 0 ? palette.tint : palette.muted20,
+							}}>
+							<SlidersHorizontal
+								size={19}
+								color={activeFilterCount > 0 ? "#FFFFFF" : palette.text}
+							/>
+							{activeFilterCount > 0 && (
+								<View
+									style={{
+										position: "absolute",
+										top: -4,
+										right: -4,
+										minWidth: 18,
+										height: 18,
+										borderRadius: 9,
+										paddingHorizontal: 4,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.text,
+										borderWidth: 2,
+										borderColor: palette.background,
+									}}>
+									<Text
+										style={{
+											fontSize: 10,
+											lineHeight: 12,
+											fontFamily: "Inter_700Bold",
+											color: palette.background,
+										}}>
+										{activeFilterCount}
+									</Text>
+								</View>
+							)}
+						</PressableScale>
+					</View>
+
+					{/* Critères actifs */}
+					{activeChips.length > 0 && (
+						<ScrollView
+							horizontal
+							showsHorizontalScrollIndicator={false}
+							contentContainerStyle={{ gap: 8 }}>
+							{activeChips.map((chip) => (
+								<PressableScale
+									key={chip.key}
+									onPress={chip.onRemove}
+									pressedScale={0.95}
+									accessibilityRole='button'
+									accessibilityLabel={`Retirer ${chip.label}`}
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 6,
+										height: 32,
+										paddingLeft: 12,
+										paddingRight: 10,
+										borderRadius: 16,
+										backgroundColor: palette.tint20,
+									}}>
+									{chip.icon && <chip.icon size={13} color={palette.tint} />}
+									<Text
+										numberOfLines={1}
+										style={{
+											maxWidth: 180,
+											fontSize: 14,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										{chip.label}
+									</Text>
+									<X size={14} color={palette.tint} />
+								</PressableScale>
+							))}
+						</ScrollView>
+					)}
+
+					{!isLoading && (
+						<View
+							style={{
+								flexDirection: "row",
+								justifyContent: "space-between",
+								alignItems: "center",
+							}}>
+							<Text
+								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								{resultsLabel}
+								{totalPages > 1 ? ` · page ${page} sur ${totalPages}` : ""}
+							</Text>
+							{hasActiveCriteria && (
+								<Pressable
+									onPress={handleResetKeywords}
+									hitSlop={10}
+									accessibilityRole='button'
+									style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+									<Text
+										style={{
+											fontSize: 13,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										Tout effacer
+									</Text>
+								</Pressable>
+							)}
+						</View>
+					)}
+				</View>
+
+				{/* === Liste === */}
 				<ScrollView
 					ref={scrollRef}
 					showsVerticalScrollIndicator={false}
-					style={[
-						styles.scrollView,
-						{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.background,
-						},
-					]}
+					style={{ flex: 1, width: "100%" }}
 					contentContainerStyle={{
-						paddingBottom: totalPages > 1 ? 80 : 0,
+						paddingHorizontal: 20,
+						paddingTop: 4,
+						paddingBottom: totalPages > 1 ? paginationHeight + 16 : 32,
 					}}
 					refreshControl={
 						<RefreshControl
 							refreshing={refreshing}
 							onRefresh={onRefresh}
+							tintColor={palette.tint}
 						/>
 					}>
+					{header}
 					{isLoading ? (
-						<View style={[styles.jobList, { paddingTop: 10 }]}>
-							{[1, 2, 3, 4, 5, 6].map((i) => (
-								<SkeletonJobCard key={i} />
+						<View style={{ gap: 12 }}>
+							{[1, 2, 3, 4].map((i) => (
+								<JobCardSkeleton key={i} />
 							))}
 						</View>
-					) : (
-						<View style={styles.jobList}>
-							{!jobs.length ? (
-								<Card
+					) : !jobs.length ? (
+						<Animated.View
+							entering={FadeIn.duration(200)}
+							style={{
+								alignItems: "center",
+								paddingTop: 72,
+								paddingHorizontal: 24,
+								gap: 12,
+							}}>
+							<View
+								style={{
+									width: 56,
+									height: 56,
+									borderRadius: 16,
+									backgroundColor: palette.muted20,
+									alignItems: "center",
+									justifyContent: "center",
+								}}>
+								<SearchX size={26} color={palette.muted} />
+							</View>
+							<Text
+								style={{
+									fontSize: 20,
+									lineHeight: 24,
+									letterSpacing: -0.2,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+								}}>
+								Aucune offre trouvée
+							</Text>
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									textAlign: "center",
+								}}>
+								{hasActiveCriteria
+									? "Élargissez la distance ou retirez quelques filtres."
+									: isLastMinute
+										? "Aucune mission Last Minute pour le moment. Revenez bientôt."
+										: "Aucune offre publiée pour le moment."}
+							</Text>
+							{hasActiveCriteria && (
+								<PressableScale
+									onPress={handleResetKeywords}
+									accessibilityRole='button'
 									style={{
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
+										marginTop: 8,
+										height: 44,
+										paddingHorizontal: 20,
 										borderRadius: 12,
-										padding: 40,
-										marginTop: 16,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.tint20,
 									}}>
-									<VStack
-										space='md'
-										style={{ alignItems: "center" }}>
-										<Box
-											style={{
-												width: 80,
-												height: 80,
-												borderRadius: 40,
-												backgroundColor: isDark
-													? Colors.dark.background
-													: Colors.light.background,
-												justifyContent: "center",
-												alignItems: "center",
-											}}>
-											<Icon
-												as={SearchX}
-												size={40}
-												color={
-													isDark
-														? Colors.dark.muted
-														: Colors.light.muted
-												}
-											/>
-										</Box>
-										<VStack
-											space='xs'
-											style={{ alignItems: "center" }}>
-											<Heading
-												size='md'
-												style={{
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Aucun résultat
-											</Heading>
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													textAlign: "center",
-												}}>
-												Essayez d'autres critères de
-												recherche
-											</Text>
-										</VStack>
-									</VStack>
-								</Card>
-							) : (
-								jobs.map((job) => (
-									<JobCard
-										key={job?.id}
-										id={job?.id}
-										title={job?.title}
-										category={job?.category}
-										company_id={job?.company_id}
-										city={job?.city}
-										postcode={job?.postcode}
-										department={job?.department_code}
-										logo={job?.companies?.logo_url}
-										company_name={job?.companies?.name}
-										subscription_plan={
-											job?.companies?.subscription_status
-										}
-										contract_type={job?.contract_type}
-										working_time={job?.work_time}
-										salary_hourly={job?.salary_hourly}
-										salary_amount={job?.salary_amount}
-										salary_min={job?.salary_min}
-										salary_max={job?.salary_max}
-										salary_type={job?.salary_type}
-										salary_monthly_fixed={
-											job?.salary_monthly_fixed
-										}
-										salary_monthly_min={
-											job?.salary_monthly_min
-										}
-										salary_monthly_max={
-											job?.salary_monthly_max
-										}
-										salary_annual_fixed={
-											job?.salary_annual_fixed
-										}
-										salary_annual_min={
-											job?.salary_annual_min
-										}
-										salary_annual_max={
-											job?.salary_annual_max
-										}
-										isLastMinute={job?.isLastMinute}
-										vacations={job?.vacations}
-										date_mode={job?.date_mode}
-										start_date_asap={job?.start_date_asap}
-										start_date={job?.start_date}
-										end_date={job?.end_date}
-										sponsorship_date={job?.sponsorship_date}
-									/>
-								))
+									<Text
+										style={{
+											fontSize: 15,
+											fontFamily: "Inter_600SemiBold",
+											color: palette.tint,
+										}}>
+										Effacer les filtres
+									</Text>
+								</PressableScale>
 							)}
-						</View>
+						</Animated.View>
+					) : (
+						<Animated.View entering={FadeIn.duration(200)} style={{ gap: 7 }}>
+							{jobs.map((job) => (
+								<JobCard
+									key={job?.id}
+									id={job?.id}
+									title={job?.title}
+									category={job?.category}
+									company_id={job?.company_id}
+									city={job?.city}
+									postcode={job?.postcode}
+									department={job?.department_code}
+									logo={job?.companies?.logo_url}
+									company_name={job?.companies?.name}
+									subscription_plan={job?.companies?.subscription_status}
+									contract_type={job?.contract_type}
+									working_time={job?.work_time}
+									salary_hourly={job?.salary_hourly}
+									salary_amount={job?.salary_amount}
+									salary_min={job?.salary_min}
+									salary_max={job?.salary_max}
+									salary_type={job?.salary_type}
+									salary_monthly_fixed={job?.salary_monthly_fixed}
+									salary_monthly_min={job?.salary_monthly_min}
+									salary_monthly_max={job?.salary_monthly_max}
+									salary_annual_fixed={job?.salary_annual_fixed}
+									salary_annual_min={job?.salary_annual_min}
+									salary_annual_max={job?.salary_annual_max}
+									isLastMinute={job?.isLastMinute}
+									vacations={job?.vacations}
+									date_mode={job?.date_mode}
+									start_date_asap={job?.start_date_asap}
+									start_date={job?.start_date}
+									end_date={job?.end_date}
+									sponsorship_date={job?.sponsorship_date}
+								/>
+							))}
+						</Animated.View>
 					)}
 				</ScrollView>
 
-				{/* Pagination (fixed bottom) */}
+				{/* === Pagination === */}
 				{totalPages > 1 && (
-					<Box
+					<View
 						style={{
 							position: "absolute",
 							left: 0,
 							right: 0,
 							bottom: 0,
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							shadowColor: "#000",
-							shadowOffset: { width: 0, height: -2 },
-							shadowOpacity: 0.08,
-							shadowRadius: 8,
-							elevation: 8,
-							borderTopLeftRadius: 16,
-							borderTopRightRadius: 16,
-							paddingVertical: 16,
-							paddingHorizontal: 28,
-							paddingBottom: isLastMinute ? 30 : 14,
+							flexDirection: "row",
 							alignItems: "center",
+							justifyContent: "space-between",
+							paddingHorizontal: 20,
+							paddingTop: 12,
+							paddingBottom: bottomInset ? 32 : 16,
+							backgroundColor: palette.background,
+							borderTopWidth: 1,
+							borderTopColor: palette.border,
 						}}>
-						<HStack
-							space='md'
-							className='w-full justify-between items-center'>
-							<Button
-								isDisabled={page === 1}
-								onPress={handlePrev}
-								variant='outline'
-								style={{
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									borderRadius: 12,
-								}}>
-								<ButtonIcon
-									as={ChevronLeft}
-									color={
-										isDark
-											? Colors.dark.text
-											: Colors.light.text
-									}
-								/>
-							</Button>
-							<Text
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									fontWeight: "600",
-									fontSize: 16,
-								}}>
-								Page {page} / {totalPages}
-							</Text>
-							<Button
-								isDisabled={page >= totalPages}
-								onPress={handleNext}
-								variant='outline'
-								style={{
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									borderRadius: 12,
-								}}>
-								<ButtonIcon
-									as={ChevronRight}
-									color={
-										isDark
-											? Colors.dark.text
-											: Colors.light.text
-									}
-								/>
-							</Button>
-						</HStack>
-					</Box>
+						{[
+							{
+								key: "prev",
+								icon: ChevronLeft,
+								onPress: handlePrev,
+								disabled: page === 1,
+								label: "Page précédente",
+							},
+							null,
+							{
+								key: "next",
+								icon: ChevronRight,
+								onPress: handleNext,
+								disabled: page >= totalPages,
+								label: "Page suivante",
+							},
+						].map((btn) =>
+							btn ? (
+								<PressableScale
+									key={btn.key}
+									onPress={btn.onPress}
+									disabled={btn.disabled}
+									pressedScale={0.92}
+									accessibilityRole='button'
+									accessibilityLabel={btn.label}
+									accessibilityState={{ disabled: btn.disabled }}
+									style={{
+										width: 44,
+										height: 44,
+										borderRadius: 22,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.muted20,
+										opacity: btn.disabled ? 0.4 : 1,
+									}}>
+									<btn.icon size={20} color={palette.text} />
+								</PressableScale>
+							) : (
+								<Text
+									key='label'
+									style={{
+										fontSize: 15,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
+									}}>
+									Page {page}
+									<Text
+										style={{
+											color: palette.muted,
+											fontFamily: "Inter_400Regular",
+										}}>
+										{" "}
+										sur {totalPages}
+									</Text>
+								</Text>
+							),
+						)}
+					</View>
 				)}
-			</VStack>
+			</View>
 		</>
 	);
 }
-
-const styles = StyleSheet.create({
-	container: {
-		flex: 1,
-		alignItems: "center",
-		width: "100%",
-		// backgroundColor: "white",
-	},
-	fabValues: {
-		position: "absolute",
-		bottom: 10,
-		right: 10,
-		zIndex: 9999,
-	},
-	fabKeywords: {
-		position: "absolute",
-		bottom: 10,
-		right: 60,
-		zIndex: 9999,
-	},
-	filtersRow: {
-		width: "100%",
-		padding: 15,
-		gap: 10,
-	},
-	filterWrap: {
-		width: "100%",
-		gap: 10,
-		justifyContent: "flex-start",
-		alignItems: "center",
-		flexWrap: "wrap",
-	},
-	scrollView: {
-		flex: 1,
-		width: "100%",
-		paddingHorizontal: 10,
-	},
-	jobList: {
-		flex: 1,
-		gap: 5,
-		width: "100%",
-		marginVertical: 15,
-	},
-});

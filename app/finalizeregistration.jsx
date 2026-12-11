@@ -11,7 +11,7 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { Briefcase, User, LogOut } from "lucide-react-native";
+import { Briefcase, GraduationCap, User, LogOut } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -229,6 +229,69 @@ const FinalizeRegistrationScreen = () => {
 												: Colors.light.muted,
 										}}>
 										Société de sécurité, donneur d'ordre...
+									</Text>
+								</VStack>
+							</HStack>
+						</Card>
+					</TouchableOpacity>
+
+					<TouchableOpacity
+						activeOpacity={0.7}
+						onPress={() => router.push("/createtrainingcenter")}>
+						<Card
+							style={{
+								padding: 20,
+								backgroundColor: isDark
+									? Colors.dark.cardBackground
+									: Colors.light.cardBackground,
+								borderRadius: 16,
+								borderWidth: 1,
+								borderColor: isDark
+									? Colors.dark.border
+									: Colors.light.border,
+							}}>
+							<HStack space='md' style={{ alignItems: "center" }}>
+								<Box
+									style={{
+										width: 48,
+										height: 48,
+										borderRadius: 24,
+										backgroundColor: isDark
+											? Colors.dark.info20
+											: Colors.light.info20,
+										justifyContent: "center",
+										alignItems: "center",
+									}}>
+									<Icon
+										as={GraduationCap}
+										size='lg'
+										style={{
+											color: isDark
+												? Colors.dark.info
+												: Colors.light.info,
+										}}
+									/>
+								</Box>
+								<VStack space='xs' style={{ flex: 1 }}>
+									<Text
+										style={{
+											fontWeight: "700",
+											fontSize: 16,
+											color: isDark
+												? Colors.dark.text
+												: Colors.light.text,
+										}}>
+										Je suis un centre de formation
+									</Text>
+									<Text
+										size='sm'
+										style={{
+											color: isDark
+												? Colors.dark.muted
+												: Colors.light.muted,
+										}}>
+										Organisme de formation APS, SSIAP,
+										SST...
 									</Text>
 								</VStack>
 							</HStack>

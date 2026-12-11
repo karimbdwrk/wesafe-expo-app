@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { TouchableOpacity } from "react-native";
-import { useRouter } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
+import { useRouter, useIsFocused } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useAuth } from "@/context/AuthContext";
@@ -26,7 +25,6 @@ import {
 	IdCard,
 	Bookmark,
 	BookmarkCheck,
-	Check,
 	Building2,
 	FileText,
 	Clock,
@@ -79,7 +77,6 @@ const WishCard = ({
 					? "Cette offre a été ajoutée à votre liste de favoris"
 					: "Cette offre a été retirée de votre liste de favoris",
 				duration: 2000,
-				icon: <Check />,
 			},
 		);
 	};

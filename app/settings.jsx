@@ -1,42 +1,30 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ScrollView, Platform, TouchableOpacity } from "react-native";
+import { ScrollView, Platform, View, Pressable, Switch } from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
-import { Card } from "@/components/ui/card";
-import { Divider } from "@/components/ui/divider";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import PressableScale from "@/components/PressableScale";
+import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import {
 	Bell,
-	Moon,
-	Sun,
 	Globe,
-	Lock,
-	HelpCircle,
-	LogOut,
 	ChevronRight,
-	User,
-	Shield,
-	Smartphone,
 	Mail,
 	Trash2,
-	AlertTriangle,
 	CheckCircle,
+	CircleHelp,
+	LogOut,
+	Moon,
+	Sun,
+	SunMoon,
 } from "lucide-react-native";
 import {
 	AlertDialog,
 	AlertDialogBackdrop,
 	AlertDialogContent,
-	AlertDialogHeader,
 	AlertDialogBody,
-	AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 
 import { useAuth } from "@/context/AuthContext";
@@ -49,6 +37,217 @@ import {
 	TOGGLE_PUSH_NOTIFICATIONS,
 	TOGGLE_DARK_MODE,
 } from "@/utils/activityEvents";
+
+const ICON_INSET = 16 + 30 + 12;
+
+/** Pastille d'icône, toujours dans la teinte de la marque. */
+const IconTile = ({ palette, icon: IconCmp }) => (
+	<View
+		style={{
+			width: 30,
+			height: 30,
+			borderRadius: 8,
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: palette.tint20,
+		}}>
+		<IconCmp size={17} color={palette.tint} />
+	</View>
+);
+
+const RowSeparator = ({ palette }) => (
+	<View
+		style={{
+			height: 1,
+			marginLeft: ICON_INSET,
+			backgroundColor: palette.border,
+		}}
+	/>
+);
+
+/** Ligne de réglage : pastille, titre, valeur et chevron (ou contenu à droite). */
+const SettingRow = ({
+	palette,
+	icon,
+	title,
+	value,
+	onPress,
+	trailing,
+	last,
+}) => {
+	const content = (
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 52,
+				paddingHorizontal: 16,
+				paddingVertical: 8,
+			}}>
+			<IconTile palette={palette} icon={icon} />
+			<Text
+				numberOfLines={1}
+				style={{
+					flex: 1,
+					fontSize: 16,
+					lineHeight: 21,
+					color: palette.text,
+				}}>
+				{title}
+			</Text>
+			{value ? (
+				<Text
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.muted,
+					}}>
+					{value}
+				</Text>
+			) : null}
+			{trailing ??
+				(onPress && <ChevronRight size={18} color={palette.muted} />)}
+		</View>
+	);
+	return (
+		<View>
+			{onPress ? (
+				<Pressable
+					onPress={onPress}
+					accessibilityRole='button'
+					accessibilityLabel={[title, value]
+						.filter(Boolean)
+						.join(", ")}
+					style={({ pressed }) => ({
+						backgroundColor: pressed
+							? palette.muted20
+							: "transparent",
+					})}>
+					{content}
+				</Pressable>
+			) : (
+				content
+			)}
+			{!last && <RowSeparator palette={palette} />}
+		</View>
+	);
+};
+
+/** Interrupteur natif aux couleurs du thème (piste violette, pastille blanche). */
+const ThemedSwitch = ({ palette, value, onValueChange, label }) => (
+	<Switch
+		value={value}
+		onValueChange={onValueChange}
+		accessibilityLabel={label}
+		trackColor={{ false: palette.muted50, true: palette.tint }}
+		thumbColor='#FFFFFF'
+		ios_backgroundColor={palette.muted50}
+	/>
+);
+
+/** Sélecteur segmenté compact Clair / Sombre. */
+const ThemeSegmented = ({ palette, isDark, onChange }) => {
+	const options = [
+		{ key: "light", label: "Clair", icon: Sun, selected: !isDark },
+		{ key: "dark", label: "Sombre", icon: Moon, selected: isDark },
+	];
+	return (
+		<View
+			accessibilityRole='radiogroup'
+			style={{
+				flexDirection: "row",
+				padding: 2,
+				borderRadius: 9,
+				backgroundColor: palette.muted20,
+			}}>
+			{options.map((opt) => {
+				const OptIcon = opt.icon;
+				return (
+					<Pressable
+						key={opt.key}
+						onPress={() =>
+							!opt.selected && onChange(opt.key === "dark")
+						}
+						accessibilityRole='radio'
+						accessibilityState={{ selected: opt.selected }}
+						accessibilityLabel={`Thème ${opt.label.toLowerCase()}`}
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 6,
+							height: 30,
+							paddingHorizontal: 12,
+							borderRadius: 7,
+							backgroundColor: opt.selected
+								? palette.cardBackground
+								: "transparent",
+							borderWidth: opt.selected ? 1 : 0,
+							borderColor: palette.border,
+						}}>
+						<OptIcon
+							size={14}
+							color={opt.selected ? palette.text : palette.muted}
+						/>
+						<Text
+							style={{
+								fontSize: 14,
+								fontFamily: opt.selected
+									? "Inter_600SemiBold"
+									: "Inter_500Medium",
+								color: opt.selected
+									? palette.text
+									: palette.muted,
+							}}>
+							{opt.label}
+						</Text>
+					</Pressable>
+				);
+			})}
+		</View>
+	);
+};
+
+/** Bouton d'action de compte : neutre (déconnexion) ou destructif (suppression). */
+const AccountButton = ({
+	palette,
+	icon: IconCmp,
+	label,
+	destructive,
+	onPress,
+}) => {
+	const color = destructive ? palette.danger : palette.text;
+	return (
+		<PressableScale
+			onPress={onPress}
+			accessibilityRole='button'
+			accessibilityLabel={label}
+			style={{
+				height: 52,
+				borderRadius: 12,
+				flexDirection: "row",
+				alignItems: "center",
+				justifyContent: "center",
+				gap: 8,
+				paddingHorizontal: 16,
+				backgroundColor: destructive
+					? palette.danger20
+					: palette.cardBackground,
+				borderWidth: destructive ? 0 : 1,
+				borderColor: palette.border,
+			}}>
+			<IconCmp size={18} color={color} />
+			<Text
+				style={{
+					fontSize: 16,
+					fontFamily: "Inter_600SemiBold",
+					color,
+				}}>
+				{label}
+			</Text>
+		</PressableScale>
+	);
+};
 
 const Settings = () => {
 	const { user, role, accessToken, signOut } = useAuth();
@@ -201,447 +400,246 @@ const Settings = () => {
 		}
 	};
 
-	const SettingItem = ({
-		icon,
-		title,
-		subtitle,
-		onPress,
-		showChevron = true,
-	}) => (
-		<>
-			<TouchableOpacity onPress={onPress} activeOpacity={0.7}>
-				<HStack
-					space='md'
-					style={{
-						alignItems: "center",
-						paddingVertical: 16,
-					}}>
-					<Icon
-						as={icon}
-						size='lg'
-						style={{
-							color: isDark
-								? Colors.dark.tint
-								: Colors.light.tint,
-						}}
-					/>
-					<VStack style={{ flex: 1 }}>
-						<Text
-							style={{
-								fontWeight: "600",
-								fontSize: 16,
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
-							}}>
-							{title}
-						</Text>
-						{subtitle && (
-							<Text
-								style={{
-									fontSize: 14,
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									marginTop: 2,
-								}}>
-								{subtitle}
-							</Text>
-						)}
-					</VStack>
-					{showChevron && (
-						<Icon
-							as={ChevronRight}
-							size='lg'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}
-						/>
-					)}
-				</HStack>
-			</TouchableOpacity>
-			<Divider />
-		</>
-	);
-
-	const SettingToggle = ({ icon, title, subtitle, value, onValueChange }) => (
-		<>
-			<HStack
-				space='md'
-				style={{
-					alignItems: "center",
-					paddingVertical: 16,
-				}}>
-				<Icon
-					as={icon}
-					size='lg'
-					style={{ color: Colors.light.tint }}
-				/>
-				<VStack style={{ flex: 1 }}>
-					<Text
-						style={{
-							fontWeight: "600",
-							fontSize: 16,
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						{title}
-					</Text>
-					{subtitle && (
-						<Text
-							style={{
-								fontSize: 14,
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								marginTop: 2,
-							}}>
-							{subtitle}
-						</Text>
-					)}
-				</VStack>
-				<Switch value={value} onValueChange={onValueChange} size='md' />
-			</HStack>
-			<Divider />
-		</>
-	);
+	const palette = isDark ? Colors.dark : Colors.light;
+	const appVersion = Constants.expoConfig?.version;
 
 	return (
 		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.background,
+			style={{ flex: 1, backgroundColor: palette.background }}
+			contentContainerStyle={{
+				paddingHorizontal: 20,
+				paddingTop: 16,
+				paddingBottom: 48,
+				gap: 28,
 			}}>
-			<VStack style={{ padding: 16, gap: 24, paddingBottom: 100 }}>
-				{/* Header */}
-				{/* <VStack style={{ gap: 8, marginTop: 16 }}>
-					<Heading size='2xl'>Paramètres</Heading>
-					<Text style={{ color: Colors.light.muted }}>
-						Gérez vos préférences et votre compte
-					</Text>
-				</VStack> */}
+			{/* === Apparence === */}
+			<FormSection palette={palette} title='Apparence'>
+				<SettingRow
+					palette={palette}
+					icon={SunMoon}
+					title='Thème'
+					last
+					trailing={
+						<ThemeSegmented
+							palette={palette}
+							isDark={isDark}
+							onChange={handleThemeToggle}
+						/>
+					}
+				/>
+			</FormSection>
 
-				{/* Compte */}
-				{/* <Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark ? Colors.dark.cardBackground : Colors.light.cardBackground,
-					}}>
-					<VStack>
-						<Text
-							style={{
-								fontSize: 12,
-								fontWeight: "700",
-								color: isDark ? Colors.dark.muted : Colors.light.muted,
-								marginBottom: 8,
-								textTransform: "uppercase",
-								letterSpacing: 0.5,
-							}}>
-							Compte
-						</Text>
-						<SettingItem
-							icon={User}
-							title='Profil'
-							subtitle='Modifier vos informations personnelles'
-							onPress={() => router.push("/updateprofile")}
-						/>
-						<SettingItem
-							icon={Mail}
-							title='Email'
-							subtitle={user?.email}
-							onPress={() => {}}
-						/>
-						<SettingItem
-							icon={Lock}
-							title='Mot de passe'
-							subtitle='Changer votre mot de passe'
-							onPress={() => {}}
-						/>
-					</VStack>
-				</Card> */}
-
-				{/* Apparence */}
-				<Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-					}}>
-					<VStack>
-						<Text
-							style={{
-								fontSize: 12,
-								fontWeight: "700",
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								marginBottom: 8,
-								textTransform: "uppercase",
-								letterSpacing: 0.5,
-							}}>
-							Apparence
-						</Text>
-						<SettingToggle
-							icon={isDark ? Moon : Sun}
-							title='Mode sombre'
-							subtitle='Activer le thème sombre'
-							value={isDark}
-							onValueChange={handleThemeToggle}
-						/>
-					</VStack>
-				</Card>
-
-				{/* Notifications */}
-				<Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-					}}>
-					<VStack>
-						<Text
-							style={{
-								fontSize: 12,
-								fontWeight: "700",
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								marginBottom: 8,
-								textTransform: "uppercase",
-								letterSpacing: 0.5,
-							}}>
-							Notifications
-						</Text>
-						<SettingToggle
-							icon={Bell}
-							title='Notifications push'
-							subtitle='Recevoir des notifications sur votre appareil'
+			{/* === Notifications === */}
+			<FormSection
+				palette={palette}
+				title='Notifications'
+				footer={
+					<FieldNote palette={palette}>
+						{role === "pro"
+							? "Soyez prévenu des nouvelles candidatures et des messages des candidats."
+							: "Soyez prévenu des réponses des recruteurs, des messages et des nouvelles offres."}
+					</FieldNote>
+				}>
+				<SettingRow
+					palette={palette}
+					icon={Bell}
+					title='Notifications push'
+					trailing={
+						<ThemedSwitch
+							palette={palette}
 							value={notifications}
 							onValueChange={handlePushToggle}
+							label='Notifications push'
 						/>
-						<SettingToggle
-							icon={Mail}
-							title='Notifications email'
-							subtitle='Recevoir des emails de notification'
+					}
+				/>
+				<SettingRow
+					palette={palette}
+					icon={Mail}
+					title='Notifications par e-mail'
+					last
+					trailing={
+						<ThemedSwitch
+							palette={palette}
 							value={emailNotifications}
 							onValueChange={handleEmailToggle}
+							label='Notifications par e-mail'
 						/>
-					</VStack>
-				</Card>
+					}
+				/>
+			</FormSection>
 
-				{/* Sécurité */}
-				{/* <Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark ? Colors.dark.cardBackground : Colors.light.cardBackground,
-					}}>
-					<VStack>
-						<Text
-							style={{
-								fontSize: 12,
-								fontWeight: "700",
-								color: isDark ? Colors.dark.muted : Colors.light.muted,
-								marginBottom: 8,
-								textTransform: "uppercase",
-								letterSpacing: 0.5,
-							}}>
-							Sécurité
-						</Text>
-						<SettingToggle
-							icon={Shield}
-							title='Authentification à deux facteurs'
-							subtitle='Sécurisez votre compte avec 2FA'
-							value={twoFactor}
-							onValueChange={setTwoFactor}
-						/>
-						<SettingItem
-							icon={Smartphone}
-							title='Appareils connectés'
-							subtitle='Gérer vos sessions actives'
-							onPress={() => {}}
-						/>
-					</VStack>
-				</Card> */}
+			{/* === Aide et support === */}
+			<FormSection palette={palette} title='Aide et support'>
+				<SettingRow
+					palette={palette}
+					icon={CircleHelp}
+					title="Centre d'aide"
+					onPress={() => {
+						router.push(role === "pro" ? "/faqpro" : "/faq");
+					}}
+				/>
+				<SettingRow
+					palette={palette}
+					icon={Globe}
+					title='Langue'
+					value='Français'
+					onPress={() => {
+						router.push("/languages");
+					}}
+					last
+				/>
+			</FormSection>
 
-				{/* Autres */}
-				<Card
-					style={{
-						padding: 16,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-					}}>
-					<VStack>
-						<Text
-							style={{
-								fontSize: 12,
-								fontWeight: "700",
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								marginBottom: 8,
-								textTransform: "uppercase",
-								letterSpacing: 0.5,
-							}}>
-							Aide & Support
-						</Text>
-						<SettingItem
-							icon={HelpCircle}
-							title="Centre d'aide"
-							subtitle='FAQ et documentation'
-							onPress={() => {
-								router.push(
-									role === "pro" ? "/faqpro" : "/faq",
-								);
-							}}
-						/>
-						<SettingItem
-							icon={Globe}
-							title='Langue'
-							subtitle='Français'
-							onPress={() => {
-								router.push("/languages");
-							}}
-						/>
-					</VStack>
-				</Card>
-				<Divider />
-				<Button
-					action='negative'
-					variant='link'
-					style={{ marginTop: 8 }}
-					onPress={() => setShowDeleteDialog(true)}>
-					<ButtonIcon as={Trash2} />
-					<ButtonText>Supprimer mon compte</ButtonText>
-				</Button>
+			{/* === Compte : déconnexion et suppression === */}
+			<View style={{ gap: 12 }}>
+				<AccountButton
+					palette={palette}
+					icon={LogOut}
+					label='Se déconnecter'
+					onPress={handleLogout}
+				/>
+				<AccountButton
+					palette={palette}
+					icon={Trash2}
+					label='Supprimer mon compte'
+					destructive
+					onPress={() => setShowDeleteDialog(true)}
+				/>
+				<View style={{ marginHorizontal: 4 }}>
+					<FieldNote palette={palette}>
+						Après une demande de suppression, votre compte et vos
+						données sont effacés définitivement au bout de 30 jours.
+					</FieldNote>
+				</View>
+			</View>
+
+			{appVersion ? (
 				<Text
 					style={{
 						textAlign: "center",
-						color: Colors.light.muted,
-						fontSize: 12,
-						marginTop: 16,
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
 					}}>
-					Version 2.0.0
+					WeSafe Recruitment · Version {appVersion}
 				</Text>
-			</VStack>
+			) : null}
 
-			{/* Modal suppression compte */}
+			{/* Confirmation de suppression du compte */}
 			<AlertDialog
 				isOpen={showDeleteDialog}
 				onClose={() => !isDeleting && setShowDeleteDialog(false)}>
 				<AlertDialogBackdrop />
 				<AlertDialogContent
 					style={{
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.cardBackground,
-						borderRadius: 16,
+						backgroundColor: palette.cardBackground,
+						borderRadius: 20,
+						borderWidth: 0,
 						padding: 24,
 					}}>
-					<AlertDialogHeader>
-						<HStack space='sm' style={{ alignItems: "center" }}>
-							<Icon
-								as={AlertTriangle}
-								size='lg'
-								style={{ color: Colors.light.danger }}
-							/>
-							<Heading
-								size='lg'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Supprimer mon compte
-							</Heading>
-						</HStack>
-					</AlertDialogHeader>
 					<AlertDialogBody>
-						<VStack space='md' style={{ marginTop: 12 }}>
+						<View style={{ alignItems: "center" }}>
+							<View
+								style={{
+									width: 56,
+									height: 56,
+									borderRadius: 28,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.danger20,
+								}}>
+								<Trash2 size={26} color={palette.danger} />
+							</View>
+							<Text
+								accessibilityRole='header'
+								style={{
+									marginTop: 14,
+									fontSize: 20,
+									lineHeight: 26,
+									letterSpacing: -0.2,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
+									textAlign: "center",
+								}}>
+								Supprimer votre compte ?
+							</Text>
 							<Text
 								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
+									marginTop: 8,
 									fontSize: 15,
-									lineHeight: 22,
+									lineHeight: 21,
+									color: palette.muted,
+									textAlign: "center",
 								}}>
 								Votre compte sera{" "}
 								<Text
 									style={{
-										fontWeight: "700",
-										color: Colors.light.danger,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 									}}>
 									définitivement supprimé dans 30 jours
 								</Text>
-								. Toutes vos données seront effacées et cette
-								action ne pourra pas être annulée après ce
-								délai.
+								. Passé ce délai, toutes vos données seront
+								effacées.
 							</Text>
 							<Text
 								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									fontSize: 14,
-									lineHeight: 20,
+									marginTop: 10,
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette.muted,
+									textAlign: "center",
 								}}>
-								Si vous changez d'avis, envoyez-nous un email à{" "}
+								Vous changez d'avis ? Écrivez à{" "}
 								<Text
 									style={{
-										color: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
-										fontWeight: "600",
+										fontFamily: "Inter_600SemiBold",
+										color: palette.tint,
 									}}>
 									support@wesafe.fr
 								</Text>{" "}
-								avant la fin du délai.
+								avant la fin du délai. Une confirmation sera
+								envoyée à {user?.email}.
 							</Text>
-							<Text
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									fontSize: 13,
-									fontStyle: "italic",
-								}}>
-								Un email de confirmation vous sera envoyé à{" "}
-								{user?.email}.
-							</Text>
-						</VStack>
-					</AlertDialogBody>
-					<AlertDialogFooter style={{ marginTop: 24 }}>
-						<HStack space='md' style={{ width: "100%" }}>
-							<Button
-								variant='outline'
-								action='secondary'
-								onPress={() => setShowDeleteDialog(false)}
-								isDisabled={isDeleting}
-								style={{ flex: 1 }}>
-								<ButtonText>Annuler</ButtonText>
-							</Button>
-							<Button
-								action='negative'
+						</View>
+						<View style={{ gap: 8, marginTop: 24 }}>
+							<PrimaryButton
+								palette={palette}
+								label={
+									isDeleting
+										? "Suppression…"
+										: "Supprimer mon compte"
+								}
+								loading={isDeleting}
 								onPress={handleDeleteAccount}
-								isDisabled={isDeleting}
-								style={{ flex: 1 }}>
-								<ButtonIcon as={Trash2} />
-								<ButtonText>
-									{isDeleting
-										? "Suppression..."
-										: "Confirmer"}
-								</ButtonText>
-							</Button>
-						</HStack>
-					</AlertDialogFooter>
+								style={{ backgroundColor: palette.danger }}
+							/>
+							<Pressable
+								onPress={() => setShowDeleteDialog(false)}
+								disabled={isDeleting}
+								accessibilityRole='button'
+								style={({ pressed }) => ({
+									height: 48,
+									alignItems: "center",
+									justifyContent: "center",
+									opacity: isDeleting
+										? 0.4
+										: pressed
+											? 0.5
+											: 1,
+								})}>
+								<Text
+									style={{
+										fontSize: 17,
+										fontFamily: "Inter_500Medium",
+										color: palette.text,
+									}}>
+									Annuler
+								</Text>
+							</Pressable>
+						</View>
+					</AlertDialogBody>
 				</AlertDialogContent>
 			</AlertDialog>
 		</ScrollView>

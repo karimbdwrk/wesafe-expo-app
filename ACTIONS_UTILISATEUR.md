@@ -154,7 +154,6 @@
 | **AvatarUploader**                           | Modifie la photo de profil via caméra ou galerie                                                              |
 | ActionCard **"Informations personnelles"**   | Navigue vers `/updateprofile`                                                                                 |
 | ActionCard **"Mes documents"**               | Navigue vers `/documents`                                                                                     |
-| ActionCard **"Mes cartes professionnelles"** | Navigue vers `/addprocard`                                                                                    |
 | ActionCard **"Mes documents pro"**           | Navigue vers `/prodocs`                                                                                       |
 | ActionCard **"Mon CV / Expériences"**        | Navigue vers `/curriculumvitae`                                                                               |
 | ActionCard **"Ma signature"**                | Navigue vers `/signature`                                                                                     |
@@ -274,19 +273,6 @@
 | upload         | Bouton **"Choisir un fichier"**                                | Ouvre le `DocumentPicker`                                         |
 | upload         | Bouton **"Envoyer"**                                           | Upload Supabase Storage + crée l'enregistrement + notifie l'admin |
 | toutes         | Bouton **"Retour"**                                            | Revient à l'étape précédente                                      |
-
-### Cartes professionnelles (`procards.jsx` / `addprocard.jsx` / `procard.jsx`)
-
-| Écran            | Action                                          | Description                                       |
-| ---------------- | ----------------------------------------------- | ------------------------------------------------- |
-| `procards.jsx`   | Bouton **"Précédent"** (pagination)             | Page précédente                                   |
-| `procards.jsx`   | Bouton **"Suivant"** (pagination)               | Page suivante                                     |
-| `addprocard.jsx` | Carte **"Carte Professionnelle"**               | Sélectionne le type → affiche `ProCardForm`       |
-| `addprocard.jsx` | Carte **"Diplôme SSIAP"**                       | Sélectionne le type → affiche `SSIAPDiploma`      |
-| `addprocard.jsx` | Bouton **"Retour"** (dans le sous-formulaire)   | Réinitialise la sélection de type                 |
-| `addprocard.jsx` | `ProCardForm` — soumission                      | Formulaire + upload image → crée la carte pro     |
-| `addprocard.jsx` | `SSIAPDiploma` — soumission                     | Formulaire + upload image → crée le diplôme SSIAP |
-| `procard.jsx`    | Bouton **"Supprimer la carte professionnelle"** | Supprime la carte (`proCardDelete()`)             |
 
 ### CV / Expériences (`curriculumvitae.jsx` / `addexperience.jsx`)
 

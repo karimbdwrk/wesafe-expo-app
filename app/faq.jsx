@@ -1,53 +1,20 @@
-import React, { useState } from "react";
-import { ScrollView, TouchableOpacity } from "react-native";
-import { useRouter } from "expo-router";
-
-import { Box } from "@/components/ui/box";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Text } from "@/components/ui/text";
-import { Heading } from "@/components/ui/heading";
-import { Card } from "@/components/ui/card";
-import { Divider } from "@/components/ui/divider";
-import { Icon } from "@/components/ui/icon";
+import React from "react";
 import {
-	ChevronDown,
-	ChevronUp,
-	HelpCircle,
 	User,
 	Briefcase,
 	Shield,
 	QrCode,
 	FileText,
+	HelpCircle,
 } from "lucide-react-native";
 
+import FAQView from "@/components/FAQView";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
 const FAQScreen = () => {
 	const { isDark } = useTheme();
-	const router = useRouter();
-	const [expandedItems, setExpandedItems] = useState([]);
-
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const border = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textMuted = isDark
-		? Colors.dark.textSecondary
-		: Colors.light.textSecondary;
-	const tint = isDark ? Colors.dark.tint : Colors.light.tint;
-	const tint20 = isDark ? Colors.dark.tint20 : Colors.light.tint20;
-
-	const toggleItem = (id) => {
-		setExpandedItems((prev) =>
-			prev.includes(id)
-				? prev.filter((item) => item !== id)
-				: [...prev, id],
-		);
-	};
+	const palette = isDark ? Colors.dark : Colors.light;
 
 	const faqData = [
 		{
@@ -67,7 +34,8 @@ const FAQScreen = () => {
 				},
 				{
 					id: "account-3",
-					question: "Comment modifier mes informations personnelles ?",
+					question:
+						"Comment modifier mes informations personnelles ?",
 					answer: "Depuis Mon profil, touchez 'Informations personnelles'. Vous pouvez y modifier votre prénom, nom, numéro de téléphone, date de naissance, ville et les langues que vous parlez.",
 				},
 				{
@@ -84,7 +52,8 @@ const FAQScreen = () => {
 			questions: [
 				{
 					id: "docs-1",
-					question: "Quels documents sont nécessaires pour compléter mon dossier ?",
+					question:
+						"Quels documents sont nécessaires pour compléter mon dossier ?",
 					answer: "Pour obtenir un profil vérifié, vous devez fournir : une photo de profil, une pièce d'identité en cours de validité, votre numéro de sécurité sociale, une signature électronique, et au minimum un document professionnel (carte CNAPS, diplôme ou certification).",
 				},
 				{
@@ -94,7 +63,8 @@ const FAQScreen = () => {
 				},
 				{
 					id: "docs-3",
-					question: "Quels diplômes et certifications puis-je ajouter ?",
+					question:
+						"Quels diplômes et certifications puis-je ajouter ?",
 					answer: "Vous pouvez ajouter vos diplômes professionnels (TFP APS, SSIAP 1/2/3, TFP ASC…) et vos certifications (SST, H0B0, PSE1, PSE2, MAC SSIAP…). Ces documents enrichissent votre profil et le rendent plus attractif auprès des entreprises.",
 				},
 				{
@@ -104,7 +74,8 @@ const FAQScreen = () => {
 				},
 				{
 					id: "docs-5",
-					question: "Combien de temps prend la vérification des documents ?",
+					question:
+						"Combien de temps prend la vérification des documents ?",
 					answer: "La vérification prend généralement entre 24 et 48 heures ouvrées. Vous recevrez une notification dès qu'un document est validé ou si une correction est nécessaire. Dès qu'un document est soumis, il apparaît en statut 'En attente' dans votre dossier.",
 				},
 			],
@@ -192,179 +163,27 @@ const FAQScreen = () => {
 				},
 				{
 					id: "support-2",
-					question: "L'application ne fonctionne pas correctement, que faire ?",
+					question:
+						"L'application ne fonctionne pas correctement, que faire ?",
 					answer: "Commencez par forcer la fermeture et relancer l'application. Si le problème persiste, vérifiez que vous disposez de la dernière version disponible sur l'App Store ou Google Play. En dernier recours, contactez-nous à contact@wesafeapp.fr en décrivant précisément le problème.",
 				},
 				{
 					id: "support-3",
-					question: "Mon profil a été rejeté ou suspendu, que faire ?",
+					question:
+						"Mon profil a été rejeté ou suspendu, que faire ?",
 					answer: "Si votre profil est rejeté, un message vous indique la raison. Corrigez les informations ou documents concernés et soumettez à nouveau votre dossier. En cas de suspension de compte, contactez notre équipe à contact@wesafeapp.fr pour obtenir des explications et régulariser la situation.",
 				},
 			],
 		},
 	];
 
-	const FAQItem = ({ item }) => {
-		const isExpanded = expandedItems.includes(item.id);
-
-		return (
-			<TouchableOpacity
-				onPress={() => toggleItem(item.id)}
-				activeOpacity={0.7}>
-				<Card
-					style={{
-						padding: 16,
-						backgroundColor: cardBg,
-						borderRadius: 12,
-						borderWidth: 1,
-						borderColor: border,
-						marginBottom: 12,
-					}}>
-					<HStack
-						space='md'
-						style={{
-							alignItems: "center",
-							justifyContent: "space-between",
-						}}>
-						<Text
-							style={{
-								flex: 1,
-								fontWeight: "600",
-								fontSize: 15,
-								color: textPrimary,
-							}}>
-							{item.question}
-						</Text>
-						<Icon
-							as={isExpanded ? ChevronUp : ChevronDown}
-							size='lg'
-							style={{
-								color: tint,
-							}}
-						/>
-					</HStack>
-					{isExpanded && (
-						<>
-							<Divider style={{ marginVertical: 12 }} />
-							<Text
-								style={{
-									fontSize: 14,
-									lineHeight: 20,
-									color: textMuted,
-								}}>
-								{item.answer}
-							</Text>
-						</>
-					)}
-				</Card>
-			</TouchableOpacity>
-		);
-	};
-
-	const CategorySection = ({ category }) => (
-		<VStack space='md' style={{ marginBottom: 24 }}>
-			<HStack space='sm' style={{ alignItems: "center" }}>
-				<Icon as={category.icon} size='lg' style={{ color: tint }} />
-				<Heading
-					size='lg'
-					style={{
-						color: textPrimary,
-					}}>
-					{category.category}
-				</Heading>
-			</HStack>
-			<VStack space='sm'>
-				{category.questions.map((question) => (
-					<FAQItem key={question.id} item={question} />
-				))}
-			</VStack>
-		</VStack>
-	);
-
 	return (
-		<Box
-			style={{
-				flex: 1,
-				backgroundColor: bg,
-			}}>
-			<ScrollView
-				style={{ flex: 1 }}
-				contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-				<VStack space='xl'>
-					{/* Header */}
-					<Card
-						style={{
-							padding: 20,
-							backgroundColor: cardBg,
-							borderRadius: 12,
-							borderWidth: 1,
-							borderColor: border,
-						}}>
-						<VStack space='sm' style={{ alignItems: "center" }}>
-							<Icon
-								as={HelpCircle}
-								size='xl'
-								style={{
-									color: tint,
-								}}
-							/>
-							<Heading
-								size='xl'
-								style={{
-									color: textPrimary,
-									textAlign: "center",
-								}}>
-								Foire aux questions
-							</Heading>
-							<Text
-								style={{
-									fontSize: 14,
-									color: textMuted,
-									textAlign: "center",
-								}}>
-								Trouvez rapidement des réponses à vos questions
-								les plus fréquentes
-							</Text>
-						</VStack>
-					</Card>
-
-					{/* FAQ Categories */}
-					{faqData.map((category) => (
-						<CategorySection
-							key={category.id}
-							category={category}
-						/>
-					))}
-
-					{/* Contact Support Card */}
-					<Card
-						style={{
-							padding: 20,
-							backgroundColor: tint20,
-							borderRadius: 12,
-							borderWidth: 1,
-							borderColor: tint,
-						}}>
-						<VStack space='md'>
-							<Heading
-								size='md'
-								style={{
-									color: tint,
-								}}>
-								Vous ne trouvez pas de réponse ?
-							</Heading>
-							<Text
-								style={{
-									fontSize: 14,
-									color: textMuted,
-								}}>
-								Notre équipe est disponible par email à contact@wesafeapp.fr ou depuis la section Contact dans les paramètres.
-							</Text>
-						</VStack>
-					</Card>
-				</VStack>
-			</ScrollView>
-		</Box>
+		<FAQView
+			palette={palette}
+			data={faqData}
+			intro='Les réponses aux questions les plus fréquentes sur votre profil, vos candidatures et vos contrats.'
+			contactNote='Notre équipe vous répond généralement sous 24 h ouvrées.'
+		/>
 	);
 };
 

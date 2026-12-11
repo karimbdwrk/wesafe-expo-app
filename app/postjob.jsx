@@ -10,6 +10,8 @@ import {
 	Easing,
 	ActivityIndicator,
 	View,
+	TextInput,
+	Pressable as RNPressable,
 } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useRouter, Stack } from "expo-router";
@@ -93,7 +95,6 @@ import {
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
-import { useStripePaymentHandler } from "@/services/stripeApi";
 import { POST_JOB } from "@/utils/activityEvents";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -110,18 +111,31 @@ import { languages as LANGUAGES } from "@/constants/languages";
 import { departements } from "@/constants/departements";
 import { regions } from "@/constants/regions";
 import { createSupabaseClient } from "@/lib/supabase";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import PressableScale from "@/components/PressableScale";
+import Reanimated, {
+	Easing as REasing,
+	useAnimatedStyle,
+	useReducedMotion,
+	useSharedValue,
+	withTiming,
+} from "react-native-reanimated";
+import {
+	FormSection,
+	FormRow,
+	RowInput,
+	PickerRow,
+	FieldNote,
+	PrimaryButton,
+	SheetHeader,
+	CheckRow,
+} from "@/components/FormKit";
 
 const CONTRACT_TYPES = ["CDI", "CDD"];
 const WORK_TIME = ["Temps plein", "Temps partiel"];
 const WORK_SCHEDULE = ["Jour", "Nuit", "Variable"];
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
-
-const SPONSORSHIP_PRICES = {
-	"1w": { amountInCents: 999, amountDecimal: 9.99, label: "1 semaine" },
-	"2w": { amountInCents: 1799, amountDecimal: 17.99, label: "2 semaines" },
-	"1m": { amountInCents: 2999, amountDecimal: 29.99, label: "1 mois" },
-};
 
 const STEPS = [
 	{ id: 1, title: "Informations principales" },
@@ -131,11 +145,324 @@ const STEPS = [
 	// { id: 4, title: "Détails" },
 ];
 
+/**
+ * Feuille de choix groupés (catégorie, diplômes, certifications…) :
+ * sections iOS avec coche, bouton « Valider » optionnel pour le choix multiple.
+ */
+const ChoiceSheet = ({
+	palette,
+	isOpen,
+	onClose,
+	title,
+	groups,
+	isSelected,
+	onToggle,
+	onClear,
+	confirmLabel,
+	onConfirm,
+}) => (
+	<Actionsheet isOpen={isOpen} onClose={onClose}>
+		<ActionsheetBackdrop />
+		<ActionsheetContent
+			style={{
+				backgroundColor: palette.background,
+				maxHeight: "85%",
+				paddingHorizontal: 0,
+				paddingBottom: 0,
+			}}>
+			<ActionsheetDragIndicatorWrapper>
+				<ActionsheetDragIndicator />
+			</ActionsheetDragIndicatorWrapper>
+			<SheetHeader palette={palette} title={title} onClear={onClear} />
+			<ScrollView
+				showsVerticalScrollIndicator={false}
+				style={{ width: "100%" }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingBottom: onConfirm ? 16 : 40,
+					gap: 24,
+				}}>
+				{groups.map((group) => (
+					<FormSection
+						key={group.key}
+						palette={palette}
+						title={group.label}>
+						{group.items.map((item, idx) => (
+							<CheckRow
+								key={item.key}
+								palette={palette}
+								badge={item.badge}
+								label={item.label}
+								selected={isSelected(item)}
+								onPress={() => onToggle(item)}
+								last={idx === group.items.length - 1}
+							/>
+						))}
+					</FormSection>
+				))}
+			</ScrollView>
+			{onConfirm && (
+				<View
+					style={{
+						width: "100%",
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: 32,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					<PrimaryButton
+						palette={palette}
+						label={confirmLabel}
+						onPress={onConfirm}
+					/>
+				</View>
+			)}
+		</ActionsheetContent>
+	</Actionsheet>
+);
+
+/** Regroupe une liste d'éléments par clé de catégorie, dans l'ordre d'apparition. */
+const groupBy = (items, labels) => {
+	const grouped = items.reduce((acc, item) => {
+		if (!acc[item.category]) acc[item.category] = [];
+		acc[item.category].push(item);
+		return acc;
+	}, {});
+	return Object.entries(grouped).map(([key, groupItems]) => ({
+		key,
+		label: labels[key] || key,
+		items: groupItems,
+	}));
+};
+
+const CATEGORY_GROUP_LABELS = {
+	surveillance_humaine: "Surveillance humaine",
+	securite_incendie: "Sécurité Incendie",
+	cynophile: "Cynophile",
+	protection_rapprochee: "Protection Rapprochée",
+	transport_fonds: "Transport de Fonds",
+	videosurveillance: "Vidéosurveillance",
+	surete_aeroportuaire: "Sûreté Aéroportuaire",
+	encadrement: "Encadrement",
+	specialisation: "Spécialisations",
+};
+const DIPLOMA_GROUP_LABELS = {
+	surveillance_humaine: "Surveillance humaine",
+	cynophile: "Cynophile",
+	protection_rapprochee: "Protection rapprochée",
+	videoprotection: "Vidéoprotection",
+	securite_incendie: "Sécurité Incendie",
+};
+const DL_GROUP_LABELS = {
+	moto: "Moto",
+	vehicule_leger: "Véhicule léger",
+	poids_lourd: "Poids lourd",
+	transport_personnes: "Transport de personnes",
+};
+const CERTIF_GROUP_LABELS = {
+	secourisme: "Secourisme",
+	habilitation: "Habilitation",
+	evenementiel: "Événementiel",
+	protection_rapprochee: "Protection rapprochée",
+	surete_aeroportuaire: "Sûreté aéroportuaire",
+	securite_incendie: "Sécurité Incendie",
+	cynophile: "Cynophile",
+};
+
+/** Segment de la barre de progression : se remplit de gauche à droite (ease-out). */
+const ProgressSegment = ({ palette, filled }) => {
+	const reduceMotion = useReducedMotion();
+	const progress = useSharedValue(filled ? 1 : 0);
+	useEffect(() => {
+		const target = filled ? 1 : 0;
+		progress.value = reduceMotion
+			? target
+			: withTiming(target, {
+					duration: 450,
+					easing: REasing.out(REasing.cubic),
+				});
+	}, [filled, reduceMotion]);
+	const fillStyle = useAnimatedStyle(() => ({
+		width: `${progress.value * 100}%`,
+	}));
+	return (
+		<View
+			style={{
+				flex: 1,
+				height: 4,
+				borderRadius: 2,
+				overflow: "hidden",
+				backgroundColor: palette.muted20,
+			}}>
+			<Reanimated.View
+				style={[
+					{
+						height: "100%",
+						borderRadius: 2,
+						backgroundColor: palette.tint,
+					},
+					fillStyle,
+				]}
+			/>
+		</View>
+	);
+};
+
+/** Ligne de récapitulatif : libellé à gauche, valeur à droite (ou en dessous si stacked). */
+const InfoRow = ({ palette, label, value, tone, stacked, last }) => (
+	<View>
+		<View
+			style={{
+				flexDirection: stacked ? "column" : "row",
+				alignItems: stacked ? "stretch" : "flex-start",
+				gap: stacked ? 4 : 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			<Text
+				style={{
+					width: stacked ? undefined : 120,
+					fontSize: stacked ? 13 : 16,
+					lineHeight: stacked ? 18 : 21,
+					color: palette.muted,
+				}}>
+				{label}
+			</Text>
+			<Text
+				style={{
+					flex: stacked ? undefined : 1,
+					textAlign: stacked ? "left" : "right",
+					fontSize: stacked ? 15 : 16,
+					lineHeight: stacked ? 22 : 21,
+					fontFamily: stacked
+						? "Inter_400Regular"
+						: "Inter_500Medium",
+					color: tone ? palette[tone] : palette.text,
+				}}>
+				{value}
+			</Text>
+		</View>
+		{!last && (
+			<View
+				style={{
+					height: 1,
+					marginLeft: 16,
+					backgroundColor: palette.border,
+				}}
+			/>
+		)}
+	</View>
+);
+
+/** Contrôle segmenté iOS (choix exclusif court : CDI/CDD, mode de dates…). */
+const Segmented = ({ palette, options, value, onChange }) => (
+	<View
+		accessibilityRole='tablist'
+		style={{
+			flexDirection: "row",
+			padding: 2,
+			borderRadius: 9,
+			backgroundColor: palette.muted20,
+		}}>
+		{options.map((opt) => {
+			const active = value === opt.value;
+			return (
+				<PressableScale
+					key={opt.value}
+					onPress={() => onChange(opt.value)}
+					pressedScale={0.97}
+					accessibilityRole='tab'
+					accessibilityState={{ selected: active }}
+					style={{
+						flex: 1,
+						height: 34,
+						borderRadius: 7,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: active
+							? palette.cardBackground
+							: "transparent",
+						borderWidth: active ? 1 : 0,
+						borderColor: palette.border,
+					}}>
+					<Text
+						style={{
+							fontSize: 14,
+							fontFamily: active
+								? "Inter_600SemiBold"
+								: "Inter_500Medium",
+							color: active ? palette.text : palette.muted,
+						}}>
+						{opt.label}
+					</Text>
+				</PressableScale>
+			);
+		})}
+	</View>
+);
+
+/** Feuille de sélection de date (roue iOS) avec bouton « Valider ». */
+const DateSheet = ({
+	palette,
+	isDark,
+	isOpen,
+	onClose,
+	title,
+	value,
+	selected,
+	onChange,
+	minimumDate,
+}) => (
+	<Actionsheet isOpen={isOpen} onClose={onClose}>
+		<ActionsheetBackdrop />
+		<ActionsheetContent
+			style={{
+				backgroundColor: palette.background,
+				paddingHorizontal: 0,
+				paddingBottom: 0,
+			}}>
+			<ActionsheetDragIndicatorWrapper>
+				<ActionsheetDragIndicator />
+			</ActionsheetDragIndicatorWrapper>
+			<SheetHeader palette={palette} title={title} />
+			<DateTimePicker
+				value={value}
+				mode='date'
+				display='spinner'
+				locale='fr-FR'
+				onChange={onChange}
+				minimumDate={minimumDate}
+				themeVariant={isDark ? "dark" : "light"}
+				textColor={palette.text}
+				style={{ width: "100%" }}
+			/>
+			<View
+				style={{
+					width: "100%",
+					paddingHorizontal: 20,
+					paddingTop: 12,
+					paddingBottom: 32,
+				}}>
+				<PrimaryButton
+					palette={palette}
+					label='Valider'
+					onPress={() => {
+						// La roue n'émet onChange que si on la fait tourner : sans
+						// choix préalable, on enregistre la date affichée
+						if (!selected) onChange({ type: "set" }, value);
+						onClose();
+					}}
+				/>
+			</View>
+		</ActionsheetContent>
+	</Actionsheet>
+);
+
 const PostJob = () => {
 	const { user, accessToken, userCompany } = useAuth();
 	const { isDark } = useTheme();
 	const { create, getAll, update, trackActivity } = useDataContext();
-	const { initiateAndPresentPayment } = useStripePaymentHandler();
 	const router = useRouter();
 	const toast = useToast();
 
@@ -143,8 +470,6 @@ const PostJob = () => {
 	const [showConfirmModal, setShowConfirmModal] = useState(false);
 	const [currentStep, setCurrentStep] = useState(1);
 	const [jobCount, setJobCount] = useState(null);
-	const [isSponsored, setIsSponsored] = useState(false);
-	const [sponsorshipDuration, setSponsorshipDuration] = useState(null); // "1w" | "2w" | "1m"
 	const scrollX = useRef(new Animated.Value(0)).current;
 	const scrollViewRefs = useRef([null, null, null, null]);
 	const titleInputRef = useRef(null);
@@ -327,8 +652,6 @@ const PostJob = () => {
 		} else {
 			if (field === "isLastMinute") {
 				if (value === true) {
-					setIsSponsored(false);
-					setSponsorshipDuration(null);
 					// Calculer les vacations hors délai 7j
 					const today = new Date();
 					today.setHours(0, 0, 0, 0);
@@ -1072,9 +1395,33 @@ const PostJob = () => {
 		return true;
 	};
 
+	// Last Minute sans crédit : l'achat se fait sur le site, la publication est bloquée
+	const lacksLastMinuteCredit =
+		formData.isLastMinute && (userCompany?.last_minute_credits ?? 0) === 0;
+
+	const showNoCreditToast = () => {
+		toast.show({
+			placement: "top",
+			duration: 5000,
+			render: ({ id }) => (
+				<CustomToast
+					id={id}
+					icon={Zap}
+					color={isDark ? Colors.dark.warning : Colors.light.warning}
+					title='Aucun crédit Last Minute'
+					description='Achetez des crédits pour publier cette annonce en Last Minute.'
+				/>
+			),
+		});
+	};
+
 	const handleNextStep = () => {
 		if (validateStep()) {
 			if (currentStep === STEPS.length) {
+				if (lacksLastMinuteCredit) {
+					showNoCreditToast();
+					return;
+				}
 				setShowConfirmModal(true);
 			} else {
 				goToNextStep();
@@ -1083,6 +1430,11 @@ const PostJob = () => {
 	};
 
 	const handleSubmit = async () => {
+		if (lacksLastMinuteCredit) {
+			setShowConfirmModal(false);
+			showNoCreditToast();
+			return;
+		}
 		trackActivity(POST_JOB);
 		console.log("form data to submit:", formData);
 		setLoading(true);
@@ -1211,45 +1563,6 @@ const PostJob = () => {
 				return value;
 			};
 
-			// Paiement Stripe pour annonce sponsorisée
-			let sponsoredCustomerId = null;
-			if (
-				isSponsored &&
-				sponsorshipDuration &&
-				SPONSORSHIP_PRICES[sponsorshipDuration]
-			) {
-				const { amountInCents } =
-					SPONSORSHIP_PRICES[sponsorshipDuration];
-				const paymentResult = await initiateAndPresentPayment(
-					userCompany.id,
-					amountInCents,
-					"sponsored_job",
-				);
-				if (!paymentResult.success) {
-					setLoading(false);
-					return;
-				}
-				sponsoredCustomerId = paymentResult.customerId;
-			}
-
-			// Paiement Stripe one-shot pour annonce Last Minute sans crédits
-			let lastMinuteOneshotCustomerId = null;
-			if (
-				formData.isLastMinute &&
-				(userCompany?.last_minute_credits ?? 0) === 0
-			) {
-				const paymentResult = await initiateAndPresentPayment(
-					userCompany.id,
-					600,
-					"last_minute_oneshot",
-				);
-				if (!paymentResult.success) {
-					setLoading(false);
-					return;
-				}
-				lastMinuteOneshotCustomerId = paymentResult.customerId;
-			}
-
 			await create("jobs", {
 				title: formData.title,
 				category: formData.category,
@@ -1322,35 +1635,7 @@ const PostJob = () => {
 				is_archived: false,
 				start_date_asap: formData.start_date_asap,
 				status: "published",
-				sponsorship_date: (() => {
-					if (!isSponsored || !sponsorshipDuration) return null;
-					const d = new Date();
-					if (sponsorshipDuration === "1w")
-						d.setDate(d.getDate() + 7);
-					else if (sponsorshipDuration === "2w")
-						d.setDate(d.getDate() + 14);
-					else if (sponsorshipDuration === "1m")
-						d.setMonth(d.getMonth() + 1);
-					return d.toISOString().split("T")[0];
-				})(),
 			});
-
-			// Transaction pour annonce sponsorisée
-			if (isSponsored && sponsorshipDuration && sponsoredCustomerId) {
-				const { amountDecimal, label } =
-					SPONSORSHIP_PRICES[sponsorshipDuration];
-				await create("transactions", {
-					company_id: userCompany.id,
-					amount: amountDecimal,
-					currency: "EUR",
-					transaction_type: "payment",
-					credits_added: 0,
-					credits_deducted: 0,
-					description: `Sponsoring de l'annonce "${formData.title}" (${label})`,
-					event_type: "sponsored_job_payment",
-					stripe_customer_id: sponsoredCustomerId,
-				});
-			}
 
 			toast.show({
 				placement: "top",
@@ -1394,19 +1679,6 @@ const PostJob = () => {
 				});
 				// Mise à jour locale immédiate
 				userCompany.last_minute_credits = newCredits;
-			} else if (formData.isLastMinute && lastMinuteOneshotCustomerId) {
-				// Enregistrer la transaction de paiement one-shot Last Minute
-				await create("transactions", {
-					company_id: userCompany.id,
-					amount: 6.0,
-					currency: "EUR",
-					transaction_type: "payment",
-					credits_added: 0,
-					credits_deducted: 0,
-					description: `Paiement one-shot pour l'annonce Last Minute "${formData.title}"`,
-					event_type: "last_minute_oneshot_payment",
-					stripe_customer_id: lastMinuteOneshotCustomerId,
-				});
 			}
 
 			// Email de confirmation de publication
@@ -1432,27 +1704,9 @@ const PostJob = () => {
 							isLastMinute: formData.isLastMinute,
 						},
 						lastMinuteMode: formData.isLastMinute
-							? lastMinuteOneshotCustomerId
-								? "oneshot"
-								: "credit"
+							? "credit"
 							: undefined,
-						isSponsored,
-						sponsorshipDuration: isSponsored
-							? sponsorshipDuration
-							: undefined,
-						sponsorshipDate:
-							isSponsored && sponsorshipDuration
-								? (() => {
-										const d = new Date();
-										if (sponsorshipDuration === "1w")
-											d.setDate(d.getDate() + 7);
-										else if (sponsorshipDuration === "2w")
-											d.setDate(d.getDate() + 14);
-										else if (sponsorshipDuration === "1m")
-											d.setMonth(d.getMonth() + 1);
-										return d.toISOString().split("T")[0];
-									})()
-								: undefined,
+						isSponsored: false,
 					},
 				});
 			} catch (e) {
@@ -1555,54 +1809,176 @@ const PostJob = () => {
 		).then(({ totalCount }) => setJobCount(totalCount ?? 0));
 	}, [userCompany?.subscription_status]);
 
-	// Animation de la barre de progression
-	const progressAnim = useRef(
-		new Animated.Value(((currentStep - 1) / (STEPS.length - 1)) * 100),
-	).current;
+	// Tokens de couleur + marges de sécurité (barre d'actions du bas)
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const quotaMax =
+		userCompany?.subscription_status === "standard_plus" ? 10 : 3;
 
-	useEffect(() => {
-		Animated.timing(progressAnim, {
-			toValue: ((currentStep - 1) / (STEPS.length - 1)) * 100,
-			duration: 500,
-			easing: Easing.inOut(Easing.ease),
-			useNativeDriver: false,
-		}).start();
-	}, [currentStep, STEPS.length]);
+	// Lignes du récapitulatif (les entrées falsy sont ignorées)
+	const renderInfoRows = (rows) =>
+		rows
+			.filter(Boolean)
+			.map((row, idx, arr) => (
+				<InfoRow
+					key={row.label}
+					palette={palette}
+					{...row}
+					last={idx === arr.length - 1}
+				/>
+			));
+
+	// Section « Mise en avant » (Last Minute), affichée aux étapes 1 et 2
+	const renderLastMinuteSection = () => (
+		<FormSection
+			palette={palette}
+			title='Mise en avant'
+			footer={
+				formData.isLastMinute ? (
+					(userCompany?.last_minute_credits ?? 0) > 0 ? (
+						<FieldNote palette={palette} tone='warning' icon={Zap}>
+							1 crédit Last Minute sera débité (
+							{userCompany.last_minute_credits} disponible
+							{userCompany.last_minute_credits > 1 ? "s" : ""}
+							).
+						</FieldNote>
+					) : (
+						<View style={{ gap: 6 }}>
+							<FieldNote
+								palette={palette}
+								tone='danger'
+								icon={Zap}>
+								Aucun crédit disponible : achetez des crédits
+								pour publier en Last Minute.
+							</FieldNote>
+							<PressableScale
+								onPress={() => router.push("/buycredits")}
+								hitSlop={8}
+								accessibilityRole='link'
+								style={{
+									alignSelf: "flex-start",
+									marginLeft: 20,
+								}}>
+								<Text
+									style={{
+										fontSize: 13,
+										lineHeight: 18,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.tint,
+									}}>
+									Acheter des crédits — 10 crédits pour 30 €
+									(3 €/crédit)
+								</Text>
+							</PressableScale>
+						</View>
+					)
+				) : null
+			}>
+			<View
+				style={{
+					paddingHorizontal: 16,
+					paddingVertical: 12,
+				}}>
+				{/* Dernière minute */}
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+					}}>
+					<View
+						style={{
+							width: 32,
+							height: 32,
+							borderRadius: 8,
+							backgroundColor: palette.warning20,
+							alignItems: "center",
+							justifyContent: "center",
+						}}>
+						<Zap
+							size={17}
+							color={palette.warning}
+							fill={
+								formData.isLastMinute
+									? palette.warning
+									: "transparent"
+							}
+						/>
+					</View>
+					<View
+						style={{
+							flex: 1,
+							gap: 2,
+						}}>
+						<Text
+							style={{
+								fontSize: 16,
+								lineHeight: 21,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
+							}}>
+							Offre Last Minute
+						</Text>
+						<Text
+							style={{
+								fontSize: 13,
+								lineHeight: 18,
+								color: palette.muted,
+							}}>
+							Mise en avant avec un badge urgence
+						</Text>
+					</View>
+					<Switch
+						value={formData.isLastMinute}
+						onValueChange={(value) =>
+							updateField("isLastMinute", value)
+						}
+						trackColor={{
+							false: isDark
+								? Colors.dark.border
+								: Colors.light.border,
+							true: palette.tint,
+						}}
+					/>
+				</View>
+			</View>
+		</FormSection>
+	);
 
 	return (
 		<>
 			<Stack.Screen
 				options={{
 					headerRight: () => (
-						<TouchableOpacity
+						<PressableScale
 							onPress={() => router.push("/buycredits")}
-							activeOpacity={0.7}
+							hitSlop={8}
+							accessibilityRole='button'
+							accessibilityLabel={`${userCompany?.last_minute_credits ?? 0} crédits Last Minute, en acheter`}
 							style={{
 								flexDirection: "row",
 								alignItems: "center",
 								gap: 4,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: "#fef9c3",
-								borderRadius: 20,
+								height: 30,
 								paddingHorizontal: 10,
-								paddingVertical: 5,
+								borderRadius: 15,
+								backgroundColor: palette.warning20,
 								marginRight: 4,
 							}}>
-							<Icon
-								as={Zap}
-								size='sm'
-								style={{ color: Colors.light.warning }}
+							<Zap
+								size={14}
+								color={palette.warning}
+								fill={palette.warning}
 							/>
 							<Text
-								size='sm'
 								style={{
-									fontWeight: "700",
-									color: Colors.light.warning,
+									fontSize: 14,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.warning,
 								}}>
 								{userCompany?.last_minute_credits ?? 0}
 							</Text>
-						</TouchableOpacity>
+						</PressableScale>
 					),
 				}}
 			/>
@@ -1613,83 +1989,65 @@ const PostJob = () => {
 						? Colors.dark.background
 						: Colors.light.background,
 				}}>
-				{/* Progress Bar */}
-				<Box
+				{/* Progression : étape courante + segments */}
+				<View
 					style={{
-						paddingTop: 15,
+						paddingTop: 12,
 						paddingHorizontal: 20,
-						paddingBottom: 15,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
+						paddingBottom: 14,
+						gap: 10,
+						backgroundColor: palette.background,
 						borderBottomWidth: 1,
-						borderBottomColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
+						borderBottomColor: palette.border,
 					}}>
-					<VStack space='sm'>
-						<HStack
-							space='sm'
+					<View style={{ gap: 2 }}>
+						<Text
 							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
+								fontSize: 13,
+								lineHeight: 18,
+								letterSpacing: 0.1,
+								fontFamily: "Inter_500Medium",
+								color: palette.muted,
 							}}>
-							<Text
-								size='sm'
-								style={{
-									fontWeight: "600",
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								{STEPS[currentStep - 1].title}
-							</Text>
-							<Text
-								size='xs'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-								}}>
-								Étape {currentStep}/{STEPS.length}
-							</Text>
-						</HStack>
-						{/* Barre de progression animée */}
-						<Box
+							Étape {currentStep} sur {STEPS.length}
+						</Text>
+						<Text
+							accessibilityRole='header'
 							style={{
-								width: "100%",
-								height: 8,
-								backgroundColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-								borderRadius: 4,
-								overflow: "hidden",
+								fontSize: 22,
+								lineHeight: 28,
+								letterSpacing: -0.4,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
 							}}>
-							<Animated.View
-								style={{
-									width: progressAnim.interpolate({
-										inputRange: [0, 100],
-										outputRange: ["0%", "100%"],
-									}),
-									height: "100%",
-									backgroundColor: Colors.light.tint,
-									borderRadius: 4,
-								}}
+							{STEPS[currentStep - 1].title}
+						</Text>
+					</View>
+					<View
+						accessibilityRole='progressbar'
+						accessibilityValue={{
+							min: 1,
+							max: STEPS.length,
+							now: currentStep,
+						}}
+						style={{ flexDirection: "row", gap: 6 }}>
+						{STEPS.map((step) => (
+							<ProgressSegment
+								key={step.id}
+								palette={palette}
+								filled={step.id <= currentStep}
 							/>
-						</Box>
-					</VStack>
-				</Box>
+						))}
+					</View>
+				</View>
 
 				{/* Steps Container - Conditional Rendering pour fix scroll Android */}
 				{/* Overlay quota épuisé — plans standard et standard_plus */}
 				{(userCompany?.subscription_status === "standard" ||
 					userCompany?.subscription_status === "standard_plus") &&
 					jobCount !== null &&
-					jobCount >=
-						(userCompany?.subscription_status === "standard_plus"
-							? 10
-							: 3) && (
-						<Box
+					jobCount >= quotaMax && (
+						<View
 							style={{
 								position: "absolute",
 								top: 0,
@@ -1699,64 +2057,65 @@ const PostJob = () => {
 								zIndex: 10,
 								justifyContent: "center",
 								alignItems: "center",
-								paddingHorizontal: 24,
+								paddingHorizontal: 20,
 								backgroundColor: isDark
-									? "rgba(17,24,39,0.6)"
-									: "rgba(249,250,251,0.6)",
+									? "rgba(0,0,0,0.55)"
+									: "rgba(0,0,0,0.25)",
 							}}>
-							<Card
+							<View
 								style={{
-									padding: 24,
-									borderRadius: 16,
-									backgroundColor: isDark
-										? Colors.dark.background
-										: Colors.light.cardBackground,
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
 									width: "100%",
 									alignItems: "center",
 									gap: 12,
+									padding: 24,
+									borderRadius: 20,
+									backgroundColor: palette.cardBackground,
+									borderWidth: 1,
+									borderColor: palette.border,
 								}}>
-								<Icon
-									as={FileText}
-									size='xl'
-									style={{ color: Colors.dark.danger }}
-								/>
-								<Heading
-									size='md'
+								<View
 									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										textAlign: "center",
+										width: 56,
+										height: 56,
+										borderRadius: 28,
+										backgroundColor: palette.warning20,
+										alignItems: "center",
+										justifyContent: "center",
 									}}>
-									Quota atteint
-								</Heading>
+									<FileText
+										size={26}
+										color={palette.warning}
+									/>
+								</View>
 								<Text
-									size='sm'
 									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
+										fontSize: 20,
+										lineHeight: 25,
+										letterSpacing: -0.2,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 										textAlign: "center",
 									}}>
-									Vous avez utilisé vos{" "}
-									{userCompany?.subscription_status ===
-									"standard_plus"
-										? 10
-										: 3}{" "}
-									annonces sur les 30 derniers jours.{" "}
+									Quota d'annonces atteint
+								</Text>
+								<Text
+									style={{
+										fontSize: 15,
+										lineHeight: 21,
+										color: palette.muted,
+										textAlign: "center",
+									}}>
+									Vous avez publié vos {quotaMax} annonces des
+									30 derniers jours.{" "}
 									{userCompany?.subscription_status ===
 									"standard_plus" ? (
 										<>
 											Passez à{" "}
 											<Text
-												size='sm'
 												style={{
-													fontWeight: "700",
-													color: "#8b5cf6",
+													fontFamily:
+														"Inter_600SemiBold",
+													color: palette.tint,
 												}}>
 												Premium
 											</Text>{" "}
@@ -1766,45 +2125,67 @@ const PostJob = () => {
 										<>
 											Passez à{" "}
 											<Text
-												size='sm'
 												style={{
-													fontWeight: "700",
-													color: "#7c3aed",
+													fontFamily:
+														"Inter_600SemiBold",
+													color: palette.tint,
 												}}>
 												Standard+
 											</Text>{" "}
-											(10/mois) ou{" "}
+											(10 par mois) ou{" "}
 											<Text
-												size='sm'
 												style={{
-													fontWeight: "700",
-													color: "#8b5cf6",
+													fontFamily:
+														"Inter_600SemiBold",
+													color: palette.tint,
 												}}>
 												Premium
 											</Text>{" "}
-											pour plus d'annonces.
+											pour publier davantage.
 										</>
 									)}
 								</Text>
-								<Button
+								<PressableScale
+									onPress={() => router.push("/subscription")}
+									accessibilityRole='button'
 									style={{
-										backgroundColor: Colors.light.tint,
-										borderRadius: 12,
-										marginTop: 4,
+										marginTop: 8,
 										width: "100%",
-									}}
-									onPress={() =>
-										router.push("/subscription")
-									}>
-									<ButtonText
+										height: 50,
+										borderRadius: 12,
+										backgroundColor: palette.tint,
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<Text
 										style={{
-											color: Colors.light.cardBackground,
+											fontSize: 17,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
 										Voir les abonnements
-									</ButtonText>
-								</Button>
-							</Card>
-						</Box>
+									</Text>
+								</PressableScale>
+								<PressableScale
+									onPress={() => router.back()}
+									accessibilityRole='button'
+									style={{
+										height: 44,
+										alignSelf: "stretch",
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<Text
+										style={{
+											fontSize: 17,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										Retour
+									</Text>
+								</PressableScale>
+							</View>
+						</View>
 					)}
 				<Box
 					style={{
@@ -1861,616 +2242,191 @@ const PostJob = () => {
 												"standard_plus") &&
 											jobCount !== null &&
 											(() => {
-												const max =
-													userCompany.subscription_status ===
-													"standard_plus"
-														? 10
-														: 3;
+												const max = quotaMax;
 												const remaining = Math.max(
 													0,
 													max - jobCount,
 												);
 												const isEmpty = remaining === 0;
-												const color = isEmpty
-													? isDark
-														? Colors.dark.danger
-														: Colors.light.danger
+												const accent = isEmpty
+													? "danger"
 													: remaining <= 2
-														? isDark
-															? Colors.dark
-																	.warning
-															: Colors.light
-																	.warning
-														: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted;
-												const bgColor = isEmpty
-													? isDark
-														? Colors.dark.danger20
-														: Colors.light.danger20
-													: remaining <= 2
-														? isDark
-															? Colors.dark
-																	.warning20
-															: Colors.light
-																	.warning20
-														: isDark
-															? Colors.dark
-																	.elevated
-															: Colors.light
-																	.elevated;
+														? "warning"
+														: "muted";
 												return (
-													<HStack
-														space='sm'
+													<View
 														style={{
+															flexDirection:
+																"row",
 															alignItems:
 																"center",
-															backgroundColor:
-																bgColor,
-															borderRadius: 10,
+															gap: 10,
 															paddingHorizontal: 14,
-															paddingVertical: 10,
+															paddingVertical: 12,
+															borderRadius: 12,
+															backgroundColor:
+																palette[
+																	`${accent}20`
+																],
 														}}>
-														<Icon
-															as={FileText}
-															size='sm'
-															style={{ color }}
+														<FileText
+															size={16}
+															color={
+																accent ===
+																"muted"
+																	? palette.muted
+																	: palette[
+																			accent
+																		]
+															}
 														/>
 														<Text
-															size='sm'
 															style={{
-																color,
 																flex: 1,
-																fontWeight:
-																	"500",
+																fontSize: 14,
+																lineHeight: 19,
+																fontFamily:
+																	"Inter_500Medium",
+																color:
+																	accent ===
+																	"muted"
+																		? palette.text
+																		: palette[
+																				accent
+																			],
 															}}>
 															{isEmpty
 																? `Quota atteint — ${max} offre${max > 1 ? "s" : ""} publiée${max > 1 ? "s" : ""} sur ${max}`
 																: `${remaining} offre${remaining > 1 ? "s" : ""} restante${remaining > 1 ? "s" : ""} sur ${max} (30 jours)`}
 														</Text>
-													</HStack>
+													</View>
 												);
 											})()}
-										<Card
-											style={{
-												padding: 20,
-												paddingBottom: 40,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												{/* Dernière minute */}
-												<HStack
-													space='md'
-													style={{
-														justifyContent:
-															"space-between",
-														alignItems: "center",
-													}}>
-													<Zap color='orange' />
-													<VStack style={{ flex: 1 }}>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Offre dernière
-															minute
-														</Text>
-														<Text
-															size='xs'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-															}}>
-															Visible avec un
-															badge urgence
-														</Text>
-													</VStack>
-													<Switch
-														value={
-															formData.isLastMinute
-														}
-														onValueChange={(
+										{renderLastMinuteSection()}
+
+										{/* L'offre : intitulé et catégorie */}
+										<FormSection
+											palette={palette}
+											title='L’offre'
+											footer={
+												step1Errors.title ||
+												step1Errors.category ||
+												step1Errors.description ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Complétez les champs
+														signalés en rouge pour
+														continuer.
+													</FieldNote>
+												) : null
+											}>
+											<FormRow
+												palette={palette}
+												label='Intitulé'
+												required
+												error={step1Errors.title}
+												rowRef={titleInputRef}>
+												<RowInput
+													palette={palette}
+													placeholder='Agent de sécurité H/F'
+													autoCapitalize='sentences'
+													returnKeyType='next'
+													value={formData.title}
+													onChangeText={(value) =>
+														updateField(
+															"title",
 															value,
-														) =>
-															updateField(
-																"isLastMinute",
-																value,
+														)
+													}
+													onFocus={() =>
+														scrollToInput(
+															titleInputRef,
+															0,
+														)
+													}
+												/>
+											</FormRow>
+											<PickerRow
+												palette={palette}
+												label='Catégorie'
+												required
+												error={step1Errors.category}
+												value={
+													formData.category
+														? getCategoryLabel(
+																formData.category,
 															)
-														}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.tint,
-														}}
-													/>
-												</HStack>
+														: ""
+												}
+												placeholder='Choisir'
+												onPress={() =>
+													setShowCategorySheet(true)
+												}
+												last
+											/>
+										</FormSection>
 
-												{/* Avertissement crédits LM */}
-												{formData.isLastMinute && (
-													<Card
-														style={{
-															padding: 12,
-															borderRadius: 10,
-															borderWidth: 1,
-															borderColor:
-																(userCompany?.last_minute_credits ??
-																	0) > 0
-																	? Colors
-																			.light
-																			.warning
-																	: Colors
-																			.dark
-																			.danger,
-															backgroundColor:
-																(userCompany?.last_minute_credits ??
-																	0) > 0
-																	? isDark
-																		? "#451a03"
-																		: "#fffbeb"
-																	: isDark
-																		? "#450a0a"
-																		: "#fef2f2",
-														}}>
-														{(userCompany?.last_minute_credits ??
-															0) > 0 ? (
-															<HStack
-																space='sm'
-																style={{
-																	alignItems:
-																		"flex-start",
-																}}>
-																<Icon
-																	as={Zap}
-																	size='xs'
-																	style={{
-																		color: Colors
-																			.light
-																			.warning,
-																		marginTop: 2,
-																	}}
-																/>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? "#fcd34d"
-																			: "#92400e",
-																		flex: 1,
-																	}}>
-																	1 crédit
-																	Last Minute
-																	sera débité
-																	(
-																	{
-																		userCompany.last_minute_credits
-																	}{" "}
-																	disponible
-																	{userCompany.last_minute_credits >
-																	1
-																		? "s"
-																		: ""}
-																	).
-																</Text>
-															</HStack>
-														) : (
-															<VStack space='xs'>
-																<HStack
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"flex-start",
-																	}}>
-																	<Icon
-																		as={Zap}
-																		size='xs'
-																		style={{
-																			color: Colors
-																				.dark
-																				.danger,
-																			marginTop: 2,
-																		}}
-																	/>
-																	<Text
-																		size='xs'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger,
-																			flex: 1,
-																		}}>
-																		Aucun
-																		crédit
-																		disponible.
-																		Cette
-																		annonce
-																		sera
-																		facturée{" "}
-																		<Text
-																			size='xs'
-																			style={{
-																				fontWeight:
-																					"700",
-																				color: isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger,
-																			}}>
-																			5 €
-																		</Text>{" "}
-																		avant
-																		publication.
-																	</Text>
-																</HStack>
-																<TouchableOpacity
-																	onPress={() =>
-																		router.push(
-																			"/buycredits",
-																		)
-																	}
-																	style={{
-																		alignSelf:
-																			"flex-start",
-																		marginTop: 4,
-																	}}>
-																	<Text
-																		size='xs'
-																		style={{
-																			color: Colors
-																				.light
-																				.tint,
-																			fontWeight:
-																				"600",
-																			textDecorationLine:
-																				"underline",
-																		}}>
-																		Acheter
-																		des
-																		crédits
-																		— 10
-																		crédits
-																		pour 30
-																		€ (3
-																		€/crédit)
-																	</Text>
-																</TouchableOpacity>
-															</VStack>
-														)}
-													</Card>
-												)}
-
-												{/* Titre */}
-												<VStack space='xs'>
+										{/* Description */}
+										<View ref={descriptionInputRef}>
+											<FormSection
+												palette={palette}
+												title={
 													<Text
-														size='sm'
 														style={{
-															fontWeight: "600",
-															color: step1Errors.title
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Titre du poste *
-													</Text>
-													<VStack ref={titleInputRef}>
-														<Input
-															variant='outline'
-															size='md'
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	step1Errors.title
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderWidth:
-																	step1Errors.title
-																		? 1.5
-																		: 1,
-															}}>
-															<InputField
-																placeholder='Ex: Agent de sécurité H/F'
-																autoCapitalize='sentences'
-																value={
-																	formData.title
-																}
-																onChangeText={(
-																	value,
-																) =>
-																	updateField(
-																		"title",
-																		value,
-																	)
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		titleInputRef,
-																		0,
-																	)
-																}
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-													</VStack>
-												</VStack>
-
-												{/* Catégorie */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step1Errors.category
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Catégorie *
-													</Text>
-													<TouchableOpacity
-														activeOpacity={0.7}
-														onPress={() =>
-															setShowCategorySheet(
-																true,
-															)
-														}>
-														<Box
-															style={{
-																flexDirection:
-																	"row",
-																alignItems:
-																	"center",
-																justifyContent:
-																	"space-between",
-																padding: 12,
-																borderRadius: 8,
-																borderWidth:
-																	step1Errors.category
-																		? 1.5
-																		: 1,
-																borderColor:
-																	step1Errors.category
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: formData.category
-																			? Colors
-																					.light
-																					.tint
-																			: isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.cardBackground
-																		: Colors
-																				.light
-																				.cardBackground,
-															}}>
-															<Text
-																style={{
-																	flex: 1,
-																	color: formData.category
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	fontWeight:
-																		formData.category
-																			? "600"
-																			: "400",
-																}}>
-																{formData.category
-																	? getCategoryLabel(
-																			formData.category,
-																		)
-																	: "Sélectionnez une catégorie"}
-															</Text>
-															<Icon
-																as={ChevronDown}
-																size='sm'
-																style={{
-																	color: formData.category
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																}}
-															/>
-														</Box>
-													</TouchableOpacity>
-												</VStack>
-
-												{/* Description */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
 															color: step1Errors.description
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
+																? palette.danger
+																: palette.muted,
 														}}>
 														Description du poste *
 													</Text>
-													<VStack
-														ref={
-															descriptionInputRef
-														}>
-														<Textarea
-															size='md'
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	step1Errors.description
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderWidth:
-																	step1Errors.description
-																		? 1.5
-																		: 1,
-																minHeight: 120,
-															}}>
-															<TextareaInput
-																autoCapitalize='sentences'
-																placeholder='Décrivez le poste et les responsabilités...'
-																value={
-																	formData.description
-																}
-																onChangeText={(
-																	value,
-																) =>
-																	updateField(
-																		"description",
-																		value,
-																	)
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		descriptionInputRef,
-																		0,
-																	)
-																}
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Textarea>
-													</VStack>
-												</VStack>
-											</VStack>
-										</Card>
+												}
+												footer={
+													<FieldNote
+														palette={palette}>
+														Missions, contexte du
+														site, profil attendu :
+														plus c’est précis, plus
+														les candidatures sont
+														pertinentes.
+													</FieldNote>
+												}>
+												<TextInput
+													multiline
+													textAlignVertical='top'
+													autoCapitalize='sentences'
+													placeholder='Décrivez le poste et les responsabilités…'
+													placeholderTextColor={
+														palette.muted
+													}
+													value={formData.description}
+													onChangeText={(value) =>
+														updateField(
+															"description",
+															value,
+														)
+													}
+													onFocus={() =>
+														scrollToInput(
+															descriptionInputRef,
+															0,
+														)
+													}
+													style={{
+														minHeight: 140,
+														paddingHorizontal: 16,
+														paddingTop: 14,
+														paddingBottom: 14,
+														fontSize: 16,
+														lineHeight: 22,
+														fontFamily:
+															"Inter_400Regular",
+														color: palette.text,
+													}}
+												/>
+											</FormSection>
+										</View>
 
 										{/* Missions principales */}
 										{/* <Card
@@ -2894,376 +2850,44 @@ const PostJob = () => {
 											</VStack>
 										</Card> */}
 
-										{/* Diplômes requis */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={GraduationCap}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Diplômes requis
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowDiplomaSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.diplomas_required
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.diplomas_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.diplomas_required
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.diplomas_required
-																.length > 0
-																? `${formData.diplomas_required.length} diplôme${formData.diplomas_required.length > 1 ? "s" : ""} sélectionné${formData.diplomas_required.length > 1 ? "s" : ""}`
-																: "Sélectionnez les diplômes requises"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.diplomas_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.diplomas_required
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.diplomas_required.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
+										{/* Qualifications requises */}
+										<FormSection
+											palette={palette}
+											title='Qualifications requises'
+											footer={
+												<FieldNote palette={palette}>
+													Facultatif. Les
+													qualifications choisies
+													s’affichent sur l’offre.
+												</FieldNote>
+											}>
+											<PickerRow
+												palette={palette}
+												label='Diplômes'
+												value={formData.diplomas_required.join(
+													", ",
 												)}
-											</VStack>
-										</Card>
+												placeholder='Aucun'
+												onPress={() =>
+													setShowDiplomaSheet(true)
+												}
+											/>
+											<PickerRow
+												palette={palette}
+												label='Certifications'
+												value={formData.certifications_required.join(
+													", ",
+												)}
+												placeholder='Aucune'
+												onPress={() =>
+													setShowCertificationSheet(
+														true,
+													)
+												}
+												last
+											/>
+										</FormSection>
 
-										{/* Certifications requises */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Award}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Certifications requises
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowCertificationSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.certifications_required
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.certifications_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.certifications_required
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.certifications_required
-																.length > 0
-																? `${formData.certifications_required.length} certification${formData.certifications_required.length > 1 ? "s" : ""} sélectionné${formData.certifications_required.length > 1 ? "s" : ""}`
-																: "Sélectionnez les certifications requis"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.certifications_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData
-													.certifications_required
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.certifications_required.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
-												)}
-											</VStack>
-										</Card>
 										{/* Cartes CNAPS requises */}
 										{/* <Card
 											style={{
@@ -3472,1943 +3096,863 @@ const PostJob = () => {
 											padding: 20,
 											paddingBottom: 100,
 										}}>
-										{/* Localisation */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={MapPin}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Localisation
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
+										{/* Lieu de la mission */}
+										<FormSection
+											palette={palette}
+											title='Lieu de la mission'
+											footer={
+												step2Errors.city ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Choisissez la commune de
+														la mission.
+													</FieldNote>
+												) : !formData.city ? (
+													<FieldNote
+														palette={palette}>
+														Saisissez le code
+														postal, puis choisissez
+														la commune.
+													</FieldNote>
+												) : null
+											}>
+											<FormRow
+												palette={palette}
+												label='Code postal'
+												required
+												error={step2Errors.city}
+												rowRef={postcodeInputRef}
+												last={
+													cities.length === 0 &&
+													!formData.city
+												}>
+												<RowInput
+													palette={palette}
+													placeholder='75001'
+													value={postcodeInput}
+													keyboardType='numeric'
+													maxLength={5}
+													returnKeyType='search'
+													onSubmitEditing={
+														searchCities
+													}
+													onChangeText={(text) => {
+														const digits = text
+															.replace(/\D/g, "")
+															.slice(0, 5);
+														setPostcodeInput(
+															digits,
+														);
+														if (formData.city) {
+															setFormData(
+																(prev) => ({
+																	...prev,
+																	city: "",
+																	postcode:
+																		"",
+																	department:
+																		"",
+																	region: "",
+																	department_code:
+																		"",
+																	region_code:
+																		"",
+																	latitude:
+																		null,
+																	longitude:
+																		null,
+																}),
+															);
+														}
+														setCities([]);
 													}}
+													onFocus={() =>
+														scrollToInput(
+															postcodeInputRef,
+															1,
+														)
+													}
 												/>
-
-												{/* Code postal */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step2Errors.city
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Code postal *
-													</Text>
-													<HStack
-														space='sm'
-														ref={postcodeInputRef}>
-														<Input
-															variant='outline'
-															size='md'
+												<PressableScale
+													onPress={searchCities}
+													disabled={
+														postcodeInput.length !==
+															5 || cityLoading
+													}
+													accessibilityRole='button'
+													accessibilityLabel='Rechercher les communes'
+													style={{
+														minWidth: 96,
+														height: 32,
+														paddingHorizontal: 12,
+														borderRadius: 16,
+														alignItems: "center",
+														justifyContent:
+															"center",
+														backgroundColor:
+															postcodeInput.length ===
+															5
+																? palette.tint
+																: palette.muted20,
+													}}>
+													{cityLoading ? (
+														<ActivityIndicator
+															size='small'
+															color='#FFFFFF'
+														/>
+													) : (
+														<Text
 															style={{
-																flex: 1,
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	step2Errors.city
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderWidth:
-																	step2Errors.city
-																		? 1.5
-																		: 1,
-															}}>
-															<InputField
-																placeholder='Entrez le code postal'
-																value={
-																	postcodeInput
-																}
-																keyboardType='numeric'
-																maxLength={5}
-																onChangeText={(
-																	text,
-																) => {
-																	const digits =
-																		text
-																			.replace(
-																				/\D/g,
-																				"",
-																			)
-																			.slice(
-																				0,
-																				5,
-																			);
-																	setPostcodeInput(
-																		digits,
-																	);
-																	if (
-																		formData.city
-																	) {
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				city: "",
-																				postcode:
-																					"",
-																				department:
-																					"",
-																				region: "",
-																				department_code:
-																					"",
-																				region_code:
-																					"",
-																				latitude:
-																					null,
-																				longitude:
-																					null,
-																			}),
-																		);
-																	}
-																	setCities(
-																		[],
-																	);
-																}}
-																onFocus={() =>
-																	scrollToInput(
-																		postcodeInputRef,
-																		1,
-																	)
-																}
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-														<TouchableOpacity
-															onPress={
-																searchCities
-															}
-															disabled={
-																postcodeInput.length !==
-																	5 ||
-																cityLoading
-															}
-															activeOpacity={0.7}
-															style={{
-																backgroundColor:
+																fontSize: 15,
+																fontFamily:
+																	"Inter_600SemiBold",
+																color:
 																	postcodeInput.length ===
 																	5
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																borderRadius: 8,
-																paddingHorizontal: 16,
-																paddingVertical: 5,
-																minWidth: 100,
-																justifyContent:
-																	"center",
-																alignItems:
-																	"center",
+																		? "#FFFFFF"
+																		: palette.muted,
 															}}>
-															{cityLoading ? (
-																<ActivityIndicator
-																	size='small'
-																	color={
-																		Colors
-																			.light
-																			.cardBackground
-																	}
-																/>
-															) : (
-																<Text
-																	style={{
-																		color:
-																			postcodeInput.length ===
-																			5
-																				? Colors
-																						.light
-																						.cardBackground
-																				: isDark
-																					? Colors
-																							.dark
-																							.muted
-																					: Colors
-																							.light
-																							.muted,
-																		fontWeight:
-																			"600",
-																	}}>
-																	Rechercher
-																</Text>
-															)}
-														</TouchableOpacity>
-													</HStack>
-												</VStack>
-
-												{/* Liste des villes */}
-												{cities.length > 0 && (
-													<VStack space='xs'>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Sélectionnez la
-															ville
+															Rechercher
 														</Text>
-														<VStack space='xs'>
-															{cities.map(
-																(cityData) => (
-																	<TouchableOpacity
-																		key={
-																			cityData.code
-																		}
-																		onPress={() =>
-																			selectCity(
-																				cityData,
-																			)
-																		}>
-																		<Box
-																			style={{
-																				padding: 12,
-																				backgroundColor:
-																					isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.background,
-																				borderRadius: 8,
-																				borderWidth: 1,
-																				borderColor:
-																					formData.city ===
-																					cityData.nom
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																			}}>
-																			<Text
-																				style={{
-																					color: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																				}}>
-																				{
-																					cityData.nom
-																				}{" "}
-																				(
-																				{
-																					cityData.department_code
-																				}
-
-																				)
-																			</Text>
-																		</Box>
-																	</TouchableOpacity>
-																),
-															)}
-														</VStack>
-													</VStack>
-												)}
-
-												{/* Affichage de la ville sélectionnée */}
-												{formData.city && (
-													<>
-														<Divider
+													)}
+												</PressableScale>
+											</FormRow>
+											{cities.map((cityData, idx) => (
+												<RNPressable
+													key={cityData.code}
+													onPress={() =>
+														selectCity(cityData)
+													}
+													accessibilityRole='button'
+													style={({ pressed }) => ({
+														backgroundColor: pressed
+															? palette.muted20
+															: "transparent",
+													})}>
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 12,
+															minHeight: 48,
+															paddingHorizontal: 16,
+														}}>
+														<MapPin
+															size={16}
+															color={
+																palette.muted
+															}
+														/>
+														<Text
 															style={{
+																flex: 1,
+																fontSize: 16,
+																lineHeight: 21,
+																color: palette.text,
+															}}>
+															{cityData.nom}
+														</Text>
+														<Text
+															style={{
+																fontSize: 15,
+																color: palette.muted,
+															}}>
+															{
+																cityData.department_code
+															}
+														</Text>
+													</View>
+													{(idx < cities.length - 1 ||
+														formData.city) && (
+														<View
+															style={{
+																height: 1,
+																marginLeft: 44,
 																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
+																	palette.border,
 															}}
 														/>
-
-														<VStack space='xs'>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																Ville
-																sélectionnée
-															</Text>
-															<Box
-																style={{
-																	padding: 12,
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderRadius: 8,
-																	borderWidth: 1,
-																	borderColor:
-																		Colors
-																			.light
-																			.tint,
-																}}>
-																<Text
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																		fontWeight:
-																			"600",
-																	}}>
-																	{
-																		formData.city
-																	}
-																</Text>
-																{/* <Text
-														size='sm'
-														style={{
-															color: isDark ? Colors.dark.muted : Colors.light.muted,
-														}}>
-														{formData.department} (
-														{
-															formData.department_code
-														}
-														)
-													</Text> */}
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	}}>
-																	{
-																		formData.department
-																	}{" "}
-																	(
-																	{
-																		formData.postcode
-																	}
-																	)
-																</Text>
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																	}}>
-																	{
-																		formData.region
-																	}
-																</Text>
-															</Box>
-														</VStack>
-													</>
-												)}
-											</VStack>
-										</Card>
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<HStack
-												space='md'
-												style={{
-													justifyContent:
-														"space-between",
-													alignItems: "center",
-												}}>
-												<Zap color='orange' />
-												<VStack style={{ flex: 1 }}>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Offre dernière minute
-													</Text>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Visible avec un badge
-														urgence
-													</Text>
-												</VStack>
-												<Switch
-													value={
-														formData.isLastMinute
-													}
-													onValueChange={(value) =>
-														updateField(
-															"isLastMinute",
-															value,
-														)
-													}
-													trackColor={{
-														false: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-														true: Colors.light.tint,
-													}}
-												/>
-											</HStack>
-
-											{/* Avertissement crédits LM */}
-											{formData.isLastMinute && (
-												<Card
-													style={{
-														marginTop: 10,
-														padding: 12,
-														borderRadius: 10,
-														borderWidth: 1,
-														borderColor:
-															(userCompany?.last_minute_credits ??
-																0) > 0
-																? Colors.light
-																		.warning
-																: Colors.dark
-																		.danger,
-														backgroundColor:
-															(userCompany?.last_minute_credits ??
-																0) > 0
-																? isDark
-																	? "#451a03"
-																	: "#fffbeb"
-																: isDark
-																	? "#450a0a"
-																	: "#fef2f2",
-													}}>
-													{(userCompany?.last_minute_credits ??
-														0) > 0 ? (
-														<HStack
-															space='sm'
-															style={{
-																alignItems:
-																	"flex-start",
-															}}>
-															<Icon
-																as={Zap}
-																size='xs'
-																style={{
-																	color: Colors
-																		.light
-																		.warning,
-																	marginTop: 2,
-																}}
-															/>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? "#fcd34d"
-																		: "#92400e",
-																	flex: 1,
-																}}>
-																1 crédit Last
-																Minute sera
-																débité (
-																{
-																	userCompany.last_minute_credits
-																}{" "}
-																disponible
-																{userCompany.last_minute_credits >
-																1
-																	? "s"
-																	: ""}
-																).
-															</Text>
-														</HStack>
-													) : (
-														<VStack space='xs'>
-															<HStack
-																space='sm'
-																style={{
-																	alignItems:
-																		"flex-start",
-																}}>
-																<Icon
-																	as={Zap}
-																	size='xs'
-																	style={{
-																		color: Colors
-																			.dark
-																			.danger,
-																		marginTop: 2,
-																	}}
-																/>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger,
-																		flex: 1,
-																	}}>
-																	Aucun crédit
-																	disponible.
-																	Cette
-																	annonce sera
-																	facturée{" "}
-																	<Text
-																		size='xs'
-																		style={{
-																			fontWeight:
-																				"700",
-																			color: isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger,
-																		}}>
-																		5 €
-																	</Text>{" "}
-																	avant
-																	publication.
-																</Text>
-															</HStack>
-															<TouchableOpacity
-																onPress={() =>
-																	router.push(
-																		"/buycredits",
-																	)
-																}
-																style={{
-																	alignSelf:
-																		"flex-start",
-																	marginTop: 4,
-																}}>
-																<Text
-																	size='xs'
-																	style={{
-																		color: Colors
-																			.light
-																			.tint,
-																		fontWeight:
-																			"600",
-																		textDecorationLine:
-																			"underline",
-																	}}>
-																	Acheter des
-																	crédits — 10
-																	crédits pour
-																	30 € (3
-																	€/crédit)
-																</Text>
-															</TouchableOpacity>
-														</VStack>
 													)}
-												</Card>
-											)}
-										</Card>
+												</RNPressable>
+											))}
+											{formData.city ? (
+												<View
+													style={{
+														flexDirection: "row",
+														alignItems: "center",
+														gap: 12,
+														paddingHorizontal: 16,
+														paddingVertical: 12,
+													}}>
+													<View
+														style={{
+															width: 32,
+															height: 32,
+															borderRadius: 8,
+															backgroundColor:
+																palette.tint20,
+															alignItems:
+																"center",
+															justifyContent:
+																"center",
+														}}>
+														<MapPin
+															size={17}
+															color={palette.tint}
+														/>
+													</View>
+													<View style={{ flex: 1 }}>
+														<Text
+															style={{
+																fontSize: 16,
+																lineHeight: 21,
+																fontFamily:
+																	"Inter_600SemiBold",
+																color: palette.text,
+															}}>
+															{formData.city}
+														</Text>
+														<Text
+															style={{
+																fontSize: 13,
+																lineHeight: 18,
+																color: palette.muted,
+															}}>
+															{
+																formData.department
+															}{" "}
+															({formData.postcode}
+															) ·{" "}
+															{formData.region}
+														</Text>
+													</View>
+													<CheckCircle
+														size={20}
+														color={palette.success}
+													/>
+												</View>
+											) : null}
+										</FormSection>
+
+										{renderLastMinuteSection()}
 
 										{/* Type de contrat */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<Text
-													size='sm'
-													style={{
-														fontWeight: "600",
-														color: step2Errors.contract_type
-															? isDark
-																? Colors.dark
-																		.danger
-																: Colors.light
-																		.danger
-															: isDark
-																? Colors.dark.text
-																: Colors.light.text,
-													}}>
-													Type de contrat *
-												</Text>
-												<HStack
-													space='sm'
-													style={{
-														flexWrap: "wrap",
-													}}>
-													{CONTRACT_TYPES.map(
-														(type) => (
-															<Pressable
-																key={type}
-																onPress={() =>
-																	updateField(
-																		"contract_type",
-																		type,
-																	)
-																}
-																style={{
-																	flex: 1,
-																	minWidth:
-																		"45%",
-																	marginBottom: 8,
-																}}>
-																<Box
-																	style={{
-																		padding: 16,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			formData.contract_type ===
-																			type
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			formData.contract_type ===
-																			type
-																				? isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background
-																				: isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		alignItems:
-																			"center",
-																		justifyContent:
-																			"center",
-																	}}>
-																	<Text
-																		style={{
-																			fontWeight:
-																				"600",
-																			fontSize: 15,
-																			color:
-																				formData.contract_type ===
-																				type
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																		}}>
-																		{type}
-																	</Text>
-																</Box>
-															</Pressable>
-														),
+										<FormSection
+											palette={palette}
+											title='Type de contrat'
+											footer={
+												step2Errors.contract_type ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Choisissez le type de
+														contrat.
+													</FieldNote>
+												) : null
+											}>
+											<View style={{ padding: 12 }}>
+												<Segmented
+													palette={palette}
+													options={CONTRACT_TYPES.map(
+														(type) => ({
+															value: type,
+															label: type,
+														}),
 													)}
-												</HStack>
-											</VStack>
-										</Card>
+													value={
+														formData.contract_type
+													}
+													onChange={(type) =>
+														updateField(
+															"contract_type",
+															type,
+														)
+													}
+												/>
+											</View>
+										</FormSection>
 
 										{/* Dates */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={CalendarDays}
-														size='lg'
+										<FormSection
+											palette={palette}
+											title='Dates'
+											footer={
+												step2Errors.start_date ||
+												step2Errors.end_date ? (
+													<FieldNote
+														palette={palette}
+														tone='danger'
+														icon={AlertCircle}>
+														Renseignez les dates
+														signalées en rouge.
+													</FieldNote>
+												) : formData.contract_type ===
+														"CDD" &&
+												  formData.date_mode ===
+														"vacations" ? (
+													<FieldNote
+														palette={palette}>
+														Ajoutez jusqu’à 7
+														vacations ci-dessous,
+														avec leurs horaires.
+													</FieldNote>
+												) : null
+											}>
+											{/* Sélecteur de mode — uniquement pour CDD */}
+											{formData.contract_type ===
+												"CDD" && (
+												<View style={{ padding: 12 }}>
+													<Segmented
+														palette={palette}
+														options={[
+															{
+																value: "dates",
+																label: "Début et fin",
+															},
+															{
+																value: "vacations",
+																label: "Vacations",
+															},
+														]}
+														value={
+															formData.date_mode
+														}
+														onChange={(mode) =>
+															updateField(
+																"date_mode",
+																mode,
+															)
+														}
+													/>
+												</View>
+											)}
+											{formData.contract_type === "CDD" &&
+												formData.date_mode ===
+													"dates" && (
+													<View
 														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
+															height: 1,
+															marginLeft: 16,
+															backgroundColor:
+																palette.border,
 														}}
 													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Dates
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-
-												{/* Sélecteur de mode — uniquement pour CDD */}
-												{formData.contract_type ===
-													"CDD" && (
-													<VStack space='xs'>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Mode de
-															planification *
-														</Text>
-														<HStack space='sm'>
-															<Pressable
-																onPress={() =>
-																	updateField(
-																		"date_mode",
-																		"dates",
-																	)
-																}
-																style={{
-																	flex: 1,
-																}}>
-																<Box
-																	style={{
-																		padding: 12,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			formData.date_mode ===
-																			"dates"
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.background,
-																		alignItems:
-																			"center",
-																	}}>
-																	<Text
-																		style={{
-																			fontWeight:
-																				"600",
-																			fontSize: 13,
-																			textAlign:
-																				"center",
-																			color:
-																				formData.date_mode ===
-																				"dates"
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																		}}>
-																		Dates
-																		début/fin
-																	</Text>
-																</Box>
-															</Pressable>
-															<Pressable
-																onPress={() =>
-																	updateField(
-																		"date_mode",
-																		"vacations",
-																	)
-																}
-																style={{
-																	flex: 1,
-																}}>
-																<Box
-																	style={{
-																		padding: 12,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			formData.date_mode ===
-																			"vacations"
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.background,
-																		alignItems:
-																			"center",
-																	}}>
-																	<Text
-																		style={{
-																			fontWeight:
-																				"600",
-																			fontSize: 13,
-																			textAlign:
-																				"center",
-																			color:
-																				formData.date_mode ===
-																				"vacations"
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																		}}>
-																		Vacations
-																	</Text>
-																</Box>
-															</Pressable>
-														</HStack>
-													</VStack>
 												)}
 
-												{/* Mode "dates" : pour CDI ou si date_mode = dates */}
-												{(formData.contract_type ===
-													"CDI" ||
-													formData.date_mode ===
-														"dates") && (
-													<>
-														{/* Date de début */}
-														<VStack
-															space='xs'
+											{/* Mode "dates" : pour CDI ou si date_mode = dates */}
+											{(formData.contract_type ===
+												"CDI" ||
+												formData.date_mode ===
+													"dates") && (
+												<>
+													{/* Toggle Dès que possible — CDI uniquement */}
+													{formData.contract_type ===
+														"CDI" && (
+														<FormRow
+															palette={palette}
+															label='Dès que possible'
+															last={
+																formData.start_date_asap
+															}>
+															<View
+																style={{
+																	flex: 1,
+																}}
+															/>
+															<Switch
+																value={
+																	formData.start_date_asap
+																}
+																onValueChange={(
+																	v,
+																) =>
+																	setFormData(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			start_date_asap:
+																				v,
+																			start_date:
+																				v
+																					? null
+																					: prev.start_date,
+																		}),
+																	)
+																}
+																trackColor={{
+																	false: palette.border,
+																	true: palette.tint,
+																}}
+															/>
+														</FormRow>
+													)}
+													{!formData.start_date_asap && (
+														<View
 															ref={
 																startDateInputRef
 															}>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: step2Errors.start_date
-																		? isDark
-																			? Colors
-																					.dark
-																					.danger
-																			: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																}}>
-																{formData.contract_type ===
-																"CDI"
-																	? "Date de début"
-																	: "Date de début *"}
-															</Text>
-															{/* Toggle Dès que possible — CDI uniquement */}
-															{formData.contract_type ===
-																"CDI" && (
-																<HStack
-																	style={{
-																		alignItems:
-																			"center",
-																		justifyContent:
-																			"space-between",
-																		paddingVertical: 10,
-																		paddingHorizontal: 14,
-																		borderRadius: 10,
-																		borderWidth: 1,
-																		borderColor:
-																			formData.start_date_asap
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.background,
-																	}}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: formData.start_date_asap
-																				? Colors
-																						.light
-																						.tint
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.muted,
-																		}}>
-																		Dès que
-																		possible
-																	</Text>
-																	<Switch
-																		value={
-																			formData.start_date_asap
-																		}
-																		onValueChange={(
-																			v,
-																		) =>
-																			setFormData(
-																				(
-																					prev,
-																				) => ({
-																					...prev,
-																					start_date_asap:
-																						v,
-																					start_date:
-																						v
-																							? null
-																							: prev.start_date,
-																				}),
-																			)
-																		}
-																		trackColor={{
-																			false: isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
-																			true: Colors
-																				.light
-																				.tint,
-																		}}
-																	/>
-																</HStack>
-															)}
-															{!formData.start_date_asap && (
-																<TouchableOpacity
-																	onPress={() => {
-																		Keyboard.dismiss();
-																		setShowStartDatePicker(
-																			true,
-																		);
-																	}}>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		isDisabled
-																		style={{
-																			pointerEvents:
-																				"none",
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.start_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.start_date
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			value={formatDate(
+															<PickerRow
+																palette={
+																	palette
+																}
+																label='Début'
+																required={
+																	formData.contract_type !==
+																	"CDI"
+																}
+																error={
+																	step2Errors.start_date
+																}
+																value={
+																	formData.start_date
+																		? formatDate(
 																				formData.start_date,
-																			)}
-																			editable={
-																				false
-																			}
-																			style={{
-																				color: formData.start_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text
-																					: Colors
-																							.dark
-																							.muted,
-																			}}
-																		/>
-																	</Input>
-																</TouchableOpacity>
-															)}
-														</VStack>
-
-														{/* Date de fin — CDD uniquement */}
-														{formData.contract_type ===
-															"CDD" && (
-															<VStack space='xs'>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.end_date
-																			? isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger
-																			: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																	}}>
-																	Date de fin
-																	*
-																</Text>
-																<TouchableOpacity
-																	onPress={() => {
-																		Keyboard.dismiss();
-																		setShowEndDatePicker(
-																			true,
-																		);
-																	}}>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		isDisabled
-																		style={{
-																			pointerEvents:
-																				"none",
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.end_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.end_date
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			value={formatDate(
-																				formData.end_date,
-																			)}
-																			editable={
-																				false
-																			}
-																			style={{
-																				color: formData.end_date
-																					? isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text
-																					: Colors
-																							.dark
-																							.muted,
-																			}}
-																		/>
-																	</Input>
-																</TouchableOpacity>
-															</VStack>
-														)}
-													</>
+																			)
+																		: ""
+																}
+																placeholder='Choisir une date'
+																onPress={() => {
+																	Keyboard.dismiss();
+																	setShowStartDatePicker(
+																		true,
+																	);
+																}}
+																last={
+																	formData.contract_type !==
+																	"CDD"
+																}
+															/>
+														</View>
+													)}
+													{/* Date de fin — CDD uniquement */}
+													{formData.contract_type ===
+														"CDD" && (
+														<PickerRow
+															palette={palette}
+															label='Fin'
+															required
+															error={
+																step2Errors.end_date
+															}
+															value={
+																formData.end_date
+																	? formatDate(
+																			formData.end_date,
+																		)
+																	: ""
+															}
+															placeholder='Choisir une date'
+															onPress={() => {
+																Keyboard.dismiss();
+																setShowEndDatePicker(
+																	true,
+																);
+															}}
+															last
+														/>
+													)}
+												</>
+											)}
+											{!formData.contract_type &&
+												formData.date_mode !==
+													"dates" && (
+													<View
+														style={{
+															paddingHorizontal: 16,
+															paddingVertical: 14,
+														}}>
+														<Text
+															style={{
+																fontSize: 15,
+																lineHeight: 21,
+																color: palette.muted,
+															}}>
+															Choisissez d’abord
+															le type de contrat.
+														</Text>
+													</View>
 												)}
+										</FormSection>
 
-												{/* Mode "vacations" — uniquement pour CDD */}
-												{formData.contract_type ===
-													"CDD" &&
-													formData.date_mode ===
-														"vacations" && (
-														<VStack space='md'>
-															<HStack
-																style={{
-																	justifyContent:
-																		"space-between",
-																	alignItems:
-																		"center",
-																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.vacations
-																			? isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger
-																			: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																	}}>
-																	Vacations (
-																	{
-																		formData
-																			.vacations
-																			.length
+										{/* Mode "vacations" — uniquement pour CDD */}
+										{formData.contract_type === "CDD" &&
+											formData.date_mode ===
+												"vacations" && (
+												<>
+													{formData.vacations.length >
+														0 && (
+														<FormSection
+															palette={palette}
+															title={`Vacations (${formData.vacations.length}/7)`}>
+															{formData.vacations.map(
+																(
+																	vacation,
+																	index,
+																) => {
+																	const isWarned =
+																		vacationWarnings.has(
+																			index,
+																		);
+																	return (
+																		<View
+																			key={
+																				index
+																			}>
+																			{index >
+																				0 && (
+																				<View
+																					style={{
+																						height: 1,
+																						marginLeft: 60,
+																						backgroundColor:
+																							palette.border,
+																					}}
+																				/>
+																			)}
+																			<View
+																				style={{
+																					flexDirection:
+																						"row",
+																					alignItems:
+																						"center",
+																					gap: 12,
+																					paddingHorizontal: 16,
+																					paddingVertical: 12,
+																					backgroundColor:
+																						isWarned
+																							? palette.warning20
+																							: "transparent",
+																				}}>
+																				<View
+																					style={{
+																						width: 32,
+																						height: 32,
+																						borderRadius: 8,
+																						backgroundColor:
+																							isWarned
+																								? palette.warning20
+																								: palette.tint20,
+																						alignItems:
+																							"center",
+																						justifyContent:
+																							"center",
+																					}}>
+																					<CalendarDays
+																						size={
+																							16
+																						}
+																						color={
+																							isWarned
+																								? palette.warning
+																								: palette.tint
+																						}
+																					/>
+																				</View>
+																				<View
+																					style={{
+																						flex: 1,
+																					}}>
+																					<Text
+																						style={{
+																							fontSize: 16,
+																							lineHeight: 21,
+																							fontFamily:
+																								"Inter_500Medium",
+																							color: palette.text,
+																						}}>
+																						{formatDate(
+																							vacation.date,
+																						)}
+																					</Text>
+																					<Text
+																						style={{
+																							fontSize: 13,
+																							lineHeight: 18,
+																							color: isWarned
+																								? palette.warning
+																								: palette.muted,
+																						}}>
+																						{
+																							vacation.start_time
+																						}{" "}
+																						→{" "}
+																						{
+																							vacation.end_time
+																						}
+																						{isWarned
+																							? " · plus de 7 jours, incompatible avec Last Minute"
+																							: ""}
+																					</Text>
+																				</View>
+																				<PressableScale
+																					onPress={() =>
+																						removeVacation(
+																							index,
+																						)
+																					}
+																					hitSlop={
+																						10
+																					}
+																					accessibilityRole='button'
+																					accessibilityLabel={`Supprimer la vacation du ${formatDate(vacation.date)}`}
+																					style={{
+																						width: 32,
+																						height: 32,
+																						alignItems:
+																							"center",
+																						justifyContent:
+																							"center",
+																					}}>
+																					<Trash2
+																						size={
+																							18
+																						}
+																						color={
+																							palette.danger
+																						}
+																					/>
+																				</PressableScale>
+																			</View>
+																		</View>
+																	);
+																},
+															)}
+														</FormSection>
+													)}
+
+													{/* Formulaire ajout vacation */}
+													<FormSection
+														palette={palette}
+														title={
+															formData.vacations
+																.length === 0
+																? "Vacations (0/7)"
+																: "Nouvelle vacation"
+														}
+														footer={
+															step2Errors.vacations ? (
+																<FieldNote
+																	palette={
+																		palette
 																	}
-																	/7)
-																</Text>
-																{formData
+																	tone='danger'
+																	icon={
+																		AlertCircle
+																	}>
+																	Ajoutez au
+																	moins une
+																	vacation.
+																</FieldNote>
+															) : formData
 																	.vacations
 																	.length >=
-																	7 && (
-																	<Text
-																		size='xs'
-																		style={{
-																			color: Colors
-																				.dark
-																				.danger,
-																			fontWeight:
-																				"500",
-																		}}>
-																		Limite
-																		atteinte
-																	</Text>
-																)}
-															</HStack>
-
-															{/* Formulaire ajout vacation */}
-															{formData.vacations
-																.length < 7 && (
-																<VStack
-																	space='sm'
-																	style={{
-																		padding: 12,
-																		borderRadius: 10,
-																		borderWidth: 1,
-																		borderColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.border
-																				: Colors
-																						.light
-																						.border,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.background,
-																	}}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}>
-																		Nouvelle
-																		vacation
-																	</Text>
-
-																	{/* Date */}
-																	<VStack space='xs'>
-																		<Text
-																			size='xs'
-																			style={{
-																				fontWeight:
-																					"500",
-																				color: isDark
-																					? Colors
-																							.dark
-																							.muted
-																					: Colors
-																							.light
-																							.muted,
-																			}}>
-																			Date
-																			*
-																		</Text>
-																		<TouchableOpacity
-																			onPress={() => {
-																				Keyboard.dismiss();
-																				setShowVacationDatePicker(
-																					true,
-																				);
-																			}}>
-																			<Input
-																				variant='outline'
-																				size='md'
-																				isDisabled
-																				style={{
-																					pointerEvents:
-																						"none",
-																					backgroundColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.cardBackground
-																							: Colors
-																									.light
-																									.cardBackground,
-																					borderColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				}}>
-																				<InputField
-																					value={
-																						currentVacation.date
-																							? formatDate(
-																									currentVacation.date,
-																								)
-																							: ""
-																					}
-																					placeholder='Sélectionner une date'
-																					editable={
-																						false
-																					}
-																					style={{
-																						color: currentVacation.date
-																							? isDark
-																								? Colors
-																										.dark
-																										.text
-																								: Colors
-																										.light
-																										.text
-																							: Colors
-																									.dark
-																									.muted,
-																					}}
-																				/>
-																			</Input>
-																		</TouchableOpacity>
-																	</VStack>
-
-																	{/* Heures */}
-																	<HStack space='md'>
-																		<VStack
-																			space='xs'
-																			style={{
-																				flex: 1,
-																			}}>
-																			<Text
-																				size='xs'
-																				style={{
-																					fontWeight:
-																						"500",
-																					color: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																				}}>
-																				Heure
-																				début
-																				*
-																			</Text>
-																			<Input
-																				variant='outline'
-																				size='md'
-																				style={{
-																					backgroundColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.cardBackground
-																							: Colors
-																									.light
-																									.cardBackground,
-																					borderColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				}}>
-																				<InputField
-																					placeholder='HH:MM'
-																					value={
-																						currentVacation.start_time
-																					}
-																					onChangeText={(
-																						v,
-																					) =>
-																						formatVacationTimeInput(
-																							v,
-																							"start_time",
-																						)
-																					}
-																					keyboardType='numeric'
-																					maxLength={
-																						5
-																					}
-																					style={{
-																						color: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					}}
-																				/>
-																			</Input>
-																		</VStack>
-																		<VStack
-																			space='xs'
-																			style={{
-																				flex: 1,
-																			}}>
-																			<Text
-																				size='xs'
-																				style={{
-																					fontWeight:
-																						"500",
-																					color: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																				}}>
-																				Heure
-																				fin
-																				*
-																			</Text>
-																			<Input
-																				variant='outline'
-																				size='md'
-																				style={{
-																					backgroundColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.cardBackground
-																							: Colors
-																									.light
-																									.cardBackground,
-																					borderColor:
-																						isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				}}>
-																				<InputField
-																					placeholder='HH:MM'
-																					value={
-																						currentVacation.end_time
-																					}
-																					onChangeText={(
-																						v,
-																					) =>
-																						formatVacationTimeInput(
-																							v,
-																							"end_time",
-																						)
-																					}
-																					keyboardType='numeric'
-																					maxLength={
-																						5
-																					}
-																					style={{
-																						color: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					}}
-																				/>
-																			</Input>
-																		</VStack>
-																	</HStack>
-
-																	<Button
-																		size='md'
-																		onPress={
-																			addVacation
+															  7 ? (
+																<FieldNote
+																	palette={
+																		palette
+																	}
+																	tone='warning'>
+																	Limite de 7
+																	vacations
+																	atteinte.
+																</FieldNote>
+															) : null
+														}>
+														{formData.vacations
+															.length < 7 ? (
+															<>
+																<PickerRow
+																	palette={
+																		palette
+																	}
+																	label='Date'
+																	value={
+																		currentVacation.date
+																			? formatDate(
+																					currentVacation.date,
+																				)
+																			: ""
+																	}
+																	placeholder='Choisir une date'
+																	onPress={() => {
+																		Keyboard.dismiss();
+																		setShowVacationDatePicker(
+																			true,
+																		);
+																	}}
+																/>
+																<FormRow
+																	palette={
+																		palette
+																	}
+																	label='Début'>
+																	<RowInput
+																		palette={
+																			palette
 																		}
+																		placeholder='HH:MM'
+																		value={
+																			currentVacation.start_time
+																		}
+																		onChangeText={(
+																			v,
+																		) =>
+																			formatVacationTimeInput(
+																				v,
+																				"start_time",
+																			)
+																		}
+																		keyboardType='numeric'
+																		maxLength={
+																			5
+																		}
+																	/>
+																</FormRow>
+																<FormRow
+																	palette={
+																		palette
+																	}
+																	label='Fin'>
+																	<RowInput
+																		palette={
+																			palette
+																		}
+																		placeholder='HH:MM'
+																		value={
+																			currentVacation.end_time
+																		}
+																		onChangeText={(
+																			v,
+																		) =>
+																			formatVacationTimeInput(
+																				v,
+																				"end_time",
+																			)
+																		}
+																		keyboardType='numeric'
+																		maxLength={
+																			5
+																		}
+																	/>
+																</FormRow>
+																<RNPressable
+																	onPress={
+																		addVacation
+																	}
+																	accessibilityRole='button'
+																	style={({
+																		pressed,
+																	}) => ({
+																		backgroundColor:
+																			pressed
+																				? palette.muted20
+																				: "transparent",
+																	})}>
+																	<View
 																		style={{
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
+																			flexDirection:
+																				"row",
+																			alignItems:
+																				"center",
+																			gap: 8,
+																			minHeight: 52,
+																			paddingHorizontal: 16,
 																		}}>
-																		<ButtonIcon
-																			as={
-																				Plus
+																		<Plus
+																			size={
+																				18
 																			}
-																			style={{
-																				color: Colors
-																					.light
-																					.cardBackground,
-																			}}
+																			color={
+																				palette.tint
+																			}
+																			strokeWidth={
+																				2.5
+																			}
 																		/>
-																		<ButtonText
+																		<Text
 																			style={{
-																				color: Colors
-																					.light
-																					.cardBackground,
+																				fontSize: 16,
+																				fontFamily:
+																					"Inter_600SemiBold",
+																				color: palette.tint,
 																			}}>
 																			Ajouter
-																		</ButtonText>
-																	</Button>
-																</VStack>
-															)}
-
-															{/* Liste des vacations */}
-															{formData.vacations
-																.length > 0 && (
-																<VStack space='xs'>
-																	{formData.vacations.map(
-																		(
-																			vacation,
-																			index,
-																		) => {
-																			const isWarned =
-																				vacationWarnings.has(
-																					index,
-																				);
-																			return (
-																				<VStack
-																					key={
-																						index
-																					}
-																					space='none'>
-																					<HStack
-																						space='sm'
-																						style={{
-																							alignItems:
-																								"center",
-																							padding: 12,
-																							backgroundColor:
-																								isWarned
-																									? isDark
-																										? "#431407"
-																										: "#fff7ed"
-																									: isDark
-																										? Colors
-																												.dark
-																												.cardBackground
-																										: Colors
-																												.light
-																												.cardBackground,
-																							borderRadius: 8,
-																							borderWidth: 1,
-																							borderColor:
-																								isWarned
-																									? Colors
-																											.light
-																											.warning
-																									: Colors
-																											.light
-																											.tint,
-																						}}>
-																						<VStack
-																							style={{
-																								flex: 1,
-																							}}>
-																							<Text
-																								size='sm'
-																								style={{
-																									fontWeight:
-																										"700",
-																									color: isWarned
-																										? Colors
-																												.light
-																												.warning
-																										: isDark
-																											? Colors
-																													.dark
-																													.tint
-																											: Colors
-																													.light
-																													.tint,
-																								}}>
-																								{formatDate(
-																									vacation.date,
-																								)}
-																							</Text>
-																							<Text
-																								size='xs'
-																								style={{
-																									color: isWarned
-																										? "#fb923c"
-																										: isDark
-																											? Colors
-																													.dark
-																													.tint
-																											: Colors
-																													.light
-																													.tint,
-																								}}>
-																								{
-																									vacation.start_time
-																								}{" "}
-																								→{" "}
-																								{
-																									vacation.end_time
-																								}
-																							</Text>
-																						</VStack>
-																						<Button
-																							size='xs'
-																							variant='link'
-																							onPress={() =>
-																								removeVacation(
-																									index,
-																								)
-																							}>
-																							<ButtonIcon
-																								as={
-																									Trash2
-																								}
-																								size='sm'
-																								style={{
-																									color: Colors
-																										.dark
-																										.danger,
-																								}}
-																							/>
-																						</Button>
-																					</HStack>
-																					{isWarned && (
-																						<Text
-																							size='xs'
-																							style={{
-																								color: Colors
-																									.light
-																									.warning,
-																								fontStyle:
-																									"italic",
-																								paddingHorizontal: 12,
-																								paddingBottom: 4,
-																							}}>
-																							⚠️
-																							Plus
-																							de
-																							7
-																							jours
-																							—
-																							incompatible
-																							avec
-																							«
-																							Dernière
-																							minute
-																							»
-																						</Text>
-																					)}
-																				</VStack>
-																			);
-																		},
-																	)}
-																</VStack>
-															)}
-														</VStack>
-													)}
-											</VStack>
-										</Card>
+																			la
+																			vacation
+																		</Text>
+																	</View>
+																</RNPressable>
+															</>
+														) : (
+															<View
+																style={{
+																	paddingHorizontal: 16,
+																	paddingVertical: 14,
+																}}>
+																<Text
+																	style={{
+																		fontSize: 15,
+																		lineHeight: 21,
+																		color: palette.muted,
+																	}}>
+																	Supprimez
+																	une vacation
+																	pour en
+																	ajouter une
+																	autre.
+																</Text>
+															</View>
+														)}
+													</FormSection>
+												</>
+											)}
 
 										{/* Temps de travail — masqué en mode vacations */}
 										{!(
 											formData.contract_type === "CDD" &&
 											formData.date_mode === "vacations"
 										) && (
-											<Card
-												style={{
-													padding: 20,
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
-													borderRadius: 12,
-													borderWidth: 1,
-													borderColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}>
-												<VStack space='md'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: step2Errors.work_time
-																? isDark
-																	? Colors.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger
-																: isDark
-																	? Colors.dark
-																			.text
-																	: Colors.light
-																			.text,
-														}}>
-														Temps de travail *
-													</Text>
-													<HStack
-														space='sm'
-														style={{
-															flexWrap: "wrap",
-														}}>
-														{WORK_TIME.map(
-															(time) => (
-																<Pressable
-																	key={time}
-																	onPress={() =>
-																		updateField(
-																			"work_time",
-																			time,
-																		)
-																	}
-																	style={{
-																		flex: 1,
-																		minWidth:
-																			"45%",
-																		marginBottom: 8,
-																	}}>
-																	<Box
-																		style={{
-																			padding: 16,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				formData.work_time ===
-																				time
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																			alignItems:
-																				"center",
-																			justifyContent:
-																				"center",
-																		}}>
-																		<Text
-																			style={{
-																				fontWeight:
-																					"600",
-																				fontSize: 15,
-																				color:
-																					formData.work_time ===
-																					time
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																			}}>
-																			{
-																				time
-																			}
-																		</Text>
-																	</Box>
-																</Pressable>
-															),
+											<FormSection
+												palette={palette}
+												title='Temps de travail'
+												footer={
+													step2Errors.work_time ? (
+														<FieldNote
+															palette={palette}
+															tone='danger'
+															icon={AlertCircle}>
+															Choisissez le temps
+															de travail.
+														</FieldNote>
+													) : null
+												}>
+												<View style={{ padding: 12 }}>
+													<Segmented
+														palette={palette}
+														options={WORK_TIME.map(
+															(time) => ({
+																value: time,
+																label: time,
+															}),
 														)}
-													</HStack>
-												</VStack>
-											</Card>
+														value={
+															formData.work_time
+														}
+														onChange={(time) =>
+															updateField(
+																"work_time",
+																time,
+															)
+														}
+													/>
+												</View>
+											</FormSection>
 										)}
 
 										{/* Horaires de travail — masqué en mode vacations */}
@@ -5416,1881 +3960,941 @@ const PostJob = () => {
 											formData.contract_type === "CDD" &&
 											formData.date_mode === "vacations"
 										) && (
-											<Card
-												style={{
-													padding: 20,
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
-													borderRadius: 12,
-													borderWidth: 1,
-													borderColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}>
-												<VStack space='md'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Horaires de travail
-													</Text>
-													<HStack
-														space='sm'
-														style={{
-															flexWrap: "wrap",
-														}}>
-														{WORK_SCHEDULE.map(
-															(schedule) => (
-																<Pressable
+											<FormSection
+												palette={palette}
+												title='Horaires'
+												footer={
+													<FieldNote
+														palette={palette}>
+														Facultatif. Touchez à
+														nouveau l’option choisie
+														pour la retirer.
+													</FieldNote>
+												}>
+												<View style={{ padding: 12 }}>
+													<Segmented
+														palette={palette}
+														options={WORK_SCHEDULE.map(
+															(schedule) => ({
+																value: schedule,
+																label: schedule,
+															}),
+														)}
+														value={
+															formData.work_schedule
+														}
+														onChange={(schedule) =>
+															updateField(
+																"work_schedule",
+																formData.work_schedule ===
+																	schedule
+																	? ""
+																	: schedule,
+															)
+														}
+													/>
+												</View>
+												{(formData.work_schedule ===
+													"Jour" ||
+													formData.work_schedule ===
+														"Nuit") && (
+													<>
+														<View
+															style={{
+																height: 1,
+																marginLeft: 16,
+																backgroundColor:
+																	palette.border,
+															}}
+														/>
+														<FormRow
+															palette={palette}
+															label='Début'
+															rowRef={
+																startTimeInputRef
+															}>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='HH:MM'
+																value={
+																	formData.start_time
+																}
+																onChangeText={(
+																	value,
+																) =>
+																	formatTimeInput(
+																		value,
+																		"start_time",
+																	)
+																}
+																onFocus={() =>
+																	scrollToInput(
+																		startTimeInputRef,
+																	)
+																}
+																keyboardType='numeric'
+																maxLength={5}
+															/>
+														</FormRow>
+														<FormRow
+															palette={palette}
+															label='Fin'
+															rowRef={
+																endTimeInputRef
+															}
+															last>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='HH:MM'
+																value={
+																	formData.end_time
+																}
+																onChangeText={(
+																	value,
+																) =>
+																	formatTimeInput(
+																		value,
+																		"end_time",
+																	)
+																}
+																onFocus={() =>
+																	scrollToInput(
+																		endTimeInputRef,
+																	)
+																}
+																keyboardType='numeric'
+																maxLength={5}
+															/>
+														</FormRow>
+													</>
+												)}
+											</FormSection>
+										)}
+
+										{/* Rémunération : type */}
+										{(() => {
+											const isVacMode =
+												formData.contract_type ===
+													"CDD" &&
+												formData.date_mode ===
+													"vacations";
+											const salaryOptions = [
+												{
+													label: "Selon profil",
+													value: "selon_profil",
+												},
+												{
+													label: "Taux horaire",
+													value: "hourly",
+												},
+												{
+													label: "Salaire mensuel fixe",
+													value: "monthly_fixed",
+												},
+												{
+													label: "Salaire annuel fixe",
+													value: "annual_fixed",
+												},
+												{
+													label: "Fourchette mensuelle",
+													value: "monthly_range",
+												},
+												{
+													label: "Fourchette annuelle",
+													value: "annual_range",
+												},
+											];
+											return (
+												<FormSection
+													palette={palette}
+													title='Rémunération'
+													footer={
+														isVacMode ? (
+															<FieldNote
+																palette={
+																	palette
+																}>
+																En mode
+																vacations, seule
+																la rémunération
+																au taux horaire
+																est possible.
+															</FieldNote>
+														) : null
+													}>
+													{salaryOptions.map(
+														(opt, idx) => {
+															const isSelected =
+																formData.salary_type ===
+																opt.value;
+															const isDisabled =
+																isVacMode &&
+																opt.value !==
+																	"hourly";
+															return (
+																<RNPressable
 																	key={
-																		schedule
+																		opt.value
+																	}
+																	disabled={
+																		isDisabled
 																	}
 																	onPress={() =>
-																		updateField(
-																			"work_schedule",
-																			formData.work_schedule ===
-																				schedule
-																				? ""
-																				: schedule,
+																		!isDisabled &&
+																		setFormData(
+																			(
+																				prev,
+																			) => ({
+																				...prev,
+																				salary_type:
+																					opt.value,
+																				salary_hourly:
+																					"",
+																				salary_amount:
+																					"",
+																				salary_min:
+																					"",
+																				salary_max:
+																					"",
+																				weekly_hours:
+																					"",
+																				daily_hours:
+																					"",
+																			}),
 																		)
 																	}
-																	style={{
-																		flex: 1,
-																		minWidth:
-																			"30%",
-																		marginBottom: 8,
-																	}}>
-																	<Box
+																	accessibilityRole='radio'
+																	accessibilityState={{
+																		selected:
+																			isSelected,
+																		disabled:
+																			isDisabled,
+																	}}
+																	style={({
+																		pressed,
+																	}) => ({
+																		backgroundColor:
+																			pressed
+																				? palette.muted20
+																				: "transparent",
+																	})}>
+																	<View
 																		style={{
-																			padding: 16,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				formData.work_schedule ===
-																				schedule
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
+																			flexDirection:
+																				"row",
 																			alignItems:
 																				"center",
-																			justifyContent:
-																				"center",
+																			gap: 12,
+																			minHeight: 48,
+																			paddingHorizontal: 16,
+																			opacity:
+																				isDisabled
+																					? 0.4
+																					: 1,
 																		}}>
 																		<Text
 																			style={{
-																				fontWeight:
-																					"600",
-																				fontSize: 15,
-																				color:
-																					formData.work_schedule ===
-																					schedule
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
+																				flex: 1,
+																				fontSize: 16,
+																				lineHeight: 21,
+																				fontFamily:
+																					isSelected
+																						? "Inter_500Medium"
+																						: "Inter_400Regular",
+																				color: palette.text,
 																			}}>
 																			{
-																				schedule
+																				opt.label
 																			}
 																		</Text>
-																	</Box>
-																</Pressable>
-															),
-														)}
-													</HStack>
-
-													{/* Horaires */}
-													{(formData.work_schedule ===
-														"Jour" ||
-														formData.work_schedule ===
-															"Nuit") && (
-														<HStack space='md'>
-															{/* Heure de début */}
-															<VStack
-																ref={
-																	startTimeInputRef
-																}
-																space='xs'
-																style={{
-																	flex: 1,
-																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	Heure de
-																	début
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	isDisabled={
-																		false
-																	}
-																	isInvalid={
-																		false
-																	}
-																	isReadOnly={
-																		false
-																	}>
-																	<InputField
-																		placeholder='HH:MM'
-																		value={
-																			formData.start_time
-																		}
-																		onChangeText={(
-																			value,
-																		) =>
-																			formatTimeInput(
-																				value,
-																				"start_time",
-																			)
-																		}
-																		onFocus={() =>
-																			scrollToInput(
-																				startTimeInputRef,
-																			)
-																		}
-																		keyboardType='numeric'
-																		maxLength={
-																			5
-																		}
-																	/>
-																</Input>
-															</VStack>
-
-															{/* Heure de fin */}
-															<VStack
-																ref={
-																	endTimeInputRef
-																}
-																space='xs'
-																style={{
-																	flex: 1,
-																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	Heure de fin
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	isDisabled={
-																		false
-																	}
-																	isInvalid={
-																		false
-																	}
-																	isReadOnly={
-																		false
-																	}>
-																	<InputField
-																		placeholder='HH:MM'
-																		value={
-																			formData.end_time
-																		}
-																		onChangeText={(
-																			value,
-																		) =>
-																			formatTimeInput(
-																				value,
-																				"end_time",
-																			)
-																		}
-																		onFocus={() =>
-																			scrollToInput(
-																				endTimeInputRef,
-																			)
-																		}
-																		keyboardType='numeric'
-																		maxLength={
-																			5
-																		}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
-													)}
-												</VStack>
-											</Card>
-										)}
-
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={BadgeEuro}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Rémunération
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-
-												{/* Sélection du type de salaire */}
-												<VStack space='xs'>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Type de rémunération *
-													</Text>
-													{(() => {
-														const isVacMode =
-															formData.contract_type ===
-																"CDD" &&
-															formData.date_mode ===
-																"vacations";
-														const salaryOptions = [
-															{
-																label: "Selon profil",
-																value: "selon_profil",
-															},
-															{
-																label: "Taux horaire",
-																value: "hourly",
-															},
-															{
-																label: "Salaire mensuel fixe",
-																value: "monthly_fixed",
-															},
-															{
-																label: "Salaire annuel fixe",
-																value: "annual_fixed",
-															},
-															{
-																label: "Fourchette mensuelle",
-																value: "monthly_range",
-															},
-															{
-																label: "Fourchette annuelle",
-																value: "annual_range",
-															},
-														];
-														return (
-															<VStack space='xs'>
-																{salaryOptions.map(
-																	(opt) => {
-																		const isSelected =
-																			formData.salary_type ===
-																			opt.value;
-																		const isDisabled =
-																			isVacMode &&
-																			opt.value !==
-																				"hourly";
-																		return (
-																			<Pressable
-																				key={
-																					opt.value
+																		{isSelected && (
+																			<CheckCircle
+																				size={
+																					20
 																				}
-																				onPress={() =>
-																					!isDisabled &&
-																					setFormData(
-																						(
-																							prev,
-																						) => ({
-																							...prev,
-																							salary_type:
-																								opt.value,
-																							salary_hourly:
-																								"",
-																							salary_amount:
-																								"",
-																							salary_min:
-																								"",
-																							salary_max:
-																								"",
-																							weekly_hours:
-																								"",
-																							daily_hours:
-																								"",
-																						}),
-																					)
-																				}>
-																				<Box
-																					style={{
-																						paddingHorizontal: 14,
-																						paddingVertical: 12,
-																						borderRadius: 10,
-																						borderWidth: 2,
-																						borderColor:
-																							isDisabled
-																								? isDark
-																									? Colors
-																											.dark
-																											.border
-																									: Colors
-																											.light
-																											.border
-																								: isSelected
-																									? Colors
-																											.light
-																											.tint
-																									: isDark
-																										? Colors
-																												.dark
-																												.border
-																										: Colors
-																												.light
-																												.border,
-																						backgroundColor:
-																							isDisabled
-																								? isDark
-																									? Colors
-																											.dark
-																											.background
-																									: Colors
-																											.light
-																											.background
-																								: isDark
-																									? Colors
-																											.dark
-																											.cardBackground
-																									: Colors
-																											.light
-																											.background,
-																						opacity:
-																							isDisabled
-																								? 0.45
-																								: 1,
-																						flexDirection:
-																							"row",
-																						alignItems:
-																							"center",
-																						justifyContent:
-																							"space-between",
-																					}}>
-																					<Text
-																						style={{
-																							fontWeight:
-																								"600",
-																							fontSize: 14,
-																							color: isDisabled
-																								? isDark
-																									? Colors
-																											.dark
-																											.muted
-																									: Colors
-																											.light
-																											.muted
-																								: isSelected
-																									? Colors
-																											.light
-																											.tint
-																									: isDark
-																										? Colors
-																												.dark
-																												.text
-																										: Colors
-																												.light
-																												.text,
-																						}}>
-																						{
-																							opt.label
-																						}
-																					</Text>
-																					{isDisabled && (
-																						<Text
-																							size='xs'
-																							style={{
-																								color: isDark
-																									? Colors
-																											.dark
-																											.muted
-																									: Colors
-																											.light
-																											.muted,
-																								fontStyle:
-																									"italic",
-																							}}>
-																							Non
-																							disponible
-																							en
-																							vacations
-																						</Text>
-																					)}
-																				</Box>
-																			</Pressable>
-																		);
-																	},
-																)}
-															</VStack>
-														);
-													})()}
-												</VStack>
+																				color={
+																					palette.tint
+																				}
+																			/>
+																		)}
+																	</View>
+																	{idx <
+																		salaryOptions.length -
+																			1 && (
+																		<View
+																			style={{
+																				height: 1,
+																				marginLeft: 16,
+																				backgroundColor:
+																					palette.border,
+																			}}
+																		/>
+																	)}
+																</RNPressable>
+															);
+														},
+													)}
+												</FormSection>
+											);
+										})()}
 
+										{/* Rémunération : montant selon le type choisi */}
+										{formData.salary_type ? (
+											<FormSection
+												palette={palette}
+												title={
+													formData.salary_type ===
+													"selon_profil"
+														? "Montant"
+														: "Montant brut"
+												}
+												footer={
+													step2Errors.salary_hourly ||
+													step2Errors.weekly_hours ||
+													step2Errors.daily_hours ||
+													step2Errors.salary_monthly_fixed ||
+													step2Errors.salary_annual_fixed ||
+													step2Errors.salary_monthly_min ||
+													step2Errors.salary_monthly_max ||
+													step2Errors.salary_annual_min ||
+													step2Errors.salary_annual_max ? (
+														<FieldNote
+															palette={palette}
+															tone='danger'
+															icon={AlertCircle}>
+															Renseignez les
+															montants signalés en
+															rouge.
+														</FieldNote>
+													) : null
+												}>
 												{/* Taux horaire */}
 												{formData.salary_type ===
 													"hourly" && (
 													<>
-														<HStack space='md'>
-															<VStack
-																ref={
-																	salaryInputRef
+														<FormRow
+															palette={palette}
+															label='Taux horaire'
+															required
+															error={
+																step2Errors.salary_hourly
+															}
+															rowRef={
+																salaryInputRef
+															}
+															last={
+																formData.contract_type ===
+																	"CDD" &&
+																formData.date_mode ===
+																	"vacations"
+															}>
+															<RowInput
+																palette={
+																	palette
 																}
-																space='xs'
+																placeholder='15,50'
+																value={
+																	formData.salary_hourly
+																}
+																onChangeText={(
+																	value,
+																) =>
+																	updateField(
+																		"salary_hourly",
+																		value,
+																	)
+																}
+																onFocus={() => {
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	);
+																	setNumericKeyboardVisible(
+																		true,
+																	);
+																}}
+																keyboardType='decimal-pad'
+																onBlur={() =>
+																	setNumericKeyboardVisible(
+																		false,
+																	)
+																}
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_hourly
-																			? isDark
-																				? Colors
-																						.dark
-																						.danger
-																				: Colors
-																						.light
-																						.danger
-																			: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																	}}>
-																	Taux horaire
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_hourly
-																				? isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger
-																				: isDark
-																					? Colors
-																							.dark
-																							.border
-																					: Colors
-																							.light
-																							.border,
-																		borderWidth:
-																			step2Errors.salary_hourly
-																				? 1.5
-																				: 1,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 15.50'
-																		value={
-																			formData.salary_hourly
-																		}
-																		onChangeText={(
-																			value,
-																		) =>
-																			updateField(
-																				"salary_hourly",
-																				value,
-																			)
-																		}
-																		onFocus={() => {
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																			setNumericKeyboardVisible(true);
-																		}}
-																		keyboardType='decimal-pad'
-																		onBlur={() =>
-																			setNumericKeyboardVisible(false)
-																		}
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
+																€/h
+															</Text>
+														</FormRow>
 
-														{/* Sélecteur semaine/jour — masqué en mode vacations */}
+														{/* Période + heures — masqués en mode vacations */}
 														{!(
 															formData.contract_type ===
 																"CDD" &&
 															formData.date_mode ===
 																"vacations"
 														) && (
-															<VStack space='xs'>
-																<Text
-																	size='sm'
+															<>
+																<View
 																	style={{
-																		fontWeight:
-																			"600",
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
+																		padding: 12,
 																	}}>
-																	Période de
-																	travail *
-																</Text>
-																<HStack space='sm'>
-																	<Pressable
-																		onPress={() =>
+																	<Segmented
+																		palette={
+																			palette
+																		}
+																		options={[
+																			{
+																				value: "semaine",
+																				label: "Par semaine",
+																			},
+																			{
+																				value: "jour",
+																				label: "Par jour",
+																			},
+																		]}
+																		value={
+																			formData.work_hours_type
+																		}
+																		onChange={(
+																			type,
+																		) =>
 																			updateField(
 																				"work_hours_type",
-																				"semaine",
+																				type,
 																			)
 																		}
-																		style={{
-																			flex: 1,
-																		}}>
-																		<Box
+																	/>
+																</View>
+																{formData.work_hours_type ===
+																	"semaine" && (
+																	<>
+																		<View
 																			style={{
-																				padding: 12,
-																				borderRadius: 10,
-																				borderWidth: 2,
-																				borderColor:
-																					formData.work_hours_type ===
-																					"semaine"
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
+																				height: 1,
+																				marginLeft: 16,
 																				backgroundColor:
-																					isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.background,
-																				alignItems:
-																					"center",
-																			}}>
-																			<Text
-																				style={{
-																					fontWeight:
-																						"600",
-																					color:
-																						formData.work_hours_type ===
-																						"semaine"
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.text
-																								: Colors
-																										.light
-																										.text,
-																				}}>
-																				Par
-																				semaine
-																			</Text>
-																		</Box>
-																	</Pressable>
-																	<Pressable
-																		onPress={() =>
-																			updateField(
-																				"work_hours_type",
-																				"jour",
-																			)
-																		}
-																		style={{
-																			flex: 1,
-																		}}>
-																		<Box
-																			style={{
-																				padding: 12,
-																				borderRadius: 10,
-																				borderWidth: 2,
-																				borderColor:
-																					formData.work_hours_type ===
-																					"jour"
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.border
-																							: Colors
-																									.light
-																									.border,
-																				backgroundColor:
-																					isDark
-																						? Colors
-																								.dark
-																								.cardBackground
-																						: Colors
-																								.light
-																								.background,
-																				alignItems:
-																					"center",
-																			}}>
-																			<Text
-																				style={{
-																					fontWeight:
-																						"600",
-																					color:
-																						formData.work_hours_type ===
-																						"jour"
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.text
-																								: Colors
-																										.light
-																										.text,
-																				}}>
-																				Par
-																				jour
-																			</Text>
-																		</Box>
-																	</Pressable>
-																</HStack>
-															</VStack>
-														)}
-
-														{/* Input heures par semaine — masqué en mode vacations */}
-														{!(
-															formData.contract_type ===
-																"CDD" &&
-															formData.date_mode ===
-																"vacations"
-														) &&
-															formData.work_hours_type ===
-																"semaine" && (
-																<VStack
-																	space='xs'
-																	ref={
-																		hoursInputRef
-																	}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: step2Errors.weekly_hours
-																				? isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																		}}>
-																		Heures/semaine
-																		*
-																	</Text>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		style={{
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.weekly_hours
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.weekly_hours
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			placeholder='Ex: 35'
-																			value={
-																				formData.weekly_hours
-																			}
-																			onChangeText={(
-																				value,
-																			) =>
-																				updateField(
-																					"weekly_hours",
-																					value,
-																				)
-																			}
-																			onFocus={() => {
-																				scrollToInput(
-																					hoursInputRef,
-																					1,
-																					100,
-																				)
-																				setNumericKeyboardVisible(true);
-																			}}
-																			keyboardType='decimal-pad'
-																			onBlur={() =>
-																				setNumericKeyboardVisible(false)
-																			}
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
+																					palette.border,
 																			}}
 																		/>
-																	</Input>
-																</VStack>
-															)}
-
-														{/* Input heures par jour — masqué en mode vacations */}
-														{formData.work_hours_type ===
-															"jour" &&
-															!(
-																formData.contract_type ===
-																	"CDD" &&
-																formData.date_mode ===
-																	"vacations"
-															) && (
-																<VStack
-																	space='xs'
-																	ref={
-																		hoursInputRef
-																	}>
-																	<Text
-																		size='sm'
-																		style={{
-																			fontWeight:
-																				"600",
-																			color: step2Errors.daily_hours
-																				? isDark
-																					? Colors
-																							.dark
-																							.danger
-																					: Colors
-																							.light
-																							.danger
-																				: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																		}}>
-																		{!(
-																			formData.contract_type ===
-																				"CDD" &&
-																			formData.date_mode ===
-																				"vacations"
-																		)
-																			? "Heures/jour *"
-																			: "Heures/jour"}
-																	</Text>
-																	<Input
-																		variant='outline'
-																		size='md'
-																		style={{
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.background
-																					: Colors
-																							.light
-																							.cardBackground,
-																			borderColor:
-																				step2Errors.daily_hours
-																					? isDark
-																						? Colors
-																								.dark
-																								.danger
-																						: Colors
-																								.light
-																								.danger
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			borderWidth:
-																				step2Errors.daily_hours
-																					? 1.5
-																					: 1,
-																		}}>
-																		<InputField
-																			placeholder='Ex: 7'
-																			value={
-																				formData.daily_hours
+																		<FormRow
+																			palette={
+																				palette
 																			}
-																			onChangeText={(
-																				value,
-																			) =>
-																				updateField(
-																					"daily_hours",
+																			label='Heures'
+																			required
+																			error={
+																				step2Errors.weekly_hours
+																			}
+																			rowRef={
+																				hoursInputRef
+																			}
+																			last>
+																			<RowInput
+																				palette={
+																					palette
+																				}
+																				placeholder='35'
+																				value={
+																					formData.weekly_hours
+																				}
+																				onChangeText={(
 																					value,
-																				)
-																			}
-																			onFocus={() => {
-																				scrollToInput(
-																					hoursInputRef,
-																					1,
-																					100,
-																				)
-																				setNumericKeyboardVisible(true);
-																			}}
-																			keyboardType='decimal-pad'
-																			onBlur={() =>
-																				setNumericKeyboardVisible(false)
-																			}
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.text
-																					: Colors
-																							.light
-																							.text,
-																			}}
-																		/>
-																	</Input>
-																</VStack>
-															)}
-														{/* Calcul du salaire mensuel */}
-														{false &&
-															formData.salary_hourly &&
-															((formData.work_hours_type ===
-																"jour" &&
-																formData.daily_hours) ||
-																(formData.work_hours_type ===
-																	"semaine" &&
-																	formData.weekly_hours)) && (
-																<Box
-																	style={{
-																		padding: 16,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderRadius: 10,
-																		borderWidth: 1,
-																		borderColor:
-																			Colors
-																				.light
-																				.tint,
-																	}}>
-																	<VStack space='xs'>
-																		<Text
-																			size='sm'
-																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.tint
-																					: Colors
-																							.light
-																							.tint,
-																				fontWeight:
-																					"500",
-																			}}>
-																			Salaire
-																			mensuel
-																			estimé
-																		</Text>
-																		<Text
-																			style={{
-																				fontSize: 24,
-																				fontWeight:
-																					"700",
-																				color: Colors
-																					.light
-																					.tint,
-																			}}>
-																			{formData.work_hours_type ===
-																			"jour"
-																				? (
-																						(parseFloat(
-																							formData.salary_hourly,
-																						) *
-																							parseFloat(
-																								formData.daily_hours,
-																							) *
-																							22) /
-																						1
-																					).toFixed(
-																						2,
+																				) =>
+																					updateField(
+																						"weekly_hours",
+																						value,
 																					)
-																				: (
-																						(parseFloat(
-																							formData.salary_hourly,
-																						) *
-																							parseFloat(
-																								formData.weekly_hours,
-																							) *
-																							52) /
-																						12
-																					).toFixed(
-																						2,
-																					)}{" "}
-																			€
-																		</Text>
-																		<Text
-																			size='xs'
+																				}
+																				onFocus={() => {
+																					scrollToInput(
+																						hoursInputRef,
+																						1,
+																						100,
+																					);
+																					setNumericKeyboardVisible(
+																						true,
+																					);
+																				}}
+																				keyboardType='decimal-pad'
+																				onBlur={() =>
+																					setNumericKeyboardVisible(
+																						false,
+																					)
+																				}
+																			/>
+																			<Text
+																				style={{
+																					fontSize: 16,
+																					color: palette.muted,
+																				}}>
+																				h/semaine
+																			</Text>
+																		</FormRow>
+																	</>
+																)}
+																{formData.work_hours_type ===
+																	"jour" && (
+																	<>
+																		<View
 																			style={{
-																				color: isDark
-																					? Colors
-																							.dark
-																							.tint
-																					: Colors
-																							.light
-																							.tint,
-																			}}>
-																			{formData.work_hours_type ===
-																			"jour"
-																				? `Calcul : ${formData.salary_hourly}€/h × ${formData.daily_hours}h/jour × 22 jours`
-																				: `Calcul : ${formData.salary_hourly}€/h × ${formData.weekly_hours}h/sem × 52 sem ÷ 12 mois`}
-																		</Text>
-																	</VStack>
-																</Box>
-															)}
+																				height: 1,
+																				marginLeft: 16,
+																				backgroundColor:
+																					palette.border,
+																			}}
+																		/>
+																		<FormRow
+																			palette={
+																				palette
+																			}
+																			label='Heures'
+																			required
+																			error={
+																				step2Errors.daily_hours
+																			}
+																			rowRef={
+																				hoursInputRef
+																			}
+																			last>
+																			<RowInput
+																				palette={
+																					palette
+																				}
+																				placeholder='7'
+																				value={
+																					formData.daily_hours
+																				}
+																				onChangeText={(
+																					value,
+																				) =>
+																					updateField(
+																						"daily_hours",
+																						value,
+																					)
+																				}
+																				onFocus={() => {
+																					scrollToInput(
+																						hoursInputRef,
+																						1,
+																						100,
+																					);
+																					setNumericKeyboardVisible(
+																						true,
+																					);
+																				}}
+																				keyboardType='decimal-pad'
+																				onBlur={() =>
+																					setNumericKeyboardVisible(
+																						false,
+																					)
+																				}
+																			/>
+																			<Text
+																				style={{
+																					fontSize: 16,
+																					color: palette.muted,
+																				}}>
+																				h/jour
+																			</Text>
+																		</FormRow>
+																	</>
+																)}
+															</>
+														)}
 													</>
 												)}
 
 												{/* Salaire mensuel fixe */}
 												{formData.salary_type ===
 													"monthly_fixed" && (
-													<>
-														<VStack
-															ref={salaryInputRef}
-															space='xs'>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: step2Errors.salary_monthly_fixed
-																		? isDark
-																			? Colors
-																				.dark
-																				.danger
-																			: Colors
-																				.light
-																				.danger
-																	: isDark
-																		? Colors
-																			.dark
-																			.text
-																	: Colors
-																		.light
-																		.text,
-																}}>
-																Salaire mensuel
-																brut (€) *
-															</Text>
-															<Input
-																variant='outline'
-																size='md'
-																style={{
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderColor:
-																		step2Errors.salary_monthly_fixed
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																			: isDark
-																				? Colors
-																					.dark
-																					.border
-																			: Colors
-																				.light
-																				.border,
-																	borderWidth:
-																		step2Errors.salary_monthly_fixed
-																			? 1.5
-																			: 1,
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																<InputField
-																	placeholder='Ex: 2500'
-																	value={
-																		formData.salary_monthly_fixed ||
-																		""
-																	}
-																	onChangeText={(
+													<FormRow
+														palette={palette}
+														label='Par mois'
+														required
+														error={
+															step2Errors.salary_monthly_fixed
+														}
+														rowRef={salaryInputRef}
+														last>
+														<RowInput
+															palette={palette}
+															placeholder='2 500'
+															value={
+																formData.salary_monthly_fixed ||
+																""
+															}
+															onChangeText={(
+																text,
+															) => {
+																setFormData({
+																	...formData,
+																	salary_monthly_fixed:
 																		text,
-																	) => {
-																		setFormData(
-																			{
-																				...formData,
-																				salary_monthly_fixed:
-																					text,
-																			},
-																		);
-																		setStep2Errors(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				salary_monthly_fixed: false,
-																			}),
-																		);
-																	}}
-																	onFocus={() =>
-																		scrollToInput(
-																			salaryInputRef,
-																			1,
-																			100,
-																		)
-																	}
-																	keyboardType='numeric'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}
-																/>
-															</Input>
-														</VStack>
-													</>
+																});
+																setStep2Errors(
+																	(prev) => ({
+																		...prev,
+																		salary_monthly_fixed: false,
+																	}),
+																);
+															}}
+															onFocus={() =>
+																scrollToInput(
+																	salaryInputRef,
+																	1,
+																	100,
+																)
+															}
+															keyboardType='numeric'
+														/>
+														<Text
+															style={{
+																fontSize: 16,
+																color: palette.muted,
+															}}>
+															€
+														</Text>
+													</FormRow>
 												)}
 
 												{/* Salaire annuel fixe */}
 												{formData.salary_type ===
 													"annual_fixed" && (
-													<>
-														<VStack
-															ref={salaryInputRef}
-															space='xs'>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: step2Errors.salary_annual_fixed
-																		? isDark
-																			? Colors
-																				.dark
-																				.danger
-																			: Colors
-																				.light
-																				.danger
-																	: isDark
-																		? Colors
-																			.dark
-																			.text
-																	: Colors
-																		.light
-																		.text,
-																}}>
-																Salaire annuel
-																brut (€) *
-															</Text>
-															<Input
-																variant='outline'
-																size='md'
-																style={{
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderColor:
-																		step2Errors.salary_annual_fixed
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																			: isDark
-																				? Colors
-																					.dark
-																					.border
-																			: Colors
-																				.light
-																				.border,
-																	borderWidth:
-																		step2Errors.salary_annual_fixed
-																			? 1.5
-																			: 1,
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																<InputField
-																	placeholder='Ex: 35000'
-																	value={
-																		formData.salary_annual_fixed ||
-																		""
-																	}
-																	onChangeText={(
+													<FormRow
+														palette={palette}
+														label='Par an'
+														required
+														error={
+															step2Errors.salary_annual_fixed
+														}
+														rowRef={salaryInputRef}
+														last>
+														<RowInput
+															palette={palette}
+															placeholder='35 000'
+															value={
+																formData.salary_annual_fixed ||
+																""
+															}
+															onChangeText={(
+																text,
+															) => {
+																setFormData({
+																	...formData,
+																	salary_annual_fixed:
 																		text,
-																	) => {
-																		setFormData(
-																			{
-																				...formData,
-																				salary_annual_fixed:
-																					text,
-																			},
-																		);
-																		setStep2Errors(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				salary_annual_fixed: false,
-																			}),
-																		);
-																	}}
-																	onFocus={() =>
-																		scrollToInput(
-																			salaryInputRef,
-																			1,
-																			100,
-																		)
-																	}
-																	keyboardType='numeric'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}
-																/>
-															</Input>
-														</VStack>
-													</>
+																});
+																setStep2Errors(
+																	(prev) => ({
+																		...prev,
+																		salary_annual_fixed: false,
+																	}),
+																);
+															}}
+															onFocus={() =>
+																scrollToInput(
+																	salaryInputRef,
+																	1,
+																	100,
+																)
+															}
+															keyboardType='numeric'
+														/>
+														<Text
+															style={{
+																fontSize: 16,
+																color: palette.muted,
+															}}>
+															€
+														</Text>
+													</FormRow>
 												)}
 
 												{/* Fourchette mensuelle */}
 												{formData.salary_type ===
 													"monthly_range" && (
-													<>
-														<HStack
-															ref={salaryInputRef}
-															space='md'>
-															<VStack
-																space='xs'
+													<View ref={salaryInputRef}>
+														<FormRow
+															palette={palette}
+															label='Minimum'
+															required
+															error={
+																step2Errors.salary_monthly_min
+															}>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='2 000'
+																value={
+																	formData.salary_monthly_min ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_monthly_min:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_monthly_min: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_monthly_min
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire min.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_monthly_min
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_monthly_min
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 2000'
-																		value={
-																			formData.salary_monthly_min ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_monthly_min:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_monthly_min: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-
-															<VStack
-																space='xs'
+																€/mois
+															</Text>
+														</FormRow>
+														<FormRow
+															palette={palette}
+															label='Maximum'
+															required
+															error={
+																step2Errors.salary_monthly_max
+															}
+															last>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='2 800'
+																value={
+																	formData.salary_monthly_max ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_monthly_max:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_monthly_max: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_monthly_max
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire max.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_monthly_max
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_monthly_max
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 2800'
-																		value={
-																			formData.salary_monthly_max ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_monthly_max:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_monthly_max: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
-													</>
+																€/mois
+															</Text>
+														</FormRow>
+													</View>
 												)}
 
 												{/* Fourchette annuelle */}
 												{formData.salary_type ===
 													"annual_range" && (
-													<>
-														<HStack
-															ref={salaryInputRef}
-															space='md'>
-															<VStack
-																space='xs'
+													<View ref={salaryInputRef}>
+														<FormRow
+															palette={palette}
+															label='Minimum'
+															required
+															error={
+																step2Errors.salary_annual_min
+															}>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='30 000'
+																value={
+																	formData.salary_annual_min ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_annual_min:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_annual_min: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_annual_min
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire min.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_annual_min
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_annual_min
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 30000'
-																		value={
-																			formData.salary_annual_min ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_annual_min:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_annual_min: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-
-															<VStack
-																space='xs'
+																€/an
+															</Text>
+														</FormRow>
+														<FormRow
+															palette={palette}
+															label='Maximum'
+															required
+															error={
+																step2Errors.salary_annual_max
+															}
+															last>
+															<RowInput
+																palette={
+																	palette
+																}
+																placeholder='40 000'
+																value={
+																	formData.salary_annual_max ||
+																	""
+																}
+																onChangeText={(
+																	text,
+																) => {
+																	setFormData(
+																		{
+																			...formData,
+																			salary_annual_max:
+																				text,
+																		},
+																	);
+																	setStep2Errors(
+																		(
+																			prev,
+																		) => ({
+																			...prev,
+																			salary_annual_max: false,
+																		}),
+																	);
+																}}
+																onFocus={() =>
+																	scrollToInput(
+																		salaryInputRef,
+																		1,
+																		100,
+																	)
+																}
+																keyboardType='numeric'
+															/>
+															<Text
 																style={{
-																	flex: 1,
+																	fontSize: 16,
+																	color: palette.muted,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: step2Errors.salary_annual_max
-																			? isDark
-																				? Colors
-																					.dark
-																					.danger
-																				: Colors
-																					.light
-																					.danger
-																		: isDark
-																			? Colors
-																				.dark
-																				.text
-																		: Colors
-																			.light
-																			.text,
-																	}}>
-																	Salaire max.
-																	(€) *
-																</Text>
-																<Input
-																	variant='outline'
-																	size='md'
-																	style={{
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.cardBackground
-																				: Colors
-																						.light
-																						.cardBackground,
-																		borderColor:
-																			step2Errors.salary_annual_max
-																				? isDark
-																					? Colors
-																						.dark
-																						.danger
-																					: Colors
-																						.light
-																						.danger
-																				: isDark
-																					? Colors
-																						.dark
-																						.border
-																				: Colors
-																					.light
-																					.border,
-																		borderWidth:
-																			step2Errors.salary_annual_max
-																				? 1.5
-																				: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	<InputField
-																		placeholder='Ex: 40000'
-																		value={
-																			formData.salary_annual_max ||
-																			""
-																		}
-																		onChangeText={(
-																			text,
-																		) => {
-																			setFormData(
-																				{
-																					...formData,
-																					salary_annual_max:
-																						text,
-																				},
-																			);
-																			setStep2Errors(
-																				(prev) => ({
-																					...prev,
-																					salary_annual_max: false,
-																				}),
-																			);
-																		}}
-																		onFocus={() =>
-																			scrollToInput(
-																				salaryInputRef,
-																				1,
-																				100,
-																			)
-																		}
-																		keyboardType='numeric'
-																		style={{
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}
-																	/>
-																</Input>
-															</VStack>
-														</HStack>
-													</>
+																€/an
+															</Text>
+														</FormRow>
+													</View>
 												)}
 
 												{/* Selon profil / À négocier */}
 												{formData.salary_type ===
 													"selon_profil" && (
-													<>
-														<Box
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"flex-start",
+															gap: 12,
+															padding: 16,
+														}}>
+														<Sparkles
+															size={18}
+															color={palette.tint}
 															style={{
-																padding: 16,
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.cardBackground
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderRadius: 10,
-																borderWidth: 1,
-																borderColor:
-																	Colors.light
-																		.tint,
+																marginTop: 2,
+															}}
+														/>
+														<View
+															style={{
+																flex: 1,
+																gap: 2,
 															}}>
-															<VStack
-																space='xs'
+															<Text
 																style={{
-																	alignItems:
-																		"center",
+																	fontSize: 16,
+																	lineHeight: 21,
+																	fontFamily:
+																		"Inter_500Medium",
+																	color: palette.text,
 																}}>
-																<Text
-																	size='sm'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.tint
-																			: Colors
-																					.light
-																					.tint,
-																		fontWeight:
-																			"500",
-																		textAlign:
-																			"center",
-																	}}>
-																	💡 Le
-																	salaire sera
-																	déterminé
-																	selon le
-																	profil du
-																	candidat
-																</Text>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.tint
-																			: Colors
-																					.light
-																					.tint,
-																		textAlign:
-																			"center",
-																	}}>
-																	Cette option
-																	permet plus
-																	de
-																	flexibilité
-																	dans les
-																	négociations
-																</Text>
-															</VStack>
-														</Box>
-													</>
+																Selon le profil
+																du candidat
+															</Text>
+															<Text
+																style={{
+																	fontSize: 13,
+																	lineHeight: 18,
+																	color: palette.muted,
+																}}>
+																Le salaire sera
+																fixé avec le
+																candidat, ce qui
+																laisse plus de
+																souplesse dans
+																la négociation.
+															</Text>
+														</View>
+													</View>
 												)}
-											</VStack>
-										</Card>
+											</FormSection>
+										) : null}
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
@@ -7317,758 +4921,249 @@ const PostJob = () => {
 											padding: 20,
 											paddingBottom: 100,
 										}}>
-										{/* Permis de conduire */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={FileText}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Permis de conduire
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowDrivingLicenseSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.driving_licenses
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.driving_licenses
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.driving_licenses
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.driving_licenses
-																.length > 0
-																? `${formData.driving_licenses.length} permis sélectionné${
-																		formData
-																			.driving_licenses
-																			.length >
-																		1
-																			? "s"
-																			: ""
-																	}`
-																: "Sélectionnez les permis requis"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.driving_licenses
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.driving_licenses
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.driving_licenses.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
+										{/* Exigences : permis et langues */}
+										<FormSection
+											palette={palette}
+											title='Exigences'
+											footer={
+												<FieldNote palette={palette}>
+													Facultatif.
+												</FieldNote>
+											}>
+											<PickerRow
+												palette={palette}
+												label='Permis'
+												value={formData.driving_licenses.join(
+													", ",
 												)}
-											</VStack>
-										</Card>
-
-										{/* Langues demandées */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Users}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Langues demandées
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowLanguageSheet(
-															true,
-														)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.languages
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.languages
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.languages
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData.languages
-																.length > 0
-																? `${formData.languages.length} langue${formData.languages.length > 1 ? "s" : ""} sélectionnée${formData.languages.length > 1 ? "s" : ""}`
-																: "Sélectionnez les langues demandées"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.languages
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.languages.length >
-													0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.languages.map(
-															(code) => (
-																<Box
-																	key={code}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{code}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
-												)}
-											</VStack>
-										</Card>
+												placeholder='Aucun'
+												onPress={() =>
+													setShowDrivingLicenseSheet(
+														true,
+													)
+												}
+											/>
+											<PickerRow
+												palette={palette}
+												label='Langues'
+												value={formData.languages
+													.map(
+														(code) =>
+															LANGUAGES.find(
+																(l) =>
+																	l.code ===
+																	code,
+															)?.name || code,
+													)
+													.join(", ")}
+												placeholder='Aucune'
+												onPress={() =>
+													setShowLanguageSheet(true)
+												}
+												last
+											/>
+										</FormSection>
 
 										{/* Remboursements */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={BadgeEuro}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Remboursements
-													</Text>
-												</HStack>
-												<HStack space='sm'>
-													<VStack
-														ref={
-															reimbursementInputRef
-														}
-														style={{ flex: 1 }}>
-														<Input
-															variant='outline'
-															size='md'
+										<FormSection
+											palette={palette}
+											title='Remboursements de frais'
+											footer={
+												<FieldNote palette={palette}>
+													Transport, tenue, nuitée…
+													Ajoutez une ligne par frais
+													remboursé.
+												</FieldNote>
+											}>
+											{formData.reimbursements.map(
+												(reimbursement, index) => (
+													<View key={index}>
+														<View
 															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
+																flexDirection:
+																	"row",
+																alignItems:
+																	"center",
+																gap: 12,
+																minHeight: 48,
+																paddingHorizontal: 16,
 															}}>
-															<InputField
-																placeholder='Ex: Frais de transport'
-																value={
-																	currentReimbursement
+															<BadgeEuro
+																size={18}
+																color={
+																	palette.tint
 																}
-																onChangeText={
-																	setCurrentReimbursement
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		reimbursementInputRef,
-																		2,
+															/>
+															<Text
+																style={{
+																	flex: 1,
+																	fontSize: 16,
+																	lineHeight: 21,
+																	color: palette.text,
+																}}>
+																{reimbursement}
+															</Text>
+															<PressableScale
+																onPress={() =>
+																	removeReimbursement(
+																		index,
 																	)
 																}
+																hitSlop={10}
+																accessibilityRole='button'
+																accessibilityLabel={`Retirer ${reimbursement}`}
 																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-													</VStack>
-													<Button
-														size='md'
-														onPress={
-															addReimbursement
-														}
-														style={{
-															backgroundColor:
-																Colors.light
-																	.tint,
-														}}>
-														<ButtonIcon
-															as={Plus}
+																	width: 32,
+																	height: 32,
+																	alignItems:
+																		"center",
+																	justifyContent:
+																		"center",
+																}}>
+																<Trash2
+																	size={18}
+																	color={
+																		palette.danger
+																	}
+																/>
+															</PressableScale>
+														</View>
+														<View
 															style={{
-																color: Colors
-																	.light
-																	.cardBackground,
+																height: 1,
+																marginLeft: 46,
+																backgroundColor:
+																	palette.border,
 															}}
 														/>
-													</Button>
-												</HStack>
-												{/* Liste des remboursements */}
-												{formData.reimbursements
-													.length > 0 && (
-													<VStack
-														space='xs'
-														style={{
-															marginTop: 8,
-														}}>
-														{formData.reimbursements.map(
-															(
-																reimbursement,
-																index,
-															) => (
-																<HStack
-																	key={index}
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"center",
-																		padding: 8,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.background,
-																		borderRadius: 8,
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}>
-																		{
-																			reimbursement
-																		}
-																	</Text>
-																	<Button
-																		size='xs'
-																		variant='link'
-																		onPress={() =>
-																			removeReimbursement(
-																				index,
-																			)
-																		}>
-																		<ButtonIcon
-																			as={
-																				Trash2
-																			}
-																			size='sm'
-																			style={{
-																				color: Colors
-																					.dark
-																					.danger,
-																			}}
-																		/>
-																	</Button>
-																</HStack>
-															),
-														)}
-													</VStack>
-												)}
-											</VStack>
-										</Card>
-
-										{/* Options */}
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Timer}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Options
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
+													</View>
+												),
+											)}
+											<View
+												ref={reimbursementInputRef}
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 8,
+													paddingHorizontal: 16,
+												}}>
+												<RowInput
+													palette={palette}
+													placeholder='Ajouter un frais (ex. transport)'
+													value={currentReimbursement}
+													onChangeText={
+														setCurrentReimbursement
+													}
+													onFocus={() =>
+														scrollToInput(
+															reimbursementInputRef,
+															2,
+														)
+													}
+													returnKeyType='done'
+													onSubmitEditing={
+														addReimbursement
+													}
 												/>
-
-												{/* Panier repas */}
-												<HStack
-													space='md'
+												<PressableScale
+													onPress={addReimbursement}
+													disabled={
+														!currentReimbursement.trim()
+													}
+													accessibilityRole='button'
+													accessibilityLabel='Ajouter ce frais'
 													style={{
-														justifyContent:
-															"space-between",
+														width: 32,
+														height: 32,
+														borderRadius: 16,
 														alignItems: "center",
+														justifyContent:
+															"center",
+														backgroundColor:
+															currentReimbursement.trim()
+																? palette.tint
+																: palette.muted20,
 													}}>
-													<VStack style={{ flex: 1 }}>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-															}}>
-															Panier repas
-														</Text>
-														<Text
-															size='xs'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-															}}>
-															Panier repas fourni
-														</Text>
-													</VStack>
-													<Switch
-														value={
-															formData.packed_lunch
+													<Plus
+														size={18}
+														strokeWidth={2.5}
+														color={
+															currentReimbursement.trim()
+																? "#FFFFFF"
+																: palette.muted
 														}
-														onValueChange={(
-															value,
-														) =>
-															updateField(
-																"packed_lunch",
-																value,
-															)
-														}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.tint,
-														}}
 													/>
-												</HStack>
+												</PressableScale>
+											</View>
+										</FormSection>
 
-												{/* Hébergement */}
-												<HStack
-													space='md'
-													style={{
-														justifyContent:
-															"space-between",
-														alignItems: "center",
-													}}>
-													<VStack style={{ flex: 1 }}>
+										{/* Avantages */}
+										<FormSection
+											palette={palette}
+											title='Avantages'>
+											{[
+												{
+													field: "packed_lunch",
+													label: "Panier repas fourni",
+												},
+												{
+													field: "accommodations",
+													label: "Hébergement fourni",
+												},
+											].map((opt, idx) => (
+												<View key={opt.field}>
+													<View
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 12,
+															minHeight: 52,
+															paddingHorizontal: 16,
+														}}>
 														<Text
-															size='sm'
 															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
+																flex: 1,
+																fontSize: 16,
+																lineHeight: 21,
+																color: palette.text,
 															}}>
-															Hébergement
+															{opt.label}
 														</Text>
-														<Text
-															size='xs'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-															}}>
-															Hébergement fourni
-														</Text>
-													</VStack>
-													<Switch
-														value={
-															formData.accommodations
-														}
-														onValueChange={(
-															value,
-														) =>
-															updateField(
-																"accommodations",
+														<Switch
+															value={
+																formData[
+																	opt.field
+																]
+															}
+															onValueChange={(
 																value,
-															)
-														}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.tint,
-														}}
-													/>
-												</HStack>
-											</VStack>
-										</Card>
+															) =>
+																updateField(
+																	opt.field,
+																	value,
+																)
+															}
+															trackColor={{
+																false: palette.border,
+																true: palette.tint,
+															}}
+														/>
+													</View>
+													{idx === 0 && (
+														<View
+															style={{
+																height: 1,
+																marginLeft: 16,
+																backgroundColor:
+																	palette.border,
+															}}
+														/>
+													)}
+												</View>
+											))}
+										</FormSection>
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
@@ -8084,972 +5179,275 @@ const PostJob = () => {
 								<VStack
 									space='lg'
 									style={{ padding: 20, paddingBottom: 120 }}>
-									{/* Bannière récap */}
-									<Card
+									{/* Aperçu de l'offre */}
+									<View
 										style={{
 											padding: 16,
+											gap: 10,
 											borderRadius: 12,
 											borderWidth: 1,
-											borderColor: isDark
-												? Colors.light.tint
-												: "#bfdbfe",
+											borderColor: palette.border,
+											backgroundColor:
+												palette.cardBackground,
 										}}>
-										<HStack
-											space='sm'
-											style={{ alignItems: "center" }}>
-											<Icon
-												as={FileText}
-												size='lg'
-												style={{
-													color: Colors.light.tint,
-												}}
-											/>
-											<VStack style={{ flex: 1 }}>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-													}}>
-													Vérifiez votre annonce
-												</Text>
-												<Text
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-													}}>
-													Relisez les informations
-													avant de publier
-												</Text>
-											</VStack>
-										</HStack>
-									</Card>
+										<Text
+											style={{
+												fontSize: 13,
+												lineHeight: 18,
+												letterSpacing: 0.1,
+												fontFamily: "Inter_500Medium",
+												color: palette.muted,
+											}}>
+											Relisez votre offre avant de la
+											publier
+										</Text>
+										<Text
+											style={{
+												fontSize: 22,
+												lineHeight: 28,
+												letterSpacing: -0.4,
+												fontFamily: "Inter_700Bold",
+												color: palette.text,
+											}}>
+											{formData.title ||
+												"Offre sans titre"}
+										</Text>
+										<View
+											style={{
+												flexDirection: "row",
+												flexWrap: "wrap",
+												gap: 6,
+											}}>
+											{[
+												formData.isLastMinute && {
+													label: "Last Minute",
+													accent: "warning",
+													icon: Zap,
+												},
+												formData.contract_type && {
+													label: formData.contract_type,
+													accent: "tint",
+												},
+												formData.city && {
+													label: formData.city,
+													accent: "muted",
+													icon: MapPin,
+												},
+												formData.category && {
+													label: getCategoryLabel(
+														formData.category,
+													),
+													accent: "muted",
+												},
+											]
+												.filter(Boolean)
+												.map((chip) => (
+													<View
+														key={chip.label}
+														style={{
+															flexDirection:
+																"row",
+															alignItems:
+																"center",
+															gap: 4,
+															height: 26,
+															paddingHorizontal: 10,
+															borderRadius: 13,
+															backgroundColor:
+																palette[
+																	`${chip.accent}20`
+																],
+														}}>
+														{chip.icon && (
+															<chip.icon
+																size={12}
+																color={
+																	chip.accent ===
+																	"muted"
+																		? palette.muted
+																		: palette[
+																				chip
+																					.accent
+																			]
+																}
+															/>
+														)}
+														<Text
+															numberOfLines={1}
+															style={{
+																fontSize: 13,
+																fontFamily:
+																	"Inter_500Medium",
+																color:
+																	chip.accent ===
+																	"muted"
+																		? palette.text
+																		: palette[
+																				chip
+																					.accent
+																			],
+															}}>
+															{chip.label}
+														</Text>
+													</View>
+												))}
+										</View>
+									</View>
 
 									{/* Infos principales */}
-									<Card
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={Briefcase}
-													size='md'
-													style={{
-														color: Colors.light
-															.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Informations principales
-												</Text>
-											</HStack>
-											<Divider
-												style={{
-													backgroundColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}
-											/>
-											<VStack space='sm'>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Titre
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.title || "—"}
-													</Text>
-												</HStack>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Catégorie
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{(() => {
-															const cat =
-																CATEGORIES.find(
-																	(c) =>
-																		c.id ===
-																		formData.category,
-																);
-															return cat
-																? `${cat.acronym} - ${cat.name}`
-																: formData.category ||
-																		"—";
-														})()}
-													</Text>
-												</HStack>
-												{formData.isLastMinute && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Type
-														</Text>
-														<HStack
-															space='xs'
-															style={{
-																justifyContent:
-																	"flex-end",
-																alignItems:
-																	"center",
-															}}>
-															<Zap
-																color='#f59e0b'
-																size={12}
-															/>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: Colors
-																		.light
-																		.warning,
-																	textAlign:
-																		"right",
-																}}>
-																Last Minute
-															</Text>
-														</HStack>
-													</HStack>
-												)}
-											</VStack>
-											{formData.description ? (
-												<>
-													<Divider
-														style={{
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Description
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														{formData.description}
-													</Text>
-												</>
-											) : null}
-											{formData.missions.length > 0 && (
-												<>
-													<Divider
-														style={{
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Missions
-													</Text>
-													<VStack space='xs'>
-														{formData.missions.map(
-															(m, i) => (
-																<HStack
-																	key={i}
-																	space='xs'
-																	style={{
-																		alignItems:
-																			"flex-start",
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
-																			marginTop: 6,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.muted
-																				: Colors
-																						.light
-																						.muted,
-																		}}>
-																		{m}
-																	</Text>
-																</HStack>
-															),
-														)}
-													</VStack>
-												</>
-											)}
-											{formData.searched_profile.length >
-												0 && (
-												<>
-													<Divider
-														style={{
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-														}}
-													/>
-													<Text
-														size='xs'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Profil recherché
-													</Text>
-													<VStack space='xs'>
-														{formData.searched_profile.map(
-															(p, i) => (
-																<HStack
-																	key={i}
-																	space='xs'
-																	style={{
-																		alignItems:
-																			"flex-start",
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.success,
-																			marginTop: 6,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.muted
-																				: Colors
-																						.light
-																						.muted,
-																		}}>
-																		{p}
-																	</Text>
-																</HStack>
-															),
-														)}
-													</VStack>
-												</>
-											)}
-										</VStack>
-									</Card>
+									<FormSection
+										palette={palette}
+										title='L’offre'>
+										{renderInfoRows([
+											{
+												label: "Titre",
+												value: formData.title || "—",
+											},
+											{
+												label: "Catégorie",
+												value: (() => {
+													const cat = CATEGORIES.find(
+														(c) =>
+															c.id ===
+															formData.category,
+													);
+													return cat
+														? `${cat.acronym} - ${cat.name}`
+														: formData.category ||
+																"—";
+												})(),
+											},
+											formData.isLastMinute && {
+												label: "Type",
+												value: "Last Minute",
+												tone: "warning",
+											},
+											formData.description && {
+												label: "Description",
+												value: formData.description,
+												stacked: true,
+											},
+											formData.missions.length > 0 && {
+												label: "Missions",
+												value: formData.missions
+													.map((m) => `• ${m}`)
+													.join("\n"),
+												stacked: true,
+											},
+											formData.searched_profile.length >
+												0 && {
+												label: "Profil recherché",
+												value: formData.searched_profile
+													.map((p) => `• ${p}`)
+													.join("\n"),
+												stacked: true,
+											},
+										])}
+									</FormSection>
 
 									{/* Localisation et contrat */}
-									<Card
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={MapPin}
-													size='md'
-													style={{
-														color: Colors.light
-															.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Localisation & Contrat
-												</Text>
-											</HStack>
-											<Divider
-												style={{
-													backgroundColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}
-											/>
-											<VStack space='sm'>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Ville
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.city
-															? `${formData.postcode} ${formData.city}`
-															: "—"}
-													</Text>
-												</HStack>
-												{formData.department && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Département
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{
-																formData.department
-															}
-														</Text>
-													</HStack>
-												)}
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Contrat
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.contract_type ||
-															"—"}
-													</Text>
-												</HStack>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Temps de travail
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.work_time ||
-															"—"}
-													</Text>
-												</HStack>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Horaires
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formData.work_schedule ||
-															"—"}
-													</Text>
-												</HStack>
-												{!(
-													formData.contract_type ===
-														"CDD" &&
-													formData.date_mode ===
-														"vacations"
-												) && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Date de début
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{formData.start_date_asap
-																? "Dès que possible"
-																: formatDate(
-																		formData.start_date,
-																	)}
-														</Text>
-													</HStack>
-												)}
-												{formData.end_date && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Date de fin
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{formatDate(
-																formData.end_date,
-															)}
-														</Text>
-													</HStack>
-												)}
-												{(formData.start_time ||
-													formData.end_time) && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Horaire
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{[
-																formData.start_time
-																	? `Début : ${formData.start_time}`
-																	: null,
-																formData.end_time
-																	? `Fin : ${formData.end_time}`
-																	: null,
-															]
-																.filter(Boolean)
-																.join("  •  ")}
-														</Text>
-													</HStack>
-												)}
-												{/* Vacations — mode CDD vacations */}
-												{formData.contract_type ===
+									<FormSection
+										palette={palette}
+										title='Lieu et contrat'>
+										{renderInfoRows([
+											{
+												label: "Ville",
+												value: formData.city
+													? `${formData.postcode} ${formData.city}`
+													: "—",
+											},
+											formData.department && {
+												label: "Département",
+												value: formData.department,
+											},
+											{
+												label: "Contrat",
+												value:
+													formData.contract_type ||
+													"—",
+											},
+											{
+												label: "Temps de travail",
+												value:
+													formData.work_time || "—",
+											},
+											{
+												label: "Horaires",
+												value:
+													formData.work_schedule ||
+													"—",
+											},
+											!(
+												formData.contract_type ===
 													"CDD" &&
-													formData.date_mode ===
-														"vacations" &&
-													formData.vacations.length >
-														0 && (
-														<>
-															<Divider
-																style={{
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-																}}
-															/>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																}}>
-																Vacations
-															</Text>
-															<VStack space='xs'>
-																{formData.vacations.map(
-																	(v, i) => (
-																		<HStack
-																			key={
-																				i
-																			}
-																			style={{
-																				justifyContent:
-																					"space-between",
-																				alignItems:
-																					"flex-start",
-																			}}>
-																			<Text
-																				size='sm'
-																				style={{
-																					color: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																					flex: 0.4,
-																				}}>
-																				{`${i + 1}.`}
-																			</Text>
-																			<Text
-																				size='sm'
-																				style={{
-																					fontWeight:
-																						"600",
-																					color: isDark
-																						? Colors
-																								.dark
-																								.text
-																						: Colors
-																								.light
-																								.text,
-																					flex: 2.6,
-																					textAlign:
-																						"right",
-																				}}>
-																				{`${formatDate(v.date)}  ${v.start_time} → ${v.end_time}`}
-																			</Text>
-																		</HStack>
-																	),
-																)}
-															</VStack>
-														</>
-													)}
-											</VStack>
-										</VStack>
-									</Card>
+												formData.date_mode ===
+													"vacations"
+											) && {
+												label: "Début",
+												value: formData.start_date_asap
+													? "Dès que possible"
+													: formatDate(
+															formData.start_date,
+														),
+											},
+											formData.end_date && {
+												label: "Fin",
+												value: formatDate(
+													formData.end_date,
+												),
+											},
+											(formData.start_time ||
+												formData.end_time) && {
+												label: "Horaire",
+												value: [
+													formData.start_time
+														? `Début : ${formData.start_time}`
+														: null,
+													formData.end_time
+														? `Fin : ${formData.end_time}`
+														: null,
+												]
+													.filter(Boolean)
+													.join(" • "),
+											},
+											/* Vacations — mode CDD vacations */
+											formData.contract_type === "CDD" &&
+												formData.date_mode ===
+													"vacations" &&
+												formData.vacations.length >
+													0 && {
+													label: `Vacations (${formData.vacations.length})`,
+													value: formData.vacations
+														.map(
+															(v) =>
+																`${formatDate(v.date)}   ${v.start_time} → ${v.end_time}`,
+														)
+														.join("\n"),
+													stacked: true,
+												},
+										])}
+									</FormSection>
 
 									{/* Rémunération */}
-									<Card
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={BadgeEuro}
-													size='md'
-													style={{
-														color: Colors.light
-															.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "700",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Rémunération
-												</Text>
-											</HStack>
-											<Divider
-												style={{
-													backgroundColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}
-											/>
-											<VStack space='sm'>
-												<HStack
-													style={{
-														justifyContent:
-															"space-between",
-													}}>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															flex: 1,
-														}}>
-														Salaire
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-															flex: 2,
-															textAlign: "right",
-														}}>
-														{formatSalary(formData)}
-													</Text>
-												</HStack>
-												{(formData.weekly_hours ||
-													formData.daily_hours) && (
-													<HStack
-														style={{
-															justifyContent:
-																"space-between",
-														}}>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																flex: 1,
-															}}>
-															Heures
-														</Text>
-														<Text
-															size='sm'
-															style={{
-																fontWeight:
-																	"600",
-																color: isDark
-																	? Colors
-																			.dark
-																			.text
-																	: Colors
-																			.light
-																			.text,
-																flex: 2,
-																textAlign:
-																	"right",
-															}}>
-															{formData.work_hours_type ===
-															"jour"
-																? `${formData.daily_hours}h/jour`
-																: `${formData.weekly_hours}h/semaine`}
-														</Text>
-													</HStack>
-												)}
-											</VStack>
-										</VStack>
-									</Card>
+									<FormSection
+										palette={palette}
+										title='Rémunération'>
+										{renderInfoRows([
+											{
+												label: "Salaire",
+												value: formatSalary(formData),
+											},
+											(formData.weekly_hours ||
+												formData.daily_hours) && {
+												label: "Heures",
+												value:
+													formData.work_hours_type ===
+													"jour"
+														? `${formData.daily_hours}h/jour`
+														: `${formData.weekly_hours}h/semaine`,
+											},
+										])}
+									</FormSection>
 
 									{/* Compétences & Avantages */}
 									{(formData.cnaps_required.length > 0 ||
@@ -9061,670 +5459,66 @@ const PostJob = () => {
 										formData.reimbursements.length > 0 ||
 										formData.packed_lunch ||
 										formData.accommodations) && (
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={GraduationCap}
-														size='md'
-														style={{
-															color: Colors.light
-																.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "700",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Compétences & Avantages
-													</Text>
-												</HStack>
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-												<VStack space='sm'>
-													{formData.cnaps_required
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Cartes CNAPS
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.cnaps_required.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.diplomas_required
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Diplômes requis
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.diplomas_required.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData
-														.certifications_required
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Certifications
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.certifications_required.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.driving_licenses
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Permis
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.driving_licenses.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.languages.length >
-														0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Langues
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.languages.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{formData.reimbursements
-														.length > 0 && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-																alignItems:
-																	"flex-start",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Remboursements
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{formData.reimbursements.join(
-																	", ",
-																)}
-															</Text>
-														</HStack>
-													)}
-													{(formData.packed_lunch ||
-														formData.accommodations) && (
-														<HStack
-															style={{
-																justifyContent:
-																	"space-between",
-															}}>
-															<Text
-																size='sm'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																	flex: 1,
-																}}>
-																Avantages
-															</Text>
-															<Text
-																size='sm'
-																style={{
-																	fontWeight:
-																		"600",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																	flex: 2,
-																	textAlign:
-																		"right",
-																}}>
-																{[
-																	formData.packed_lunch &&
-																		"Panier repas",
-																	formData.accommodations &&
-																		"Hébergement",
-																]
-																	.filter(
-																		Boolean,
-																	)
-																	.join(", ")}
-															</Text>
-														</HStack>
-													)}
-												</VStack>
-											</VStack>
-										</Card>
-									)}
-									{/* Sponsoring */}
-									{!formData.isLastMinute && (
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isSponsored
-													? isDark
-														? "#92400e"
-														: "#fde68a"
-													: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													style={{
-														alignItems: "center",
-														justifyContent:
-															"space-between",
-													}}>
-													<HStack
-														space='sm'
-														style={{
-															alignItems:
-																"center",
-															flex: 1,
-														}}>
-														<Box
-															style={{
-																width: 32,
-																height: 32,
-																borderRadius: 8,
-																backgroundColor:
-																	isDark
-																		? "#451a03"
-																		: "#fefce8",
-																justifyContent:
-																	"center",
-																alignItems:
-																	"center",
-															}}>
-															<Sparkles
-																size={16}
-																color={
-																	isDark
-																		? Colors
-																				.dark
-																				.warning
-																		: Colors
-																				.light
-																				.warning
-																}
-															/>
-														</Box>
-														<VStack
-															style={{ flex: 1 }}>
-															<Text
-																size='md'
-																style={{
-																	fontWeight:
-																		"700",
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}>
-																Sponsoriser
-																l'annonce
-															</Text>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																}}>
-																Votre annonce
-																apparaîtra en
-																tête de liste
-															</Text>
-														</VStack>
-													</HStack>
-													<Switch
-														value={isSponsored}
-														onValueChange={(
-															val,
-														) => {
-															setIsSponsored(val);
-															if (!val) {
-																setSponsorshipDuration(
-																	null,
-																);
-															} else {
-																setSponsorshipDuration(
-																	"1w",
-																);
-																setTimeout(
-																	() => {
-																		scrollViewRefs.current[3]?.scrollToEnd(
-																			{
-																				animated: true,
-																			},
-																		);
-																	},
-																	150,
-																);
-															}
-														}}
-														trackColor={{
-															false: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-															true: Colors.light
-																.warning,
-														}}
-														thumbColor='#ffffff'
-													/>
-												</HStack>
-
-												{isSponsored && (
-													<>
-														<Divider
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															}}
-														/>
-														<Text
-															size='sm'
-															style={{
-																color: isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted,
-																fontWeight:
-																	"600",
-															}}>
-															Durée du sponsoring
-														</Text>
-														<HStack space='sm'>
-															{[
-																{
-																	key: "1w",
-																	label: "1 semaine",
-																	price: "7,99 €",
-																},
-																{
-																	key: "2w",
-																	label: "2 semaines",
-																	price: "13,99 €",
-																},
-																{
-																	key: "1m",
-																	label: "1 mois",
-																	price: "24,99 €",
-																},
-															].map((opt) => {
-																const active =
-																	sponsorshipDuration ===
-																	opt.key;
-																return (
-																	<TouchableOpacity
-																		key={
-																			opt.key
-																		}
-																		onPress={() =>
-																			setSponsorshipDuration(
-																				opt.key,
-																			)
-																		}
-																		activeOpacity={
-																			0.7
-																		}
-																		style={{
-																			flex: 1,
-																			paddingVertical: 10,
-																			alignItems:
-																				"center",
-																			borderRadius: 10,
-																			borderWidth: 1.5,
-																			borderColor:
-																				active
-																					? Colors
-																							.light
-																							.warning
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				active
-																					? isDark
-																						? "#451a03"
-																						: "#fefce8"
-																					: isDark
-																						? Colors
-																								.dark
-																								.background
-																						: Colors
-																								.light
-																								.background,
-																		}}>
-																		<Text
-																			size='sm'
-																			style={{
-																				fontWeight:
-																					active
-																						? "700"
-																						: "500",
-																				color: active
-																					? isDark
-																						? Colors
-																								.dark
-																								.warning
-																						: Colors
-																								.light
-																								.warning
-																					: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																			}}>
-																			{
-																				opt.label
-																			}
-																		</Text>
-																		<Text
-																			size='xs'
-																			style={{
-																				fontWeight:
-																					"700",
-																				color: active
-																					? isDark
-																						? Colors
-																								.dark
-																								.warning
-																						: Colors
-																								.light
-																								.warning
-																					: isDark
-																						? Colors
-																								.dark
-																								.muted
-																						: Colors
-																								.light
-																								.muted,
-																				marginTop: 2,
-																			}}>
-																			{
-																				opt.price
-																			}
-																		</Text>
-																	</TouchableOpacity>
-																);
-															})}
-														</HStack>
-													</>
-												)}
-											</VStack>
-										</Card>
+										<FormSection
+											palette={palette}
+											title='Exigences et avantages'>
+											{renderInfoRows([
+												formData.cnaps_required.length >
+													0 && {
+													label: "Cartes CNAPS",
+													value: formData.cnaps_required.join(
+														", ",
+													),
+												},
+												formData.diplomas_required
+													.length > 0 && {
+													label: "Diplômes",
+													value: formData.diplomas_required.join(
+														", ",
+													),
+												},
+												formData.certifications_required
+													.length > 0 && {
+													label: "Certifications",
+													value: formData.certifications_required.join(
+														", ",
+													),
+												},
+												formData.driving_licenses
+													.length > 0 && {
+													label: "Permis",
+													value: formData.driving_licenses.join(
+														", ",
+													),
+												},
+												formData.languages.length >
+													0 && {
+													label: "Langues",
+													value: formData.languages.join(
+														", ",
+													),
+												},
+												formData.reimbursements.length >
+													0 && {
+													label: "Remboursements",
+													value: formData.reimbursements.join(
+														", ",
+													),
+												},
+												(formData.packed_lunch ||
+													formData.accommodations) && {
+													label: "Avantages",
+													value: [
+														formData.packed_lunch &&
+															"Panier repas",
+														formData.accommodations &&
+															"Hébergement",
+													]
+														.filter(Boolean)
+														.join(", "),
+												},
+											])}
+										</FormSection>
 									)}
 								</VStack>
 							</ScrollView>
@@ -9732,98 +5526,72 @@ const PostJob = () => {
 					)}
 				</Box>
 
-				<Box
+				{/* Barre d'actions : Retour / Continuer / Publier */}
+				<View
 					style={{
 						position: "absolute",
 						bottom: 0,
 						left: 0,
 						right: 0,
+						flexDirection: "row",
+						gap: 12,
 						paddingHorizontal: 20,
-						paddingVertical: 16,
-						paddingBottom: 40,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16) + 8,
+						backgroundColor: palette.background,
 						borderTopWidth: 1,
-						borderTopColor: isDark
-							? Colors.dark.border
-							: Colors.light.border,
+						borderTopColor: palette.border,
 					}}>
-					<HStack space='md'>
-						{currentStep > 1 && (
-							<Button
-								variant='outline'
-								size='lg'
-								onPress={goToPreviousStep}
-								style={{
-									flex: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-								}}>
-								<ButtonIcon
-									as={ChevronLeft}
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}
-								/>
-								<ButtonText
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Précédent
-								</ButtonText>
-							</Button>
-						)}
-						<Button
-							size='lg'
-							onPress={handleNextStep}
-							isDisabled={loading}
+					{currentStep > 1 && (
+						<PressableScale
+							onPress={goToPreviousStep}
+							accessibilityRole='button'
+							accessibilityLabel='Étape précédente'
 							style={{
-								flex: 1,
-								backgroundColor:
-									currentStep === STEPS.length
-										? Colors.light.success
-										: Colors.light.tint,
+								width: 50,
+								height: 50,
+								borderRadius: 12,
+								backgroundColor: palette.muted20,
+								alignItems: "center",
+								justifyContent: "center",
 							}}>
-							{currentStep === STEPS.length ? (
-								<>
-									<ButtonIcon
-										as={Save}
-										style={{
-											color: Colors.light.cardBackground,
-										}}
-									/>
-									<ButtonText
-										style={{
-											color: Colors.light.cardBackground,
-										}}>
-										{loading ? "Publication..." : "Publier"}
-									</ButtonText>
-								</>
-							) : (
-								<>
-									<ButtonText
-										style={{
-											color: Colors.light.cardBackground,
-										}}>
-										Suivant
-									</ButtonText>
-									<ButtonIcon
-										as={ChevronRight}
-										style={{
-											color: Colors.light.cardBackground,
-										}}
-									/>
-								</>
-							)}
-						</Button>
-					</HStack>
-				</Box>
+							<ChevronLeft size={22} color={palette.text} />
+						</PressableScale>
+					)}
+					<PressableScale
+						onPress={handleNextStep}
+						disabled={loading}
+						accessibilityRole='button'
+						accessibilityState={{
+							disabled: loading,
+							busy: loading,
+						}}
+						style={{
+							flex: 1,
+							height: 50,
+							borderRadius: 12,
+							flexDirection: "row",
+							alignItems: "center",
+							justifyContent: "center",
+							gap: 6,
+							backgroundColor: palette.tint,
+							opacity: loading ? 0.6 : 1,
+						}}>
+						{loading ? <ActivityIndicator color='#FFFFFF' /> : null}
+						<Text
+							style={{
+								fontSize: 17,
+								fontFamily: "Inter_600SemiBold",
+								color: "#FFFFFF",
+							}}>
+							{currentStep === STEPS.length
+								? loading
+									? "Publication…"
+									: "Publier l’offre"
+								: "Continuer"}
+						</Text>
+					</PressableScale>
+				</View>
 
 				{/* Modal de confirmation publication */}
 				<AlertDialog
@@ -9832,1248 +5600,309 @@ const PostJob = () => {
 					<AlertDialogBackdrop />
 					<AlertDialogContent
 						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							borderRadius: 16,
+							backgroundColor: palette.cardBackground,
+							borderRadius: 20,
+							borderWidth: 1,
+							borderColor: palette.border,
+							padding: 24,
 							margin: 20,
 						}}>
-						<AlertDialogHeader style={{ paddingBottom: 8 }}>
-							<VStack
-								space='xs'
-								style={{ alignItems: "center", width: "100%" }}>
-								<Box
+						<AlertDialogHeader style={{ paddingBottom: 0 }}>
+							<View
+								style={{
+									alignItems: "center",
+									width: "100%",
+									gap: 12,
+								}}>
+								<View
 									style={{
 										width: 56,
 										height: 56,
 										borderRadius: 28,
-										backgroundColor: isDark
-											? "#064e3b"
-											: "#d1fae5",
+										backgroundColor: palette.tint20,
 										alignItems: "center",
 										justifyContent: "center",
-										marginBottom: 8,
 									}}>
-									<Icon
-										as={FileText}
-										size='xl'
-										style={{ color: Colors.light.success }}
-									/>
-								</Box>
-								<Heading
-									size='md'
+									<FileText size={26} color={palette.tint} />
+								</View>
+								<Text
 									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
+										fontSize: 20,
+										lineHeight: 25,
+										letterSpacing: -0.2,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 										textAlign: "center",
 									}}>
-									Publier l'annonce ?
-								</Heading>
-							</VStack>
+									Publier l’offre ?
+								</Text>
+							</View>
 						</AlertDialogHeader>
-						<AlertDialogBody style={{ paddingVertical: 12 }}>
+						<AlertDialogBody
+							style={{ marginTop: 8, marginBottom: 20 }}>
 							<Text
-								size='sm'
 								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
 									textAlign: "center",
-									lineHeight: 20,
 								}}>
-								Votre annonce
-								{formData.title
-									? ` "${formData.title}"`
-									: ""}{" "}
-								sera visible par tous les candidats.
-								Confirmez-vous la publication ?
+								{formData.title ? (
+									<Text
+										style={{
+											fontFamily: "Inter_600SemiBold",
+											color: palette.text,
+										}}>
+										« {formData.title} »{" "}
+									</Text>
+								) : (
+									"Votre offre "
+								)}
+								sera visible immédiatement par tous les
+								candidats.
 							</Text>
 						</AlertDialogBody>
-						<AlertDialogFooter style={{ paddingTop: 8 }}>
-							<HStack space='md' style={{ width: "100%" }}>
-								<Button
-									variant='outline'
-									size='lg'
-									style={{
-										flex: 1,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-									}}
-									onPress={() => setShowConfirmModal(false)}>
-									<ButtonText
-										style={{
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.muted,
-										}}>
-										Annuler
-									</ButtonText>
-								</Button>
-								<Button
-									size='lg'
-									style={{
-										flex: 1,
-										backgroundColor: Colors.light.success,
-									}}
-									isDisabled={loading}
+						<AlertDialogFooter style={{ paddingTop: 0 }}>
+							<View style={{ width: "100%", gap: 4 }}>
+								<PressableScale
+									disabled={loading}
 									onPress={() => {
 										setShowConfirmModal(false);
 										handleSubmit();
+									}}
+									accessibilityRole='button'
+									style={{
+										height: 50,
+										borderRadius: 12,
+										backgroundColor: palette.tint,
+										alignItems: "center",
+										justifyContent: "center",
+										opacity: loading ? 0.6 : 1,
 									}}>
-									<ButtonIcon
-										as={Save}
+									<Text
 										style={{
-											color: Colors.light.cardBackground,
-										}}
-									/>
-									<ButtonText
-										style={{
-											color: Colors.light.cardBackground,
+											fontSize: 17,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
-										{loading ? "Publication..." : "Publier"}
-									</ButtonText>
-								</Button>
-							</HStack>
+										{loading ? "Publication…" : "Publier"}
+									</Text>
+								</PressableScale>
+								<PressableScale
+									onPress={() => setShowConfirmModal(false)}
+									accessibilityRole='button'
+									style={{
+										height: 44,
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<Text
+										style={{
+											fontSize: 17,
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										Continuer à modifier
+									</Text>
+								</PressableScale>
+							</View>
 						</AlertDialogFooter>
 					</AlertDialogContent>
 				</AlertDialog>
 
 				{/* Actionsheet — Date de début */}
-				<Actionsheet
+				<DateSheet
+					palette={palette}
+					isDark={isDark}
 					isOpen={showStartDatePicker}
-					onClose={() => setShowStartDatePicker(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							paddingBottom: 32,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							space='md'
-							style={{
-								width: "100%",
-								alignItems: "center",
-								paddingTop: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 16,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Date de début
-							</Text>
-							<DateTimePicker
-								value={formData.start_date || new Date()}
-								mode='date'
-								display='spinner'
-								onChange={handleStartDateChange}
-								minimumDate={new Date()}
-								style={{ width: "100%" }}
-								textColor={
-									isDark
-										? Colors.dark.text
-										: Colors.light.text
-								}
-							/>
-							<Button
-								size='md'
-								onPress={() => setShowStartDatePicker(false)}
-								style={{
-									backgroundColor: Colors.light.tint,
-									width: "100%",
-									marginTop: 8,
-								}}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowStartDatePicker(false)}
+					title='Date de début'
+					value={formData.start_date || new Date()}
+					selected={formData.start_date}
+					onChange={handleStartDateChange}
+					minimumDate={new Date()}
+				/>
 
 				{/* Actionsheet — Date de fin */}
-				<Actionsheet
+				<DateSheet
+					palette={palette}
+					isDark={isDark}
 					isOpen={showEndDatePicker}
-					onClose={() => setShowEndDatePicker(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							paddingBottom: 32,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							space='md'
-							style={{
-								width: "100%",
-								alignItems: "center",
-								paddingTop: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 16,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Date de fin
-							</Text>
-							<DateTimePicker
-								value={
-									formData.end_date ||
-									formData.start_date ||
-									new Date()
-								}
-								mode='date'
-								display='spinner'
-								onChange={handleEndDateChange}
-								minimumDate={formData.start_date || new Date()}
-								style={{ width: "100%" }}
-								textColor={
-									isDark
-										? Colors.dark.text
-										: Colors.light.text
-								}
-							/>
-							<Button
-								size='md'
-								onPress={() => setShowEndDatePicker(false)}
-								style={{
-									backgroundColor: Colors.light.tint,
-									width: "100%",
-									marginTop: 8,
-								}}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowEndDatePicker(false)}
+					title='Date de fin'
+					value={
+						formData.end_date || formData.start_date || new Date()
+					}
+					selected={formData.end_date}
+					onChange={handleEndDateChange}
+					minimumDate={formData.start_date || new Date()}
+				/>
 
 				{/* Actionsheet — Catégorie */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showCategorySheet}
-					onClose={() => setShowCategorySheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 17,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								Catégorie du poste
-							</Text>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%" }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 60 }}>
-									{(() => {
-										const CATEGORY_GROUP_LABELS = {
-											surveillance_humaine:
-												"Surveillance humaine",
-											securite_incendie:
-												"Sécurité Incendie",
-											cynophile: "Cynophile",
-											protection_rapprochee:
-												"Protection Rapprochée",
-											transport_fonds:
-												"Transport de Fonds",
-											videosurveillance:
-												"Vidéosurveillance",
-											surete_aeroportuaire:
-												"Sûreté Aéroportuaire",
-											encadrement: "Encadrement",
-											specialisation: "Spécialisations",
-										};
-										const grouped = CATEGORIES.reduce(
-											(acc, cat) => {
-												if (!acc[cat.category])
-													acc[cat.category] = [];
-												acc[cat.category].push(cat);
-												return acc;
-											},
-											{},
-										);
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{CATEGORY_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((cat) => {
-															const isSelected =
-																formData.category ===
-																cat.id;
-															return (
-																<Pressable
-																	key={cat.id}
-																	onPress={() => {
-																		updateField(
-																			"category",
-																			cat.id,
-																		);
-																		setShowCategorySheet(
-																			false,
-																		);
-																	}}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSelected
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSelected
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSelected
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						cat.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSelected
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSelected
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					cat.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowCategorySheet(false)}
+					title='Catégorie du poste'
+					groups={groupBy(
+						CATEGORIES.map((cat) => ({
+							...cat,
+							key: cat.id,
+							badge: cat.acronym,
+							label: cat.name,
+						})),
+						CATEGORY_GROUP_LABELS,
+					)}
+					isSelected={(cat) => formData.category === cat.id}
+					onToggle={(cat) => {
+						updateField("category", cat.id);
+						setShowCategorySheet(false);
+					}}
+				/>
 
 				{/* Actionsheet — Permis de conduire */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showDrivingLicenseSheet}
-					onClose={() => setShowDrivingLicenseSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Permis de conduire
-								</Text>
-								{formData.driving_licenses.length > 0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												driving_licenses: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 16 }}>
-									{(() => {
-										const DL_GROUP_LABELS = {
-											moto: "Moto",
-											vehicule_leger: "Véhicule léger",
-											poids_lourd: "Poids lourd",
-											transport_personnes:
-												"Transport de personnes",
-										};
-										const grouped = Object.entries(
-											DRIVING_LICENSES,
-										).reduce((acc, [key, dl]) => {
-											if (!acc[dl.category])
-												acc[dl.category] = [];
-											acc[dl.category].push({
-												key,
-												...dl,
-											});
-											return acc;
-										}, {});
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{DL_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((dl) => {
-															const isSel =
-																formData.driving_licenses.includes(
-																	dl.acronym,
-																);
-															return (
-																<Pressable
-																	key={dl.key}
-																	onPress={() =>
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				driving_licenses:
-																					isSel
-																						? prev.driving_licenses.filter(
-																								(
-																									v,
-																								) =>
-																									v !==
-																									dl.acronym,
-																							)
-																						: [
-																								...prev.driving_licenses,
-																								dl.acronym,
-																							],
-																			}),
-																		)
-																	}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSel
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSel
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSel
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						dl.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSel
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSel
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					dl.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() =>
-									setShowDrivingLicenseSheet(false)
-								}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Valider
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowDrivingLicenseSheet(false)}
+					title='Permis de conduire'
+					groups={groupBy(
+						Object.entries(DRIVING_LICENSES).map(([key, dl]) => ({
+							...dl,
+							key,
+							badge: dl.acronym,
+							label: dl.name,
+						})),
+						DL_GROUP_LABELS,
+					)}
+					isSelected={(dl) =>
+						formData.driving_licenses.includes(dl.acronym)
+					}
+					onToggle={(dl) => {
+						const isSel = formData.driving_licenses.includes(
+							dl.acronym,
+						);
+						setFormData((prev) => ({
+							...prev,
+							driving_licenses: isSel
+								? prev.driving_licenses.filter(
+										(v) => v !== dl.acronym,
+									)
+								: [...prev.driving_licenses, dl.acronym],
+						}));
+					}}
+					onClear={
+						formData.driving_licenses.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										driving_licenses: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.driving_licenses.length > 0
+							? `Valider (${formData.driving_licenses.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowDrivingLicenseSheet(false)}
+				/>
 
 				{/* Actionsheet — Diplômes requis */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showDiplomaSheet}
-					onClose={() => setShowDiplomaSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Diplômes requis
-								</Text>
-								{formData.diplomas_required.length > 0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												diplomas_required: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 16 }}>
-									{(() => {
-										const DIPLOMA_GROUP_LABELS = {
-											surveillance_humaine:
-												"Surveillance humaine",
-											cynophile: "Cynophile",
-											protection_rapprochee:
-												"Protection rapprochée",
-											videoprotection: "Vidéoprotection",
-											securite_incendie:
-												"Sécurité Incendie",
-										};
-										const grouped = Object.entries(
-											DIPLOMAS,
-										).reduce((acc, [key, d]) => {
-											if (!acc[d.category])
-												acc[d.category] = [];
-											acc[d.category].push({
-												key,
-												...d,
-											});
-											return acc;
-										}, {});
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{DIPLOMA_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((d) => {
-															const isSel =
-																formData.diplomas_required.includes(
-																	d.acronym,
-																);
-															return (
-																<Pressable
-																	key={d.key}
-																	onPress={() =>
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				diplomas_required:
-																					isSel
-																						? prev.diplomas_required.filter(
-																								(
-																									v,
-																								) =>
-																									v !==
-																									d.acronym,
-																							)
-																						: [
-																								...prev.diplomas_required,
-																								d.acronym,
-																							],
-																			}),
-																		)
-																	}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSel
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSel
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSel
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						d.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSel
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSel
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					d.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() => setShowDiplomaSheet(false)}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowDiplomaSheet(false)}
+					title='Diplômes requis'
+					groups={groupBy(
+						Object.entries(DIPLOMAS).map(([key, d]) => ({
+							...d,
+							key,
+							badge: d.acronym,
+							label: d.name,
+						})),
+						DIPLOMA_GROUP_LABELS,
+					)}
+					isSelected={(d) =>
+						formData.diplomas_required.includes(d.acronym)
+					}
+					onToggle={(d) => {
+						const isSel = formData.diplomas_required.includes(
+							d.acronym,
+						);
+						setFormData((prev) => ({
+							...prev,
+							diplomas_required: isSel
+								? prev.diplomas_required.filter(
+										(v) => v !== d.acronym,
+									)
+								: [...prev.diplomas_required, d.acronym],
+						}));
+					}}
+					onClear={
+						formData.diplomas_required.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										diplomas_required: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.diplomas_required.length > 0
+							? `Valider (${formData.diplomas_required.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowDiplomaSheet(false)}
+				/>
 
 				{/* Actionsheet — Certifications requises */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showCertificationSheet}
-					onClose={() => setShowCertificationSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Certifications requises
-								</Text>
-								{formData.certifications_required.length >
-									0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												certifications_required: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='lg'
-									style={{ paddingBottom: 16 }}>
-									{(() => {
-										const CERTIF_GROUP_LABELS = {
-											secourisme: "Secourisme",
-											habilitation: "Habilitation",
-											evenementiel: "Événementiel",
-											protection_rapprochee:
-												"Protection rapprochée",
-											surete_aeroportuaire:
-												"Sûreté aéroportuaire",
-											securite_incendie:
-												"Sécurité Incendie",
-											cynophile: "Cynophile",
-										};
-										const grouped = Object.entries(
-											CERTIFICATIONS,
-										).reduce((acc, [key, c]) => {
-											if (!acc[c.category])
-												acc[c.category] = [];
-											acc[c.category].push({
-												key,
-												...c,
-											});
-											return acc;
-										}, {});
-										return Object.entries(grouped).map(
-											([groupKey, items]) => (
-												<VStack
-													key={groupKey}
-													space='sm'>
-													<Text
-														style={{
-															fontSize: 12,
-															fontWeight: "700",
-															letterSpacing: 0.8,
-															textTransform:
-																"uppercase",
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-															paddingHorizontal: 4,
-														}}>
-														{CERTIF_GROUP_LABELS[
-															groupKey
-														] || groupKey}
-													</Text>
-													<VStack space='xs'>
-														{items.map((c) => {
-															const isSel =
-																formData.certifications_required.includes(
-																	c.acronym,
-																);
-															return (
-																<Pressable
-																	key={c.key}
-																	onPress={() =>
-																		setFormData(
-																			(
-																				prev,
-																			) => ({
-																				...prev,
-																				certifications_required:
-																					isSel
-																						? prev.certifications_required.filter(
-																								(
-																									v,
-																								) =>
-																									v !==
-																									c.acronym,
-																							)
-																						: [
-																								...prev.certifications_required,
-																								c.acronym,
-																							],
-																			}),
-																		)
-																	}>
-																	<Box
-																		style={{
-																			padding: 14,
-																			borderRadius: 10,
-																			borderWidth: 2,
-																			borderColor:
-																				isSel
-																					? Colors
-																							.light
-																							.tint
-																					: isDark
-																						? Colors
-																								.dark
-																								.border
-																						: Colors
-																								.light
-																								.border,
-																			backgroundColor:
-																				isDark
-																					? Colors
-																							.dark
-																							.cardBackground
-																					: Colors
-																							.light
-																							.background,
-																		}}>
-																		<HStack
-																			space='sm'
-																			style={{
-																				alignItems:
-																					"center",
-																			}}>
-																			<Box
-																				style={{
-																					paddingHorizontal: 8,
-																					paddingVertical: 3,
-																					borderRadius: 6,
-																					backgroundColor:
-																						isSel
-																							? Colors
-																									.light
-																									.tint
-																							: isDark
-																								? Colors
-																										.dark
-																										.border
-																								: Colors
-																										.light
-																										.border,
-																				}}>
-																				<Text
-																					style={{
-																						fontSize: 11,
-																						fontWeight:
-																							"800",
-																						color: isSel
-																							? Colors
-																									.light
-																									.cardBackground
-																							: isDark
-																								? Colors
-																										.dark
-																										.muted
-																								: Colors
-																										.light
-																										.muted,
-																					}}>
-																					{
-																						c.acronym
-																					}
-																				</Text>
-																			</Box>
-																			<Text
-																				style={{
-																					flex: 1,
-																					fontSize: 14,
-																					color: isSel
-																						? Colors
-																								.light
-																								.tint
-																						: isDark
-																							? Colors
-																									.dark
-																									.text
-																							: Colors
-																									.light
-																									.text,
-																					fontWeight:
-																						isSel
-																							? "600"
-																							: "400",
-																				}}>
-																				{
-																					c.name
-																				}
-																			</Text>
-																		</HStack>
-																	</Box>
-																</Pressable>
-															);
-														})}
-													</VStack>
-												</VStack>
-											),
-										);
-									})()}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() =>
-									setShowCertificationSheet(false)
-								}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowCertificationSheet(false)}
+					title='Certifications requises'
+					groups={groupBy(
+						Object.entries(CERTIFICATIONS).map(([key, c]) => ({
+							...c,
+							key,
+							badge: c.acronym,
+							label: c.name,
+						})),
+						CERTIF_GROUP_LABELS,
+					)}
+					isSelected={(c) =>
+						formData.certifications_required.includes(c.acronym)
+					}
+					onToggle={(c) => {
+						const isSel = formData.certifications_required.includes(
+							c.acronym,
+						);
+						setFormData((prev) => ({
+							...prev,
+							certifications_required: isSel
+								? prev.certifications_required.filter(
+										(v) => v !== c.acronym,
+									)
+								: [...prev.certifications_required, c.acronym],
+						}));
+					}}
+					onClear={
+						formData.certifications_required.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										certifications_required: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.certifications_required.length > 0
+							? `Valider (${formData.certifications_required.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowCertificationSheet(false)}
+				/>
 
 				{/* Actionsheet — Cartes CNAPS requises */}
 				<Actionsheet
@@ -11280,259 +6109,64 @@ const PostJob = () => {
 				</Actionsheet>
 
 				{/* Actionsheet — Langues demandées */}
-				<Actionsheet
+				<ChoiceSheet
+					palette={palette}
 					isOpen={showLanguageSheet}
-					onClose={() => setShowLanguageSheet(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-							maxHeight: "80%",
-							paddingBottom: 32,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							style={{ width: "100%", paddingTop: 8 }}
-							space='sm'>
-							<HStack
-								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-									paddingHorizontal: 4,
-									marginBottom: 8,
-								}}>
-								<Text
-									style={{
-										fontWeight: "700",
-										fontSize: 17,
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Langues demandées
-								</Text>
-								{formData.languages.length > 0 && (
-									<Pressable
-										onPress={() =>
-											setFormData((prev) => ({
-												...prev,
-												languages: [],
-											}))
-										}>
-										<Text
-											style={{
-												fontSize: 13,
-												color: Colors.dark.danger,
-											}}>
-											Tout effacer
-										</Text>
-									</Pressable>
-								)}
-							</HStack>
-							<ScrollView
-								showsVerticalScrollIndicator={false}
-								style={{ width: "100%", maxHeight: 380 }}>
-								<VStack
-									space='xs'
-									style={{ paddingBottom: 16 }}>
-									{LANGUAGES.map((lang) => {
-										const isSel =
-											formData.languages.includes(
-												lang.code,
-											);
-										return (
-											<Pressable
-												key={lang.code}
-												onPress={() =>
-													setFormData((prev) => ({
-														...prev,
-														languages: isSel
-															? prev.languages.filter(
-																	(v) =>
-																		v !==
-																		lang.code,
-																)
-															: [
-																	...prev.languages,
-																	lang.code,
-																],
-													}))
-												}>
-												<Box
-													style={{
-														padding: 14,
-														borderRadius: 10,
-														borderWidth: 2,
-														borderColor: isSel
-															? Colors.light.tint
-															: isDark
-																? Colors.dark
-																		.border
-																: Colors.light
-																		.border,
-														backgroundColor: isDark
-															? Colors.dark
-																	.cardBackground
-															: Colors.light
-																	.background,
-													}}>
-													<HStack
-														space='sm'
-														style={{
-															alignItems:
-																"center",
-														}}>
-														<Box
-															style={{
-																paddingHorizontal: 8,
-																paddingVertical: 3,
-																borderRadius: 6,
-																backgroundColor:
-																	isSel
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.border
-																			: Colors
-																					.light
-																					.border,
-															}}>
-															<Text
-																style={{
-																	fontSize: 11,
-																	fontWeight:
-																		"800",
-																	color: isSel
-																		? Colors
-																				.light
-																				.cardBackground
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																}}>
-																{lang.code}
-															</Text>
-														</Box>
-														<Text
-															style={{
-																flex: 1,
-																fontSize: 14,
-																color: isSel
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																fontWeight:
-																	isSel
-																		? "600"
-																		: "400",
-															}}>
-															{lang.name}
-														</Text>
-													</HStack>
-												</Box>
-											</Pressable>
-										);
-									})}
-								</VStack>
-							</ScrollView>
-							<Button
-								style={{
-									backgroundColor: Colors.light.tint,
-									marginTop: 8,
-								}}
-								onPress={() => setShowLanguageSheet(false)}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Valider
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowLanguageSheet(false)}
+					title='Langues demandées'
+					groups={[
+						{
+							key: "langues",
+							label: null,
+							items: LANGUAGES.map((lang) => ({
+								...lang,
+								key: lang.code,
+								badge: lang.code,
+								label: lang.name,
+							})),
+						},
+					]}
+					isSelected={(lang) =>
+						formData.languages.includes(lang.code)
+					}
+					onToggle={(lang) => {
+						const isSel = formData.languages.includes(lang.code);
+						setFormData((prev) => ({
+							...prev,
+							languages: isSel
+								? prev.languages.filter((v) => v !== lang.code)
+								: [...prev.languages, lang.code],
+						}));
+					}}
+					onClear={
+						formData.languages.length > 0
+							? () =>
+									setFormData((prev) => ({
+										...prev,
+										languages: [],
+									}))
+							: undefined
+					}
+					confirmLabel={
+						formData.languages.length > 0
+							? `Valider (${formData.languages.length})`
+							: "Valider"
+					}
+					onConfirm={() => setShowLanguageSheet(false)}
+				/>
 
 				{/* Actionsheet — Date vacation */}
-				<Actionsheet
+				<DateSheet
+					palette={palette}
+					isDark={isDark}
 					isOpen={showVacationDatePicker}
-					onClose={() => setShowVacationDatePicker(false)}>
-					<ActionsheetBackdrop />
-					<ActionsheetContent
-						style={{
-							paddingBottom: 32,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.cardBackground,
-						}}>
-						<ActionsheetDragIndicatorWrapper>
-							<ActionsheetDragIndicator />
-						</ActionsheetDragIndicatorWrapper>
-						<VStack
-							space='md'
-							style={{
-								width: "100%",
-								alignItems: "center",
-								paddingTop: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "600",
-									fontSize: 16,
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Date de la vacation
-							</Text>
-							<DateTimePicker
-								value={currentVacation.date || new Date()}
-								mode='date'
-								display='spinner'
-								onChange={handleVacationDateChange}
-								minimumDate={new Date()}
-								style={{ width: "100%" }}
-								textColor={
-									isDark
-										? Colors.dark.text
-										: Colors.light.text
-								}
-							/>
-							<Button
-								size='md'
-								onPress={() => setShowVacationDatePicker(false)}
-								style={{
-									backgroundColor: Colors.light.tint,
-									width: "100%",
-									marginTop: 8,
-								}}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Confirmer
-								</ButtonText>
-							</Button>
-						</VStack>
-					</ActionsheetContent>
-				</Actionsheet>
+					onClose={() => setShowVacationDatePicker(false)}
+					title='Date de la vacation'
+					value={currentVacation.date || new Date()}
+					selected={currentVacation.date}
+					onChange={handleVacationDateChange}
+					minimumDate={new Date()}
+				/>
 
 				{numericKeyboardVisible && keyboardHeight > 0 && (
 					<View

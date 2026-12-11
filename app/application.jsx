@@ -3,21 +3,24 @@ import {
 	View,
 	StyleSheet,
 	ScrollView,
-	Animated,
-	Easing,
 	Platform,
 	Keyboard,
 	KeyboardAvoidingView,
 	TouchableOpacity,
+	Pressable as RNPressable,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { useFocusEffect, useNavigation } from "@react-navigation/native";
-import { useRouter, useLocalSearchParams } from "expo-router";
+import {
+	useRouter,
+	useLocalSearchParams,
+	useFocusEffect,
+	useNavigation,
+} from "expo-router";
 
 import { createSupabaseClient } from "@/lib/supabase";
 
 import { Box } from "@/components/ui/box";
-import { Card } from "@/components/ui/card";
 import { Pressable } from "@/components/ui/pressable";
 import { Heading } from "@/components/ui/heading";
 import {
@@ -27,20 +30,9 @@ import {
 } from "@/components/ui/avatar";
 import { HStack } from "@/components/ui/hstack";
 import { VStack } from "@/components/ui/vstack";
-import { Center } from "@/components/ui/center";
-import { Divider } from "@/components/ui/divider";
 import { Text } from "@/components/ui/text";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
 import { Icon } from "@/components/ui/icon";
-import {
-	Modal,
-	ModalBackdrop,
-	ModalContent,
-	ModalHeader,
-	ModalCloseButton,
-	ModalBody,
-	ModalFooter,
-} from "@/components/ui/modal";
+import { Modal, ModalBackdrop, ModalContent } from "@/components/ui/modal";
 import {
 	Actionsheet,
 	ActionsheetBackdrop,
@@ -48,37 +40,27 @@ import {
 	ActionsheetDragIndicatorWrapper,
 	ActionsheetDragIndicator,
 } from "@/components/ui/actionsheet";
-import { Spinner } from "@/components/ui/spinner";
 import { Input, InputField } from "@/components/ui/input";
 import { Textarea, TextareaInput } from "@/components/ui/textarea";
 
 import MessageThread from "@/components/MessageThread";
 
 import {
-	Bookmark,
-	BookmarkCheck,
 	Check,
 	Hourglass,
 	X,
-	CircleSlash,
 	MapPin,
-	CalendarClock,
 	CheckCircle,
 	XCircle,
 	FileCheck,
-	CircleCheckIcon,
-	MessageCircle,
 	FileText,
 	ChevronRight,
-	User,
-	Briefcase,
-	IdCard,
-	Building2,
-	BadgeEuro,
-	Clock,
 	AlertTriangle,
 	MessagesSquare,
 	ShieldCheck,
+	Send,
+	UserCheck,
+	PenLine,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -98,8 +80,8 @@ import { getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
 import Colors from "@/constants/Colors";
 
-import JobCard from "@/components/JobCard";
-import { width } from "dom-helpers";
+import PressableScale from "@/components/PressableScale";
+import { Skeleton } from "@/components/HomeSection";
 
 const STATUS_ORDER = [
 	"applied",
@@ -179,6 +161,265 @@ const STATUS_CONFIG = {
 	},
 };
 
+// Couleur sémantique (token) associée à chaque statut, pour l'affichage
+const STATUS_ACCENT = {
+	applied: "tint",
+	selected: "info",
+	contract_sent: "warning",
+	contract_signed_candidate: "success",
+	contract_signed_pro: "success",
+	confirmed: "success",
+	rejected: "danger",
+};
+
+const STATUS_ICON = {
+	applied: Send,
+	selected: UserCheck,
+	contract_sent: FileText,
+	contract_signed_candidate: PenLine,
+	contract_signed_pro: CheckCircle,
+	confirmed: CheckCircle,
+	rejected: XCircle,
+};
+
+/** Titre de groupe en petites capitales, au-dessus d'une liste groupée. */
+const GroupLabel = ({ palette, children }) => (
+	<Text
+		accessibilityRole='header'
+		style={{
+			fontSize: 13,
+			lineHeight: 18,
+			letterSpacing: 0.2,
+			fontFamily: "Inter_600SemiBold",
+			color: palette.muted,
+			textTransform: "uppercase",
+			marginLeft: 4,
+			marginBottom: 8,
+		}}>
+		{children}
+	</Text>
+);
+
+const groupCard = (palette) => ({
+	backgroundColor: palette.cardBackground,
+	borderRadius: 12,
+	borderWidth: 1,
+	borderColor: palette.border,
+	overflow: "hidden",
+});
+
+/**
+ * Ligne de liste groupée : visuel à gauche (pastille d'icône ou avatar),
+ * titre, sous-titre, compteur optionnel et chevron. Surlignage au toucher.
+ */
+const LinkRow = ({
+	palette,
+	icon: IconCmp,
+	accent = "tint",
+	leading,
+	title,
+	subtitle,
+	badge,
+	onPress,
+	last,
+}) => (
+	<RNPressable
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={[
+			title,
+			subtitle,
+			badge ? `${badge} non lu${badge > 1 ? "s" : ""}` : null,
+		]
+			.filter(Boolean)
+			.join(", ")}
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			{leading || (
+				<View
+					style={{
+						width: 32,
+						height: 32,
+						borderRadius: 8,
+						backgroundColor: palette[`${accent}20`],
+						alignItems: "center",
+						justifyContent: "center",
+					}}>
+					<IconCmp size={17} color={palette[accent]} />
+				</View>
+			)}
+			<View style={{ flex: 1, gap: 1 }}>
+				<Text
+					numberOfLines={1}
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						fontFamily: "Inter_500Medium",
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
+				{subtitle ? (
+					<Text
+						numberOfLines={1}
+						style={{
+							fontSize: 13,
+							lineHeight: 18,
+							color: palette.muted,
+						}}>
+						{subtitle}
+					</Text>
+				) : null}
+			</View>
+			{badge > 0 ? (
+				<View
+					style={{
+						minWidth: 22,
+						height: 22,
+						paddingHorizontal: 7,
+						borderRadius: 11,
+						backgroundColor: palette.danger,
+						alignItems: "center",
+						justifyContent: "center",
+					}}>
+					<Text
+						style={{
+							fontSize: 12,
+							lineHeight: 16,
+							fontFamily: "Inter_700Bold",
+							color: "#FFFFFF",
+						}}>
+						{badge > 99 ? "99+" : badge}
+					</Text>
+				</View>
+			) : null}
+			<ChevronRight size={18} color={palette.muted} />
+		</View>
+		{!last && (
+			<View
+				style={{
+					height: 1,
+					marginLeft: 60,
+					backgroundColor: palette.border,
+				}}
+			/>
+		)}
+	</RNPressable>
+);
+
+/** Fenêtre de confirmation : pastille d'icône, titre, message, Annuler / Confirmer. */
+const ConfirmDialog = ({
+	palette,
+	isOpen,
+	onClose,
+	icon: IconCmp,
+	accent,
+	title,
+	message,
+	confirmLabel,
+	onConfirm,
+}) => (
+	<Modal isOpen={isOpen} onClose={onClose}>
+		<ModalBackdrop />
+		<ModalContent
+			style={{
+				maxWidth: 400,
+				backgroundColor: palette.cardBackground,
+				borderRadius: 20,
+				borderWidth: 1,
+				borderColor: palette.border,
+				padding: 24,
+			}}>
+			<View style={{ alignItems: "center", gap: 8 }}>
+				<View
+					style={{
+						width: 56,
+						height: 56,
+						borderRadius: 28,
+						backgroundColor: palette[`${accent}20`],
+						alignItems: "center",
+						justifyContent: "center",
+						marginBottom: 8,
+					}}>
+					<IconCmp size={26} color={palette[accent]} />
+				</View>
+				<Text
+					style={{
+						fontSize: 20,
+						lineHeight: 24,
+						letterSpacing: -0.2,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
+						textAlign: "center",
+					}}>
+					{title}
+				</Text>
+				<Text
+					style={{
+						fontSize: 15,
+						lineHeight: 21,
+						color: palette.muted,
+						textAlign: "center",
+					}}>
+					{message}
+				</Text>
+			</View>
+			<View style={{ flexDirection: "row", gap: 12, marginTop: 24 }}>
+				<PressableScale
+					onPress={onClose}
+					accessibilityRole='button'
+					style={{
+						flex: 1,
+						height: 48,
+						borderRadius: 12,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.muted20,
+					}}>
+					<Text
+						style={{
+							fontSize: 16,
+							fontFamily: "Inter_600SemiBold",
+							color: palette.text,
+						}}>
+						Annuler
+					</Text>
+				</PressableScale>
+				<PressableScale
+					onPress={onConfirm}
+					accessibilityRole='button'
+					style={{
+						flex: 1,
+						height: 48,
+						borderRadius: 12,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette[accent],
+					}}>
+					<Text
+						numberOfLines={1}
+						style={{
+							fontSize: 16,
+							fontFamily: "Inter_600SemiBold",
+							color: "#FFFFFF",
+						}}>
+						{confirmLabel}
+					</Text>
+				</PressableScale>
+			</View>
+		</ModalContent>
+	</Modal>
+);
+
 const ApplicationScreen = () => {
 	const router = useRouter();
 	const navigation = useNavigation();
@@ -187,6 +428,7 @@ const ApplicationScreen = () => {
 	const { user, role, accessToken, userProfile } = useAuth();
 	const { isDark } = useTheme();
 	const toast = useToast();
+	const insets = useSafeAreaInsets();
 	const {
 		toggleWishlistJob,
 		getWishlistJobs,
@@ -977,1256 +1219,696 @@ const ApplicationScreen = () => {
 		return steps;
 	};
 
-	const StepCard = ({ status, date, isLast, isPending }) => {
-		const config = STATUS_CONFIG[status];
-		if (!config) return null;
-
-		const color = isPending ? STATUS_CONFIG.pending.color : config.color;
-
-		const description = isPending
-			? "Cette étape est en attente."
-			: role === "pro"
-				? config.descriptionPro
-				: config.descriptionCandidate;
-
-		return (
-			<HStack style={{ gap: 15 }}>
-				{/* Timeline */}
-				<VStack style={{ alignItems: "center", gap: 5 }}>
-					<Center
-						style={{
-							height: 30,
-							width: 30,
-							backgroundColor: color,
-							borderRadius: 15,
-						}}>
-						{!isPending && (
-							<CircleCheckIcon size={12} color='white' />
-						)}
-					</Center>
-
-					{!isLast && (
-						<Divider
-							orientation='vertical'
-							style={{
-								height: 35,
-								backgroundColor: "lightgray",
-								width: 2,
-								marginTop: 5,
-							}}
-						/>
-					)}
-				</VStack>
-
-				{/* Content */}
-				<VStack>
-					<Heading
-						size='md'
-						style={{ color: isPending ? "gray" : "#303030 " }}>
-						{config.title}
-					</Heading>
-
-					<Text
-						size='sm'
-						style={{ color: isPending ? "gray" : "#303030" }}>
-						{isPending
-							? "Cette étape est en attente."
-							: description}
-					</Text>
-
-					{!isPending && date && (
-						<HStack style={{ alignItems: "center", gap: 3 }}>
-							<CalendarClock size={10} color='gray' />
-							<Text size='xs' style={{ color: "gray" }}>
-								{formatDate(date)}
-							</Text>
-						</HStack>
-					)}
-				</VStack>
-			</HStack>
-		);
-	};
-
 	const timelineSteps = buildTimelineSteps(applicationStatus);
+
+	const palette = isDark ? Colors.dark : Colors.light;
 
 	if (isLoading) {
 		return (
-			<Box
+			<View
 				style={{
 					flex: 1,
-					justifyContent: "center",
-					alignItems: "center",
-					backgroundColor: isDark
-						? Colors.dark.background
-						: Colors.light.background,
+					backgroundColor: palette.background,
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					gap: 24,
 				}}>
-				<Spinner size='large' />
-			</Box>
+				<View style={{ ...groupCard(palette), padding: 16, gap: 14 }}>
+					<Skeleton width='70%' height={22} />
+					<View
+						style={{
+							flexDirection: "row",
+							gap: 10,
+							alignItems: "center",
+						}}>
+						<Skeleton width={32} height={32} radius={16} />
+						<Skeleton width='40%' height={14} />
+					</View>
+					<View style={{ flexDirection: "row", gap: 6 }}>
+						<Skeleton width={56} height={24} />
+						<Skeleton width={48} height={24} />
+						<Skeleton width={88} height={24} />
+					</View>
+				</View>
+				<Skeleton width='100%' height={72} radius={12} />
+				<View style={{ ...groupCard(palette), padding: 16, gap: 20 }}>
+					{[0, 1, 2].map((i) => (
+						<View key={i} style={{ flexDirection: "row", gap: 12 }}>
+							<Skeleton width={24} height={24} radius={12} />
+							<View style={{ flex: 1, gap: 6 }}>
+								<Skeleton width='50%' height={14} />
+								<Skeleton width='80%' height={12} />
+							</View>
+						</View>
+					))}
+				</View>
+			</View>
 		);
 	}
 
+	const job = application?.jobs;
+	const companyName = application?.companies?.name || job?.company_name;
+	const isVerifiedCompany =
+		application?.companies?.subscription_status === "standard_plus" ||
+		application?.companies?.subscription_status === "premium";
+	const candidateName = [
+		application?.profiles?.firstname,
+		application?.profiles?.lastname,
+	]
+		.filter(Boolean)
+		.join(" ");
+	const otherPartyName = role === "pro" ? candidateName : companyName;
+
+	const contractLabel = job?.contract_type
+		? job.contract_type.length <= 4
+			? job.contract_type.toUpperCase()
+			: job.contract_type.charAt(0).toUpperCase() +
+				job.contract_type.slice(1)
+		: null;
+	const metaTags = [
+		job?.category ? getCategoryLabel(job.category) : null,
+		contractLabel,
+		job?.work_time
+			? job.work_time.toLowerCase().includes("part")
+				? "Temps partiel"
+				: "Temps plein"
+			: null,
+	].filter(Boolean);
+	const salaryLabel = job?.salary_type ? formatSalary(job) : null;
+	const hasSalary = !!salaryLabel && salaryLabel !== "Non spécifié";
+
+	const statusConfig = STATUS_CONFIG[currentStatus];
+	const statusAccent = STATUS_ACCENT[currentStatus] || "muted";
+	const StatusIcon = STATUS_ICON[currentStatus] || Hourglass;
+	const statusMessage =
+		role === "candidat"
+			? statusConfig?.messageCandidate
+			: statusConfig?.descriptionPro;
+
+	const canMessage =
+		currentStatus !== "applied" &&
+		currentStatus !== "" &&
+		application?.companies?.subscription_status !== "standard";
+	const showContract =
+		contractGenerated || (role === "pro" && draftContractExists);
+	const contractSubtitle =
+		role === "pro"
+			? draftContractExists && !contractGenerated
+				? "Brouillon — finaliser le contrat"
+				: currentStatus === "contract_signed_pro"
+					? "Voir le contrat"
+					: "Voir et signer le contrat"
+			: currentStatus === "contract_signed_candidate" ||
+				  currentStatus === "contract_signed_pro"
+				? "Voir le contrat"
+				: "Voir et signer mon contrat";
+
+	// Actions du recruteur selon l'étape
+	let proPrimary = null;
+	if (role === "pro" && currentStatus === "applied") {
+		proPrimary = { label: "Sélectionner", onPress: () => handleSelect() };
+	} else if (role === "pro" && currentStatus === "selected") {
+		if (application?.companies?.subscription_status === "standard") {
+			proPrimary = {
+				label: "Confirmer la mission",
+				onPress: () => setShowConfirmMissionModal(true),
+			};
+		} else if (!draftContractExists && !contractGenerated) {
+			proPrimary = {
+				label: "Générer le contrat",
+				onPress: () =>
+					router.push({
+						pathname: "/contractgeneration",
+						params: { application_id: application.id },
+					}),
+			};
+		}
+	}
+	const showProActions =
+		role === "pro" &&
+		(currentStatus === "applied" || currentStatus === "selected");
+
 	return (
-		<Box
-			style={{
-				flex: 1,
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.background,
-			}}>
-			<ScrollView style={{ flex: 1 }}>
-				<VStack
-					space='lg'
-					style={{ padding: 10, paddingBottom: 30, paddingTop: 15 }}>
-					{/* Job Card */}
-					<TouchableOpacity
-						onPress={() =>
-							router.push({
-								pathname: "/job",
-								params: { id: application?.jobs?.id },
-							})
-						}>
-						<Card
-							style={{
-								padding: 20,
-								// paddingRight: 10,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
-							}}>
-							<HStack space='md' style={{ alignItems: "center" }}>
-								<VStack style={{ flex: 1 }} space='xs'>
-									<Heading
-										size='xl'
-										style={{
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}>
-										{application?.jobs?.title}
-									</Heading>
-									<VStack space='md' style={{ marginTop: 5 }}>
-										{application?.jobs?.city && (
-											<HStack
-												space='xs'
-												className='items-center'>
-												<MapPin
-													size={12}
-													color='gray'
-												/>
-												<Text
-													size='sm'
-													style={{ color: "gray" }}>
-													{application?.jobs?.city +
-														" (" +
-														application?.jobs
-															?.department_code +
-														")"}
-												</Text>
-											</HStack>
-										)}
-										<HStack>
-											<Badge
-												size='sm'
-												// variant='outline'
-												action='info'>
-												<BadgeIcon
-													as={IdCard}
-													className='mr-2'
-												/>
-												<BadgeText>
-													{getCategoryLabel(
-														application?.jobs
-															?.category,
-													)}
-												</BadgeText>
-											</Badge>
-										</HStack>
-										<HStack space='sm'>
-											{application?.jobs
-												?.contract_type && (
-												<Badge
-													size='sm'
-													variant='solid'
-													action='success'>
-													<BadgeIcon
-														as={FileText}
-														className='mr-2'
-													/>
-													<BadgeText>
-														{
-															application?.jobs
-																?.contract_type
-														}
-													</BadgeText>
-												</Badge>
-											)}
-											{application?.jobs?.work_time && (
-												<Badge
-													size='sm'
-													variant='solid'
-													action='muted'>
-													<BadgeIcon
-														as={Clock}
-														className='mr-2'
-													/>
-													<BadgeText>
-														{application?.jobs?.work_time
-															.toLowerCase()
-															.includes("part")
-															? "Temps partiel"
-															: "Temps plein"}
-													</BadgeText>
-												</Badge>
-											)}
-											{application?.jobs?.salary_type && (
-												<Badge
-													size='sm'
-													variant='solid'
-													action='warning'>
-													<BadgeIcon
-														as={BadgeEuro}
-														className='mr-2'
-													/>
-													<BadgeText>
-														{formatSalary(
-															application?.jobs,
-														)}
-													</BadgeText>
-												</Badge>
-											)}
-										</HStack>
-									</VStack>
-									{role === "candidat" && (
-										<HStack
-											space='md'
-											className='items-center mt-4'>
-											{application?.companies
-												?.logo_url && (
-												<Avatar size='md'>
-													<AvatarFallbackText>
-														{application?.companies
-															?.name ||
-															application?.jobs
-																?.company_name}
-													</AvatarFallbackText>
-													<AvatarImage
-														source={{
-															uri: application
-																?.companies
-																?.logo_url,
-														}}
-													/>
-												</Avatar>
-											)}
-											<VStack>
-												<HStack
-													space='xs'
-													style={{
-														alignItems: "center",
-													}}>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														{application?.companies
-															?.name ||
-															application?.jobs
-																?.company_name}
-													</Heading>
-													{(application?.companies
-														?.subscription_status ===
-														"standard_plus" ||
-														application?.companies
-															?.subscription_status ===
-															"premium") && (
-														<ShieldCheck
-															size={14}
-															color='#22c55e'
-														/>
-													)}
-												</HStack>
-												<Text size='sm'>
-													Nursing Assistant
-												</Text>
-											</VStack>
-										</HStack>
-									)}
-								</VStack>
-								<Icon
-									as={ChevronRight}
-									size='lg'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}
-								/>
-							</HStack>
-						</Card>
-					</TouchableOpacity>
-
-					{/* Candidat Card (si pro) */}
-					{role === "pro" && application?.profiles && (
-						<TouchableOpacity
-							onPress={() =>
-								router.push({
-									pathname: "/profile",
-									params: {
-										profile_id: application.candidate_id,
-									},
-								})
-							}
-							style={{ borderRadius: 12 }}>
-							<Card
-								style={{
-									padding: 16,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.cardBackground,
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									borderRadius: 12,
-								}}>
-								<HStack
-									style={{
-										justifyContent: "space-between",
-										alignItems: "center",
-									}}>
-									<HStack
-										space='md'
-										style={{ alignItems: "center" }}>
-										<Avatar size='md'>
-											<AvatarFallbackText>
-												{(application?.profiles
-													?.lastname || "") +
-													" " +
-													(application?.profiles
-														?.firstname || "")}
-											</AvatarFallbackText>
-											<AvatarImage
-												source={{
-													uri: application?.profiles
-														?.avatar_url,
-												}}
-											/>
-										</Avatar>
-										<VStack>
-											<Heading
-												size='md'
-												style={{
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												{(application?.profiles
-													?.lastname || "") +
-													" " +
-													(application?.profiles
-														?.firstname || "")}
-											</Heading>
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}>
-												Voir le profil du candidat
-											</Text>
-										</VStack>
-									</HStack>
-									<Icon
-										as={ChevronRight}
-										size='lg'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}
-									/>
-								</HStack>
-							</Card>
-						</TouchableOpacity>
-					)}
-
-					{/* Timeline Card */}
-					<Card
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<ScrollView
+				style={{ flex: 1 }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					paddingBottom: showProActions ? 120 : 40,
+					gap: 24,
+				}}>
+				{/* === Offre === */}
+				<PressableScale
+					onPress={() =>
+						router.push({
+							pathname: "/job",
+							params: { id: job?.id },
+						})
+					}
+					pressedScale={0.98}
+					accessibilityRole='button'
+					accessibilityLabel={[
+						job?.title,
+						companyName,
+						"Voir l'offre",
+					]
+						.filter(Boolean)
+						.join(", ")}
+					style={{ ...groupCard(palette), padding: 16, gap: 12 }}>
+					<View
 						style={{
-							padding: 20,
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							borderRadius: 12,
-							borderWidth: 1,
-							borderColor: isDark
-								? Colors.dark.border
-								: Colors.light.border,
+							flexDirection: "row",
+							alignItems: "flex-start",
+							gap: 12,
 						}}>
-						<VStack space='lg'>
-							<Heading
-								size='lg'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Suivi de la candidature
-							</Heading>
-							<VStack space='md'>
-								{timelineSteps.map((step, index) => {
-									const config = STATUS_CONFIG[step.status];
-									if (!config) return null;
+						<Text
+							accessibilityRole='header'
+							style={{
+								flex: 1,
+								fontSize: 22,
+								lineHeight: 28,
+								letterSpacing: -0.4,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
+							}}>
+							{job?.title}
+						</Text>
+						<ChevronRight
+							size={20}
+							color={palette.muted}
+							style={{ marginTop: 4 }}
+						/>
+					</View>
 
-									const isPending = step.isPending;
-									const description = isPending
-										? "Cette étape est en attente."
-										: role === "pro"
-											? config.descriptionPro
-											: config.descriptionCandidate;
-
-									return (
-										<HStack
-											key={`${step.status}-${index}`}
-											style={{ gap: 15 }}>
-											<VStack
-												style={{
-													alignItems: "center",
-													minWidth: 10,
-												}}>
-												<Box
-													style={{
-														width: 10,
-														height: 10,
-														borderRadius: 5,
-														backgroundColor:
-															isPending
-																? isDark
-																	? Colors
-																			.dark
-																			.muted
-																	: Colors
-																			.light
-																			.muted
-																: config.color,
-													}}
-												/>
-												{index !==
-													timelineSteps.length -
-														1 && (
-													<Box
-														style={{
-															width: 2,
-															flex: 1,
-															minHeight: 40,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.border
-																	: Colors
-																			.light
-																			.border,
-															marginTop: 4,
-														}}
-													/>
-												)}
-											</VStack>
-											<VStack
-												style={{
-													flex: 1,
-													paddingBottom:
-														index ===
-														timelineSteps.length - 1
-															? 0
-															: 8,
-												}}
-												space='xs'>
-												<Heading
-													size='sm'
-													style={{
-														color: isPending
-															? isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted
-															: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-													}}>
-													{config.title}
-												</Heading>
-												<Text
-													size='sm'
-													style={{
-														color: isPending
-															? isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted
-															: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-													}}>
-													{description}
-												</Text>
-												{!isPending &&
-													step.created_at && (
-														<HStack
-															space='xs'
-															style={{
-																alignItems:
-																	"center",
-															}}>
-															<Icon
-																as={
-																	CalendarClock
-																}
-																size='xs'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																}}
-															/>
-															<Text
-																size='xs'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.muted
-																		: Colors
-																				.light
-																				.muted,
-																}}>
-																{formatDate(
-																	step.created_at,
-																)}
-															</Text>
-														</HStack>
-													)}
-											</VStack>
-										</HStack>
-									);
-								})}
-							</VStack>
-						</VStack>
-					</Card>
-
-					{/* Message contextuel pour le candidat */}
-					{role === "candidat" &&
-						currentStatus !== "" &&
-						STATUS_CONFIG[currentStatus]?.messageCandidate && (
-							<Card
-								style={{
-									padding: 16,
-									backgroundColor: STATUS_CONFIG[currentStatus]?.color + "18",
-									borderRadius: 12,
-									borderWidth: 1,
-									borderColor: STATUS_CONFIG[currentStatus]?.color + "55",
-								}}>
-								<Text
-									size="sm"
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										lineHeight: 20,
-									}}>
-									{STATUS_CONFIG[currentStatus].messageCandidate}
-								</Text>
-							</Card>
-						)}
-
-					{/* Bouton Messagerie */}
-					{currentStatus !== "applied" &&
-						currentStatus !== "" &&
-						application?.companies?.subscription_status !==
-							"standard" && (
-							<TouchableOpacity
-								onPress={() => setShowMessaging(true)}
-								activeOpacity={0.75}
-								style={{
-									borderRadius: 12,
-									paddingVertical: 14,
-									paddingHorizontal: 20,
-									backgroundColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									flexDirection: "row",
-									alignItems: "center",
-									justifyContent: "center",
-									gap: 10,
-								}}>
-								<Icon
-									as={MessagesSquare}
-									size='lg'
-									style={{ color: "#ffffff" }}
-								/>
-								<Text
-									style={{
-										color: "#ffffff",
-										fontWeight: "700",
-										fontSize: 15,
-									}}>
-									Messagerie
-								</Text>
-								{unreadMessagesCount > 0 && (
-									<Box
+					{(role === "candidat" || job?.city) && (
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 10,
+							}}>
+							{role === "candidat" && (
+								<Avatar size='sm'>
+									<AvatarFallbackText>
+										{companyName || "Entreprise"}
+									</AvatarFallbackText>
+									{application?.companies?.logo_url ? (
+										<AvatarImage
+											source={{
+												uri: application.companies
+													.logo_url,
+											}}
+										/>
+									) : null}
+								</Avatar>
+							)}
+							<View style={{ flex: 1 }}>
+								{role === "candidat" && (
+									<View
 										style={{
-											backgroundColor: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-											borderRadius: 10,
-											minWidth: 20,
-											height: 20,
-											justifyContent: "center",
+											flexDirection: "row",
 											alignItems: "center",
-											paddingHorizontal: 5,
+											gap: 4,
 										}}>
 										<Text
+											numberOfLines={1}
 											style={{
-												color: "#ffffff",
-												fontSize: 11,
-												fontWeight: "bold",
+												flexShrink: 1,
+												fontSize: 15,
+												lineHeight: 20,
+												fontFamily: "Inter_500Medium",
+												color: palette.text,
 											}}>
-											{unreadMessagesCount}
+											{companyName}
 										</Text>
-									</Box>
+										{isVerifiedCompany && (
+											<ShieldCheck
+												size={14}
+												color={palette.success}
+											/>
+										)}
+									</View>
 								)}
-							</TouchableOpacity>
-						)}
+								{job?.city ? (
+									<View
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 4,
+										}}>
+										<MapPin
+											size={12}
+											color={palette.muted}
+										/>
+										<Text
+											numberOfLines={1}
+											style={{
+												fontSize: 13,
+												lineHeight: 18,
+												color: palette.muted,
+											}}>
+											{job.city}
+											{job.department_code
+												? ` (${job.department_code})`
+												: ""}
+										</Text>
+									</View>
+								) : null}
+							</View>
+						</View>
+					)}
 
-					{/* Contrat Card */}
-					{(contractGenerated ||
-						(role === "pro" && draftContractExists)) && (
-						<Card
+					{metaTags.length > 0 && (
+						<View
 							style={{
-								padding: 20,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: isDark
-									? Colors.dark.border
-									: Colors.light.border,
+								flexDirection: "row",
+								flexWrap: "wrap",
+								gap: 6,
 							}}>
-							<TouchableOpacity
+							{metaTags.map((tag) => (
+								<View
+									key={tag}
+									style={{
+										paddingHorizontal: 8,
+										paddingVertical: 4,
+										borderRadius: 6,
+										backgroundColor: palette.muted20,
+									}}>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 16,
+											fontFamily: "Inter_500Medium",
+											color: palette.text,
+										}}>
+										{tag}
+									</Text>
+								</View>
+							))}
+						</View>
+					)}
+
+					{hasSalary && (
+						<Text
+							style={{
+								paddingTop: 12,
+								borderTopWidth: 1,
+								borderTopColor: palette.border,
+								fontSize: 16,
+								lineHeight: 20,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
+							}}>
+							{salaryLabel}
+						</Text>
+					)}
+				</PressableScale>
+
+				{/* === Statut actuel === */}
+				{statusConfig?.title && (
+					<View
+						accessibilityRole='summary'
+						style={{
+							flexDirection: "row",
+							gap: 12,
+							padding: 16,
+							borderRadius: 12,
+							backgroundColor: palette[`${statusAccent}20`],
+						}}>
+						<View
+							style={{
+								width: 36,
+								height: 36,
+								borderRadius: 18,
+								backgroundColor: palette.cardBackground,
+								alignItems: "center",
+								justifyContent: "center",
+							}}>
+							<StatusIcon
+								size={18}
+								color={palette[statusAccent]}
+							/>
+						</View>
+						<View style={{ flex: 1, gap: 2 }}>
+							<Text
+								style={{
+									fontSize: 16,
+									lineHeight: 21,
+									fontFamily: "Inter_600SemiBold",
+									color: palette[statusAccent],
+								}}>
+								{statusConfig.title}
+							</Text>
+							{statusMessage ? (
+								<Text
+									style={{
+										fontSize: 14,
+										lineHeight: 20,
+										color: palette.text,
+									}}>
+									{statusMessage.replace(/\s*\n\s*/g, " ")}
+								</Text>
+							) : null}
+						</View>
+					</View>
+				)}
+
+				{/* === Candidat (côté pro) === */}
+				{role === "pro" && application?.profiles && (
+					<View>
+						<GroupLabel palette={palette}>Candidat</GroupLabel>
+						<View style={groupCard(palette)}>
+							<LinkRow
+								palette={palette}
+								leading={
+									<Avatar size='sm'>
+										<AvatarFallbackText>
+											{candidateName || "Candidat"}
+										</AvatarFallbackText>
+										{application?.profiles?.avatar_url ? (
+											<AvatarImage
+												source={{
+													uri: application.profiles
+														.avatar_url,
+												}}
+											/>
+										) : null}
+									</Avatar>
+								}
+								title={candidateName || "Candidat"}
+								subtitle='Voir le profil du candidat'
 								onPress={() =>
 									router.push({
-										pathname: "/contract",
+										pathname: "/profile",
 										params: {
-											apply_id: application.id,
-											candidate_id:
+											profile_id:
 												application.candidate_id,
-											company_id: application.company_id,
-											job_id: application.job_id,
 										},
 									})
 								}
-								activeOpacity={0.75}>
-								<HStack
-									space='md'
-									style={{
-										alignItems: "center",
-										width: "100%",
-									}}>
-									<Box
-										style={{
-											width: 48,
-											height: 48,
-											borderRadius: 24,
-											backgroundColor: isDark
-												? "#1e3a5f"
-												: "#dbeafe",
-											justifyContent: "center",
-											alignItems: "center",
-										}}>
-										<Icon
-											as={FileText}
-											size='xl'
-											style={{
-												color: isDark
-													? Colors.dark.tint
-													: Colors.light.tint,
-											}}
-										/>
-									</Box>
-									<VStack style={{ flex: 1 }} space='xs'>
-										<Text
-											size='lg'
-											style={{
-												fontWeight: "600",
-												color: isDark
-													? Colors.dark.text
-													: Colors.light.text,
-											}}>
-											Contrat de mission
-										</Text>
-										<Text
-											size='sm'
-											style={{
-												color: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-											}}>
-											{role === "pro"
-												? draftContractExists &&
-													!contractGenerated
-													? "Brouillon — finaliser le contrat"
-													: currentStatus ===
-														  "contract_signed_pro"
-														? "Voir le contrat"
-														: "Voir & signer le contrat"
-												: currentStatus ===
-															"contract_signed_candidate" ||
-													  currentStatus ===
-															"contract_signed_pro"
-													? "Voir le contrat"
-													: "Voir & signer mon contrat"}
-										</Text>
-									</VStack>
-									<Icon
-										as={ChevronRight}
-										size='lg'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}
-									/>
-								</HStack>
-							</TouchableOpacity>
-						</Card>
-					)}
+								last
+							/>
+						</View>
+					</View>
+				)}
 
-					{/* Actions pour Pro */}
-					{role === "pro" && (
-						<VStack space='sm'>
-							{currentStatus === "applied" && (
-								<>
-									<TouchableOpacity
-										onPress={() => handleSelect()}
-										activeOpacity={0.75}
-										style={{
-											borderRadius: 10,
-											paddingVertical: 13,
-											alignItems: "center",
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.tint
-												: Colors.light.tint,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-										}}>
-										<Text
-											style={{
-												fontWeight: "700",
-												fontSize: 14,
-												color: isDark
-													? Colors.dark.tint
-													: Colors.light.tint,
-											}}>
-											Sélectionner le candidat
-										</Text>
-									</TouchableOpacity>
-									<TouchableOpacity
-										onPress={() => handleReject()}
-										activeOpacity={0.75}
-										style={{
-											borderRadius: 10,
-											paddingVertical: 13,
-											alignItems: "center",
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-											backgroundColor: "transparent",
-										}}>
-										<Text
-											style={{
-												fontWeight: "700",
-												fontSize: 14,
-												color: isDark
-													? Colors.dark.danger
-													: Colors.light.danger,
-											}}>
-											Refuser la candidature
-										</Text>
-									</TouchableOpacity>
-								</>
+				{/* === Échanges : messagerie et contrat === */}
+				{(canMessage || showContract) && (
+					<View>
+						<GroupLabel palette={palette}>Échanges</GroupLabel>
+						<View style={groupCard(palette)}>
+							{canMessage && (
+								<LinkRow
+									palette={palette}
+									icon={MessagesSquare}
+									accent='tint'
+									title='Messagerie'
+									subtitle={`Discuter avec ${otherPartyName || (role === "pro" ? "le candidat" : "le recruteur")}`}
+									badge={unreadMessagesCount}
+									onPress={() => setShowMessaging(true)}
+									last={!showContract}
+								/>
 							)}
-							{currentStatus === "selected" && (
-								<>
-									{application?.companies
-										?.subscription_status === "standard" ? (
-										<TouchableOpacity
-											onPress={() =>
-												setShowConfirmMissionModal(true)
-											}
-											activeOpacity={0.75}
+							{showContract && (
+								<LinkRow
+									palette={palette}
+									icon={FileText}
+									accent='warning'
+									title='Contrat de mission'
+									subtitle={contractSubtitle}
+									onPress={() =>
+										router.push({
+											pathname: "/contract",
+											params: {
+												apply_id: application.id,
+												candidate_id:
+													application.candidate_id,
+												company_id:
+													application.company_id,
+												job_id: application.job_id,
+											},
+										})
+									}
+									last
+								/>
+							)}
+						</View>
+					</View>
+				)}
+
+				{/* === Suivi === */}
+				{timelineSteps.length > 0 && (
+					<View>
+						<GroupLabel palette={palette}>
+							Suivi de la candidature
+						</GroupLabel>
+						<View style={{ ...groupCard(palette), padding: 16 }}>
+							{timelineSteps.map((step, index) => {
+								const config = STATUS_CONFIG[step.status];
+								if (!config) return null;
+								const isPending = step.isPending;
+								const isLast =
+									index === timelineSteps.length - 1;
+								const accent =
+									STATUS_ACCENT[step.status] || "muted";
+								const description = isPending
+									? "Cette étape est en attente."
+									: role === "pro"
+										? config.descriptionPro
+										: config.descriptionCandidate;
+								return (
+									<View
+										key={`${step.status}-${index}`}
+										accessible
+										accessibilityLabel={[
+											config.title,
+											isPending ? "en attente" : null,
+											step.created_at
+												? formatDate(step.created_at)
+												: null,
+										]
+											.filter(Boolean)
+											.join(", ")}
+										style={{
+											flexDirection: "row",
+											gap: 12,
+										}}>
+										<View
 											style={{
-												borderRadius: 10,
-												paddingVertical: 13,
 												alignItems: "center",
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.tint
-													: Colors.light.tint,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
+												width: 24,
+											}}>
+											{isPending ? (
+												<View
+													style={{
+														width: 24,
+														height: 24,
+														borderRadius: 12,
+														borderWidth: 2,
+														borderStyle: "dashed",
+														borderColor:
+															palette.muted50,
+													}}
+												/>
+											) : (
+												<View
+													style={{
+														width: 24,
+														height: 24,
+														borderRadius: 12,
+														backgroundColor:
+															palette[accent],
+														alignItems: "center",
+														justifyContent:
+															"center",
+													}}>
+													{step.status ===
+													"rejected" ? (
+														<X
+															size={14}
+															color='#FFFFFF'
+															strokeWidth={3}
+														/>
+													) : (
+														<Check
+															size={14}
+															color='#FFFFFF'
+															strokeWidth={3}
+														/>
+													)}
+												</View>
+											)}
+											{!isLast && (
+												<View
+													style={{
+														flex: 1,
+														width: 2,
+														minHeight: 16,
+														marginVertical: 4,
+														borderRadius: 1,
+														backgroundColor:
+															palette.border,
+													}}
+												/>
+											)}
+										</View>
+										<View
+											style={{
+												flex: 1,
+												gap: 2,
+												paddingBottom: isLast ? 0 : 20,
 											}}>
 											<Text
 												style={{
-													fontWeight: "700",
-													fontSize: 14,
-													color: isDark
-														? Colors.dark.tint
-														: Colors.light.tint,
+													fontSize: 15,
+													lineHeight: 20,
+													fontFamily:
+														"Inter_600SemiBold",
+													color: isPending
+														? palette.muted
+														: palette.text,
 												}}>
-												Confirmer la mission
+												{config.title}
 											</Text>
-										</TouchableOpacity>
-									) : (
-										!draftContractExists &&
-										!contractGenerated && (
-											<TouchableOpacity
-												onPress={() =>
-													router.push({
-														pathname:
-															"/contractgeneration",
-														params: {
-															application_id:
-																application.id,
-														},
-													})
-												}
-												activeOpacity={0.75}
+											<Text
 												style={{
-													borderRadius: 10,
-													paddingVertical: 13,
-													alignItems: "center",
-													borderWidth: 1,
-													borderColor: isDark
-														? Colors.dark.tint
-														: Colors.light.tint,
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
+													fontSize: 14,
+													lineHeight: 20,
+													color: palette.muted,
 												}}>
+												{description?.replace(
+													/\s*\n\s*/g,
+													" ",
+												)}
+											</Text>
+											{!isPending && step.created_at && (
 												<Text
 													style={{
-														fontWeight: "700",
-														fontSize: 14,
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
+														marginTop: 2,
+														fontSize: 12,
+														lineHeight: 16,
+														letterSpacing: 0.1,
+														fontFamily:
+															"Inter_500Medium",
+														color: palette.muted,
 													}}>
-													Générer le contrat
+													{formatDate(
+														step.created_at,
+													)}
 												</Text>
-											</TouchableOpacity>
-										)
-									)}
-									<TouchableOpacity
-										onPress={() => handleReject()}
-										activeOpacity={0.75}
-										style={{
-											borderRadius: 10,
-											paddingVertical: 13,
-											alignItems: "center",
-											borderWidth: 1,
-											borderColor: isDark
-												? Colors.dark.danger
-												: Colors.light.danger,
-											backgroundColor: "transparent",
-										}}>
-										<Text
-											style={{
-												fontWeight: "700",
-												fontSize: 14,
-												color: isDark
-													? Colors.dark.danger
-													: Colors.light.danger,
-											}}>
-											Refuser la candidature
-										</Text>
-									</TouchableOpacity>
-								</>
-							)}
-						</VStack>
-					)}
-				</VStack>
+											)}
+										</View>
+									</View>
+								);
+							})}
+						</View>
+					</View>
+				)}
 			</ScrollView>
 
-			{/* Modal de confirmation pour sélectionner */}
-			<Modal
+			{/* Barre d'actions du recruteur */}
+			{showProActions && (
+				<View
+					style={{
+						position: "absolute",
+						left: 0,
+						right: 0,
+						bottom: 0,
+						flexDirection: "row",
+						gap: 12,
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16),
+						backgroundColor: palette.cardBackground,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					<PressableScale
+						onPress={() => handleReject()}
+						accessibilityRole='button'
+						accessibilityLabel='Refuser la candidature'
+						style={{
+							flex: 1,
+							height: 50,
+							borderRadius: 12,
+							alignItems: "center",
+							justifyContent: "center",
+							backgroundColor: palette.danger20,
+						}}>
+						<Text
+							style={{
+								fontSize: 16,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.danger,
+							}}>
+							Refuser
+						</Text>
+					</PressableScale>
+					{proPrimary && (
+						<PressableScale
+							onPress={proPrimary.onPress}
+							accessibilityRole='button'
+							style={{
+								flex: 2,
+								height: 50,
+								borderRadius: 12,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: palette.tint,
+							}}>
+							<Text
+								numberOfLines={1}
+								style={{
+									fontSize: 16,
+									fontFamily: "Inter_600SemiBold",
+									color: "#FFFFFF",
+								}}>
+								{proPrimary.label}
+							</Text>
+						</PressableScale>
+					)}
+				</View>
+			)}
+
+			{/* Confirmation — sélection */}
+			<ConfirmDialog
+				palette={palette}
 				isOpen={showSelectModal}
-				onClose={() => setShowSelectModal(false)}>
-				<ModalBackdrop />
-				<ModalContent
-					style={{
-						maxWidth: 400,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 16,
-						padding: 24,
-					}}>
-					<VStack space='lg' style={{ alignItems: "center" }}>
-						<Box
-							style={{
-								width: 64,
-								height: 64,
-								borderRadius: 32,
-								backgroundColor: "#dcfce7",
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Icon
-								as={CheckCircle}
-								size='2xl'
-								style={{ color: Colors.light.success }}
-							/>
-						</Box>
-						<VStack space='sm' style={{ alignItems: "center" }}>
-							<Heading
-								size='xl'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									textAlign: "center",
-								}}>
-								Confirmer la sélection
-							</Heading>
-							<Text
-								size='md'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									textAlign: "center",
-								}}>
-								Êtes-vous sûr de vouloir sélectionner ce
-								candidat pour la suite du processus de
-								recrutement ?
-							</Text>
-						</VStack>
-						<HStack
-							space='md'
-							style={{ width: "100%", marginTop: 8 }}>
-							<TouchableOpacity
-								onPress={() => setShowSelectModal(false)}
-								activeOpacity={0.75}
-								style={{
-									flex: 1,
-									paddingVertical: 11,
-									borderRadius: 10,
-									alignItems: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.cardBackground,
-								}}>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Annuler
-								</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								onPress={confirmSelect}
-								activeOpacity={0.75}
-								style={{
-									flex: 1,
-									paddingVertical: 11,
-									borderRadius: 10,
-									alignItems: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									backgroundColor: "transparent",
-								}}>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
-									}}>
-									Confirmer
-								</Text>
-							</TouchableOpacity>
-						</HStack>
-					</VStack>
-				</ModalContent>
-			</Modal>
+				onClose={() => setShowSelectModal(false)}
+				icon={UserCheck}
+				accent='tint'
+				title='Sélectionner ce candidat ?'
+				message='Le candidat sera prévenu que vous souhaitez poursuivre le recrutement avec lui.'
+				confirmLabel='Sélectionner'
+				onConfirm={confirmSelect}
+			/>
 
-			{/* Modal de confirmation de mission (standard) */}
-			<Modal
+			{/* Confirmation — mission (plan standard) */}
+			<ConfirmDialog
+				palette={palette}
 				isOpen={showConfirmMissionModal}
-				onClose={() => setShowConfirmMissionModal(false)}>
-				<ModalBackdrop />
-				<ModalContent
-					style={{
-						maxWidth: 400,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 16,
-						padding: 24,
-					}}>
-					<VStack space='lg' style={{ alignItems: "center" }}>
-						<Box
-							style={{
-								width: 64,
-								height: 64,
-								borderRadius: 32,
-								backgroundColor: "#dcfce7",
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Icon
-								as={CheckCircle}
-								size='2xl'
-								style={{ color: Colors.light.success }}
-							/>
-						</Box>
-						<VStack space='sm' style={{ alignItems: "center" }}>
-							<Heading
-								size='xl'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									textAlign: "center",
-								}}>
-								Confirmer la mission
-							</Heading>
-							<Text
-								size='md'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									textAlign: "center",
-								}}>
-								Confirmez-vous la mission pour ce candidat ?
-								Cette action est définitive.
-							</Text>
-						</VStack>
-						<HStack
-							space='md'
-							style={{ width: "100%", marginTop: 8 }}>
-							<TouchableOpacity
-								onPress={() =>
-									setShowConfirmMissionModal(false)
-								}
-								activeOpacity={0.75}
-								style={{
-									flex: 1,
-									paddingVertical: 11,
-									borderRadius: 10,
-									alignItems: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.cardBackground,
-								}}>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Annuler
-								</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								onPress={confirmMission}
-								activeOpacity={0.75}
-								style={{
-									flex: 1,
-									paddingVertical: 11,
-									borderRadius: 10,
-									alignItems: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									backgroundColor: "transparent",
-								}}>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
-									}}>
-									Confirmer
-								</Text>
-							</TouchableOpacity>
-						</HStack>
-					</VStack>
-				</ModalContent>
-			</Modal>
+				onClose={() => setShowConfirmMissionModal(false)}
+				icon={CheckCircle}
+				accent='success'
+				title='Confirmer la mission ?'
+				message='Le candidat sera prévenu que sa mission est confirmée. Cette action est définitive.'
+				confirmLabel='Confirmer'
+				onConfirm={confirmMission}
+			/>
 
-			{/* Modal de confirmation pour refuser */}
-			<Modal
+			{/* Confirmation — refus */}
+			<ConfirmDialog
+				palette={palette}
 				isOpen={showRejectModal}
-				onClose={() => setShowRejectModal(false)}>
-				<ModalBackdrop />
-				<ModalContent
-					style={{
-						maxWidth: 400,
-						backgroundColor: isDark
-							? Colors.dark.cardBackground
-							: Colors.light.cardBackground,
-						borderRadius: 16,
-						padding: 24,
-					}}>
-					<VStack space='lg' style={{ alignItems: "center" }}>
-						<Box
-							style={{
-								width: 64,
-								height: 64,
-								borderRadius: 32,
-								backgroundColor: "#fee2e2",
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Icon
-								as={XCircle}
-								size='2xl'
-								style={{ color: Colors.light.danger }}
-							/>
-						</Box>
-						<VStack space='sm' style={{ alignItems: "center" }}>
-							<Heading
-								size='xl'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									textAlign: "center",
-								}}>
-								Confirmer le refus
-							</Heading>
-							<Text
-								size='md'
-								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-									textAlign: "center",
-								}}>
-								Êtes-vous sûr de vouloir refuser cette
-								candidature ? Cette action est définitive.
-							</Text>
-						</VStack>
-						<HStack
-							space='md'
-							style={{ width: "100%", marginTop: 8 }}>
-							<TouchableOpacity
-								onPress={() => setShowRejectModal(false)}
-								activeOpacity={0.75}
-								style={{
-									flex: 1,
-									paddingVertical: 11,
-									borderRadius: 10,
-									alignItems: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.cardBackground,
-								}}>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Annuler
-								</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								onPress={confirmReject}
-								activeOpacity={0.75}
-								style={{
-									flex: 1,
-									paddingVertical: 11,
-									borderRadius: 10,
-									alignItems: "center",
-									borderWidth: 1,
-									borderColor: isDark
-										? Colors.dark.danger
-										: Colors.light.danger,
-									backgroundColor: "transparent",
-								}}>
-								<Text
-									style={{
-										fontWeight: "600",
-										fontSize: 14,
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-									}}>
-									Refuser
-								</Text>
-							</TouchableOpacity>
-						</HStack>
-					</VStack>
-				</ModalContent>
-			</Modal>
+				onClose={() => setShowRejectModal(false)}
+				icon={XCircle}
+				accent='danger'
+				title='Refuser cette candidature ?'
+				message='Le candidat sera prévenu que sa candidature n’a pas été retenue. Cette action est définitive.'
+				confirmLabel='Refuser'
+				onConfirm={confirmReject}
+			/>
 
 			{/* Actionsheet formulaire pour générer le contrat */}
 			<Actionsheet
@@ -2687,130 +2369,146 @@ const ApplicationScreen = () => {
 				</ActionsheetContent>
 			</Actionsheet>
 
-			{/* ActionSheet Messagerie */}
+			{/* Feuille de messagerie */}
 			<Actionsheet
 				isOpen={showMessaging}
 				onClose={() => setShowMessaging(false)}
 				snapPoints={[90]}>
 				<ActionsheetBackdrop />
-				<ActionsheetContent style={{ padding: 0 }}>
+				<ActionsheetContent
+					style={{
+						padding: 0,
+						borderWidth: 0,
+						backgroundColor: palette.background,
+					}}>
 					<ActionsheetDragIndicatorWrapper>
-						<ActionsheetDragIndicator />
+						<ActionsheetDragIndicator
+							style={{ backgroundColor: palette.border }}
+						/>
 					</ActionsheetDragIndicatorWrapper>
 					<KeyboardAvoidingView
 						style={{ flex: 1, width: "100%" }}
 						behavior={Platform.OS === "ios" ? "padding" : "height"}>
-						<VStack
-							className='flex-1 w-full pt-2'
-							style={{ paddingBottom: keyboardPadding }}>
-							{/* Header avec avatar et bouton fermer */}
-							<HStack
-								space='md'
-								className='items-center px-4 pb-3 border-b border-outline-200'
-								style={{ justifyContent: "space-between" }}>
-								<HStack
-									space='md'
-									style={{ alignItems: "center", flex: 1 }}>
+						<View
+							style={{
+								flex: 1,
+								width: "100%",
+								paddingBottom: keyboardPadding,
+							}}>
+							{/* En-tête : interlocuteur, présence, fermer */}
+							<View
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 12,
+									paddingHorizontal: 20,
+									paddingTop: 4,
+									paddingBottom: 12,
+									borderBottomWidth: 1,
+									borderBottomColor: palette.border,
+								}}>
+								<View>
 									<Avatar size='md'>
-										{role === "pro" ? (
-											application?.profiles
-												?.avatar_url ? (
-												<AvatarImage
-													source={{
-														uri: application
-															.profiles
-															.avatar_url,
-													}}
-												/>
-											) : (
-												<AvatarFallbackText>
-													{`${application?.profiles?.firstname} ${application?.profiles?.lastname}`}
-												</AvatarFallbackText>
-											)
-										) : application?.companies?.logo_url ? (
+										<AvatarFallbackText>
+											{otherPartyName || "?"}
+										</AvatarFallbackText>
+										{(
+											role === "pro"
+												? application?.profiles
+														?.avatar_url
+												: application?.companies
+														?.logo_url
+										) ? (
 											<AvatarImage
 												source={{
-													uri: application.companies
-														.logo_url,
+													uri:
+														role === "pro"
+															? application
+																	.profiles
+																	.avatar_url
+															: application
+																	.companies
+																	.logo_url,
 												}}
 											/>
-										) : (
-											<AvatarFallbackText>
-												{application?.companies?.name ||
-													application?.jobs
-														?.company_name}
-											</AvatarFallbackText>
-										)}
+										) : null}
 									</Avatar>
-									<VStack style={{ flex: 1 }}>
-										<HStack
-											space='xs'
-											style={{ alignItems: "center" }}>
-											<Heading
-												size='md'
-												style={{
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												{role === "pro"
-													? `${application?.profiles?.firstname} ${application?.profiles?.lastname}`
-													: application?.companies
-															?.name ||
-														application?.jobs
-															?.company_name}
-											</Heading>
-											{role !== "pro" &&
-												(application?.companies
-													?.subscription_status ===
-													"standard_plus" ||
-													application?.companies
-														?.subscription_status ===
-														"premium") && (
-													<ShieldCheck
-														size={14}
-														color='#22c55e'
-													/>
-												)}
-											{isOtherPartyOnline && (
-												<View
-													style={{
-														width: 8,
-														height: 8,
-														borderRadius: 4,
-														backgroundColor:
-															"#22c55e",
-													}}
+									{isOtherPartyOnline && (
+										<View
+											accessibilityLabel='En ligne'
+											style={{
+												position: "absolute",
+												right: -1,
+												bottom: -1,
+												width: 14,
+												height: 14,
+												borderRadius: 7,
+												borderWidth: 2,
+												borderColor:
+													palette.cardBackground,
+												backgroundColor:
+													palette.success,
+											}}
+										/>
+									)}
+								</View>
+								<View style={{ flex: 1, gap: 1 }}>
+									<View
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 4,
+										}}>
+										<Text
+											numberOfLines={1}
+											style={{
+												flexShrink: 1,
+												fontSize: 17,
+												lineHeight: 22,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.text,
+											}}>
+											{otherPartyName}
+										</Text>
+										{role !== "pro" &&
+											isVerifiedCompany && (
+												<ShieldCheck
+													size={14}
+													color={palette.success}
 												/>
 											)}
-										</HStack>
-										<Text
-											size='sm'
-											style={{
-												color: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-											}}>
-											{application?.jobs?.title}
-										</Text>
-									</VStack>
-								</HStack>
-								<Pressable
+									</View>
+									<Text
+										numberOfLines={1}
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											color: palette.muted,
+										}}>
+										{isOtherPartyTyping
+											? "En train d'écrire…"
+											: isOtherPartyOnline
+												? `En ligne · ${job?.title || ""}`
+												: job?.title}
+									</Text>
+								</View>
+								<PressableScale
 									onPress={() => setShowMessaging(false)}
+									pressedScale={0.9}
+									hitSlop={8}
+									accessibilityRole='button'
+									accessibilityLabel='Fermer'
 									style={{
-										padding: 8,
+										width: 32,
+										height: 32,
+										borderRadius: 16,
+										backgroundColor: palette.muted20,
+										justifyContent: "center",
+										alignItems: "center",
 									}}>
-									<Icon
-										as={X}
-										size='xl'
-										color={
-											isDark
-												? Colors.dark.muted
-												: Colors.light.muted
-										}
-									/>
-								</Pressable>
-							</HStack>
+									<X size={18} color={palette.text} />
+								</PressableScale>
+							</View>
 							<MessageThread
 								applyId={apply_id}
 								otherPartyName={
@@ -2824,11 +2522,11 @@ const ApplicationScreen = () => {
 									setIsOtherPartyTyping(typing)
 								}
 							/>
-						</VStack>
+						</View>
 					</KeyboardAvoidingView>
 				</ActionsheetContent>
 			</Actionsheet>
-		</Box>
+		</View>
 	);
 };
 

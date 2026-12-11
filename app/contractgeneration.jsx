@@ -1,37 +1,48 @@
 import React, { useState, useRef, useEffect } from "react";
 import {
+	View,
 	ScrollView,
 	Platform,
-	TouchableOpacity,
+	Pressable,
 	Animated,
 	Dimensions,
 	KeyboardAvoidingView,
 	Keyboard,
 	TextInput,
+	ActivityIndicator,
 } from "react-native";
-import DateTimePicker from "@react-native-community/datetimepicker";
+import DateTimePicker, {
+	DateTimePickerAndroid,
+} from "@react-native-community/datetimepicker";
 import { useRouter, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Reanimated, {
+	Easing as REasing,
+	useAnimatedStyle,
+	useReducedMotion,
+	useSharedValue,
+	withTiming,
+} from "react-native-reanimated";
 
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Icon } from "@/components/ui/icon";
-import { Divider } from "@/components/ui/divider";
-import { Input, InputField } from "@/components/ui/input";
-import { Textarea, TextareaInput } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import PressableScale from "@/components/PressableScale";
+import {
+	FormSection,
+	FormRow,
+	RowInput,
+	PickerRow,
+	FieldNote,
+	PrimaryButton,
+	SheetHeader,
+	Hairline,
+} from "@/components/FormKit";
 import {
 	AlertDialog,
 	AlertDialogBackdrop,
 	AlertDialogContent,
-	AlertDialogHeader,
-	AlertDialogBody,
-	AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
 import {
 	Actionsheet,
@@ -43,15 +54,18 @@ import {
 
 import {
 	ChevronLeft,
-	ChevronRight,
-	ChevronDown,
 	MapPin,
 	Plus,
 	Trash2,
-	CalendarDays,
 	Clock,
+	Check,
 	CheckCircle,
 	AlertCircle,
+	Info,
+	Search,
+	FileSignature,
+	FilePen,
+	Send,
 } from "lucide-react-native";
 
 import { createSupabaseClient } from "@/lib/supabase";
@@ -160,539 +174,640 @@ const scheduleRecapLabel = (formData) => {
 
 // ─── Sub-components ─────────────────────────────────────────────────────────────
 
-// Single label/value row used in the recap step
-const SummaryRow = ({ label, value, muted, textPrimary }) => {
-	if (!value) return null;
+/** Date longue pour les lignes de formulaire : « lundi 3 mars 2026 ». */
+const longDate = (date) =>
+	date
+		? date.toLocaleDateString("fr-FR", {
+				weekday: "short",
+				day: "numeric",
+				month: "long",
+				year: "numeric",
+			})
+		: "";
+
+/** Segment de la barre de progression : se remplit de gauche à droite (ease-out). */
+const ProgressSegment = ({ palette, filled }) => {
+	const reduceMotion = useReducedMotion();
+	const progress = useSharedValue(filled ? 1 : 0);
+	useEffect(() => {
+		const target = filled ? 1 : 0;
+		progress.value = reduceMotion
+			? target
+			: withTiming(target, {
+					duration: 450,
+					easing: REasing.out(REasing.cubic),
+				});
+	}, [filled, reduceMotion]);
+	const fillStyle = useAnimatedStyle(() => ({
+		width: `${progress.value * 100}%`,
+	}));
 	return (
-		<HStack style={{ justifyContent: "space-between", paddingVertical: 2 }}>
-			<Text style={{ fontSize: 13, color: muted }}>{label}</Text>
-			<Text
-				style={{
-					fontSize: 13,
-					fontWeight: "600",
-					color: textPrimary,
-					maxWidth: "55%",
-					textAlign: "right",
-				}}>
-				{value}
-			</Text>
-		</HStack>
+		<View
+			style={{
+				flex: 1,
+				height: 4,
+				borderRadius: 2,
+				overflow: "hidden",
+				backgroundColor: palette.muted20,
+			}}>
+			<Reanimated.View
+				style={[
+					{
+						height: "100%",
+						borderRadius: 2,
+						backgroundColor: palette.tint,
+					},
+					fillStyle,
+				]}
+			/>
+		</View>
 	);
 };
 
-// Titled recap card with a list of label/value rows
-const SummarySection = ({
-	title,
-	rows,
-	cardStyle,
-	tint,
-	border,
-	muted,
-	textPrimary,
+/** Contrôle segmenté iOS (type de contrat, type de lieu). */
+const Segmented = ({ palette, options, value, onChange }) => (
+	<View
+		accessibilityRole='tablist'
+		style={{
+			flexDirection: "row",
+			padding: 2,
+			borderRadius: 9,
+			backgroundColor: palette.muted20,
+		}}>
+		{options.map((opt) => {
+			const active = value === opt.value;
+			return (
+				<PressableScale
+					key={opt.value}
+					onPress={() => onChange(opt.value)}
+					pressedScale={0.97}
+					accessibilityRole='tab'
+					accessibilityState={{ selected: active }}
+					style={{
+						flex: 1,
+						height: 34,
+						borderRadius: 7,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: active
+							? palette.cardBackground
+							: "transparent",
+						borderWidth: active ? 1 : 0,
+						borderColor: palette.border,
+					}}>
+					<Text
+						numberOfLines={1}
+						style={{
+							fontSize: 14,
+							fontFamily: active
+								? "Inter_600SemiBold"
+								: "Inter_500Medium",
+							color: active ? palette.text : palette.muted,
+						}}>
+						{opt.label}
+					</Text>
+				</PressableScale>
+			);
+		})}
+	</View>
+);
+
+/**
+ * Interrupteur façon iOS : rond blanc, piste grise éteinte, violette allumée.
+ * Le rond est fixé en blanc, sinon Android le teinte avec la couleur d'accent
+ * du système (bleu) par-dessus la piste violette.
+ */
+const ThemedSwitch = ({ palette, value, onValueChange, label }) => (
+	<Switch
+		value={value}
+		onValueChange={onValueChange}
+		accessibilityLabel={label}
+		trackColor={{ false: palette.muted50, true: palette.tint }}
+		thumbColor='#FFFFFF'
+		ios_backgroundColor={palette.muted50}
+	/>
+);
+
+/** Ligne libellé + interrupteur. */
+const SwitchRow = ({
+	palette,
+	label,
+	subtitle,
+	value,
+	onValueChange,
+	last,
 }) => (
-	<Card style={{ ...cardStyle, borderWidth: 1, borderColor: border }}>
+	<View>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 52,
+				paddingHorizontal: 16,
+				paddingVertical: subtitle ? 10 : 0,
+			}}>
+			<View style={{ flex: 1, gap: 1 }}>
+				<Text
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.text,
+					}}>
+					{label}
+				</Text>
+				{subtitle ? (
+					<Text
+						style={{
+							fontSize: 13,
+							lineHeight: 18,
+							color: palette.muted,
+						}}>
+						{subtitle}
+					</Text>
+				) : null}
+			</View>
+			<ThemedSwitch
+				palette={palette}
+				value={value}
+				onValueChange={onValueChange}
+				label={label}
+			/>
+		</View>
+		{!last && <Hairline palette={palette} />}
+	</View>
+);
+
+/** Zone de texte multiligne sans bordure, dans une carte groupée. */
+const MultilineInput = ({ palette, minHeight = 110, ...props }) => (
+	<TextInput
+		multiline
+		textAlignVertical='top'
+		autoCapitalize='sentences'
+		placeholderTextColor={palette.muted}
+		style={{
+			minHeight,
+			paddingHorizontal: 16,
+			paddingTop: 14,
+			paddingBottom: 14,
+			fontSize: 16,
+			lineHeight: 22,
+			fontFamily: "Inter_400Regular",
+			color: palette.text,
+		}}
+		{...props}
+	/>
+);
+
+/** Unité affichée à droite d'un champ numérique (€/h, h, €). */
+const Unit = ({ palette, children }) => (
+	<Text style={{ fontSize: 16, lineHeight: 21, color: palette.muted }}>
+		{children}
+	</Text>
+);
+
+/** Pastille d'heure cliquable (« 08:00 » ou « Début »). */
+const TimeChip = ({ palette, value, placeholder, onPress }) => (
+	<PressableScale
+		onPress={onPress}
+		pressedScale={0.95}
+		accessibilityRole='button'
+		accessibilityLabel={`${placeholder} : ${value || "non renseignée"}`}
+		style={{
+			minWidth: 76,
+			height: 34,
+			paddingHorizontal: 12,
+			borderRadius: 8,
+			backgroundColor: value ? palette.tint20 : palette.muted20,
+			alignItems: "center",
+			justifyContent: "center",
+		}}>
 		<Text
 			style={{
-				fontSize: 12,
-				fontWeight: "700",
-				color: tint,
-				marginBottom: 10,
-				textTransform: "uppercase",
-				letterSpacing: 0.5,
+				fontSize: 15,
+				fontFamily: value ? "Inter_600SemiBold" : "Inter_500Medium",
+				color: value ? palette.tint : palette.muted,
+				fontVariant: ["tabular-nums"],
 			}}>
-			{title}
-		</Text>
-		<VStack space='sm'>
-			{rows.map(({ label, value }) => (
-				<SummaryRow
-					key={label}
-					label={label}
-					value={value}
-					muted={muted}
-					textPrimary={textPrimary}
-				/>
-			))}
-		</VStack>
-	</Card>
-);
-
-// Tappable date selector showing formatted date or placeholder
-const DatePickerButton = ({
-	value,
-	placeholder = "Sélectionner une date",
-	onPress,
-	bg,
-	border,
-	muted,
-	textPrimary,
-	style: extraStyle,
-}) => (
-	<TouchableOpacity
-		onPress={onPress}
-		activeOpacity={0.7}
-		style={{
-			backgroundColor: bg,
-			borderColor: border,
-			borderWidth: 1,
-			borderRadius: 8,
-			padding: 12,
-			flexDirection: "row",
-			alignItems: "center",
-			gap: 8,
-			...extraStyle,
-		}}>
-		<Icon as={CalendarDays} size='sm' style={{ color: muted }} />
-		<Text style={{ color: value ? textPrimary : muted }}>
-			{value ? formatDate(value) : placeholder}
-		</Text>
-	</TouchableOpacity>
-);
-
-// Tappable time selector button (flex: 1, centered text)
-const TimePickerButton = ({
-	value,
-	placeholder,
-	onPress,
-	bg,
-	border,
-	muted,
-	textPrimary,
-}) => (
-	<TouchableOpacity
-		onPress={onPress}
-		activeOpacity={0.7}
-		style={{
-			backgroundColor: bg,
-			borderColor: border,
-			borderWidth: 1,
-			borderRadius: 8,
-			padding: 10,
-			flex: 1,
-			alignItems: "center",
-		}}>
-		<Text style={{ fontSize: 13, color: value ? textPrimary : muted }}>
 			{value || placeholder}
 		</Text>
-	</TouchableOpacity>
+	</PressableScale>
 );
 
-// Clock icon + start→end time selectors in a row
+/** Plage horaire : début → fin. */
 const TimeRangePicker = ({
+	palette,
 	startValue,
 	endValue,
 	onStartPress,
 	onEndPress,
-	bg,
-	border,
-	muted,
-	textPrimary,
 }) => (
-	<HStack space='sm' style={{ alignItems: "center" }}>
-		<Icon as={Clock} size='xs' style={{ color: muted }} />
-		<TimePickerButton
+	<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+		<Clock size={15} color={palette.muted} />
+		<TimeChip
+			palette={palette}
 			value={startValue}
 			placeholder='Début'
 			onPress={onStartPress}
-			bg={bg}
-			border={border}
-			muted={muted}
-			textPrimary={textPrimary}
 		/>
-		<Text style={{ color: muted, fontWeight: "600" }}>→</Text>
-		<TimePickerButton
+		<Text style={{ fontSize: 15, color: palette.muted }}>→</Text>
+		<TimeChip
+			palette={palette}
 			value={endValue}
 			placeholder='Fin'
 			onPress={onEndPress}
-			bg={bg}
-			border={border}
-			muted={muted}
-			textPrimary={textPrimary}
 		/>
-	</HStack>
+	</View>
 );
 
-// Dropdown list of address autocomplete suggestions
-const AddressSuggestionList = ({
-	results,
-	onSelect,
-	cardBg,
-	border,
-	textPrimary,
-}) => {
-	if (!results?.length) return null;
-	return (
-		<VStack
-			style={{
-				borderRadius: 8,
-				overflow: "hidden",
-				borderWidth: 1,
-				borderColor: border,
-			}}>
-			{results.map((item, idx) => (
-				<TouchableOpacity
-					key={idx}
-					onPress={() => onSelect(item)}
-					activeOpacity={0.7}
-					style={{
-						padding: 12,
-						backgroundColor: cardBg,
-						borderBottomWidth: idx < results.length - 1 ? 1 : 0,
-						borderBottomColor: border,
-					}}>
-					<Text style={{ fontSize: 14, color: textPrimary }}>
-						{item.label}
-					</Text>
-				</TouchableOpacity>
-			))}
-		</VStack>
-	);
-};
-
-// Confirmed address badge with pin icon
-const SelectedAddressBadge = ({ address, isDark, tint }) => {
-	if (!address) return null;
-	return (
-		<HStack
-			style={{
-				padding: 12,
-				borderRadius: 8,
-				backgroundColor: isDark ? "#1e3a5f" : "#eff6ff",
-				alignItems: "center",
-				gap: 8,
-			}}>
-			<Icon as={MapPin} size='sm' style={{ color: tint }} />
-			<Text style={{ fontSize: 14, color: tint, flex: 1 }}>
-				{address.label}
-			</Text>
-		</HStack>
-	);
-};
-
-// Dashed "add" button (add vacation, add address…)
-const AddDashedButton = ({ label, onPress, border, muted }) => (
-	<TouchableOpacity
+/** Ligne d'action « + Ajouter … » en bas d'une carte groupée. */
+const AddRow = ({ palette, label, onPress }) => (
+	<Pressable
 		onPress={onPress}
-		activeOpacity={0.7}
+		accessibilityRole='button'
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 10,
+				minHeight: 52,
+				paddingHorizontal: 16,
+			}}>
+			<Plus size={20} color={palette.tint} />
+			<Text
+				style={{
+					fontSize: 16,
+					fontFamily: "Inter_500Medium",
+					color: palette.tint,
+				}}>
+				{label}
+			</Text>
+		</View>
+	</Pressable>
+);
+
+/** Champ de recherche d'adresse (loupe + saisie). */
+const SearchInput = ({ palette, trailing, ...props }) => (
+	<View
 		style={{
 			flexDirection: "row",
 			alignItems: "center",
-			justifyContent: "center",
-			gap: 8,
-			paddingVertical: 10,
-			borderRadius: 8,
-			borderWidth: 1.5,
-			borderStyle: "dashed",
-			borderColor: border,
+			gap: 10,
+			paddingHorizontal: 16,
 		}}>
-		<Icon as={Plus} size='sm' style={{ color: muted }} />
-		<Text style={{ fontSize: 13, color: muted }}>{label}</Text>
-	</TouchableOpacity>
+		<Search size={17} color={palette.muted} />
+		<RowInput palette={palette} autoCorrect={false} {...props} />
+		{trailing}
+	</View>
 );
 
-// Pill-style selector (contract type, location type…)
-const PillSelector = ({
-	options,
-	value,
-	onChange,
-	tint,
-	border,
-	textPrimary,
-	size = "md",
-}) => {
-	const ph =
-		size === "sm"
-			? { paddingHorizontal: 14, paddingVertical: 7 }
-			: { paddingHorizontal: 16, paddingVertical: 8 };
-	const fs = size === "sm" ? 12 : 13;
+/** Suggestions d'adresses, en lignes dans la carte. */
+const AddressSuggestionList = ({ palette, results, onSelect, renderBadge }) => {
+	if (!results?.length) return null;
 	return (
-		<HStack style={{ flexWrap: "wrap", gap: 8 }}>
-			{options.map(({ value: v, label }) => {
-				const active = value === v;
-				return (
-					<TouchableOpacity
-						key={v}
-						onPress={() => onChange(v)}
-						activeOpacity={0.7}
-						style={{
-							...ph,
-							borderRadius: 20,
-							borderWidth: 1.5,
-							borderColor: active ? tint : border,
-							backgroundColor: active ? tint : "transparent",
-						}}>
-						<Text
+		<View>
+			{results.map((item, idx) => (
+				<View key={idx}>
+					<Hairline palette={palette} />
+					<Pressable
+						onPress={() => onSelect(item)}
+						accessibilityRole='button'
+						accessibilityLabel={item.label}
+						style={({ pressed }) => ({
+							backgroundColor: pressed
+								? palette.muted20
+								: "transparent",
+						})}>
+						<View
 							style={{
-								fontSize: fs,
-								fontWeight: "600",
-								color: active ? "#ffffff" : textPrimary,
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 10,
+								paddingHorizontal: 16,
+								paddingVertical: 12,
 							}}>
-							{label}
-						</Text>
-					</TouchableOpacity>
-				);
-			})}
-		</HStack>
+							{renderBadge ? (
+								renderBadge(item)
+							) : (
+								<MapPin size={16} color={palette.muted} />
+							)}
+							<Text
+								style={{
+									flex: 1,
+									fontSize: 15,
+									lineHeight: 20,
+									color: palette.text,
+								}}>
+								{item.label}
+							</Text>
+						</View>
+					</Pressable>
+				</View>
+			))}
+		</View>
 	);
 };
 
-// Unified date/time picker actionsheet — replaces the 3 separate actionsheets
+/** Adresse retenue (coche verte), affichée sous le champ de recherche. */
+const SelectedAddressRow = ({ palette, address, accent = "success" }) => {
+	if (!address) return null;
+	return (
+		<View>
+			<Hairline palette={palette} />
+			<View
+				accessibilityLiveRegion='polite'
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 10,
+					paddingHorizontal: 16,
+					paddingVertical: 12,
+				}}>
+				<CheckCircle size={17} color={palette[accent]} />
+				<Text
+					style={{
+						flex: 1,
+						fontSize: 15,
+						lineHeight: 20,
+						fontFamily: "Inter_500Medium",
+						color: palette.text,
+					}}>
+					{address.label}
+				</Text>
+			</View>
+		</View>
+	);
+};
+
+/** Badge DÉP / RÉG devant une suggestion de zone. */
+const ZoneBadge = ({ palette, type }) => (
+	<View
+		style={{
+			minWidth: 38,
+			paddingHorizontal: 6,
+			height: 22,
+			borderRadius: 6,
+			alignItems: "center",
+			justifyContent: "center",
+			backgroundColor: type === "reg" ? palette.info20 : palette.tint20,
+		}}>
+		<Text
+			style={{
+				fontSize: 11,
+				fontFamily: "Inter_700Bold",
+				color: type === "reg" ? palette.info : palette.tint,
+			}}>
+			{type === "reg" ? "RÉG" : "DÉP"}
+		</Text>
+	</View>
+);
+
+/** Ligne de récapitulatif : libellé à gauche, valeur à droite (ou en dessous si stacked). */
+const InfoRow = ({ palette, label, value, stacked, last }) => (
+	<View>
+		<View
+			style={{
+				flexDirection: stacked ? "column" : "row",
+				alignItems: stacked ? "stretch" : "flex-start",
+				gap: stacked ? 4 : 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			<Text
+				style={{
+					width: stacked ? undefined : 128,
+					fontSize: stacked ? 13 : 16,
+					lineHeight: stacked ? 18 : 21,
+					color: palette.muted,
+				}}>
+				{label}
+			</Text>
+			<Text
+				style={{
+					flex: stacked ? undefined : 1,
+					textAlign: stacked ? "left" : "right",
+					fontSize: stacked ? 15 : 16,
+					lineHeight: stacked ? 22 : 21,
+					fontFamily: stacked
+						? "Inter_400Regular"
+						: "Inter_500Medium",
+					color: palette.text,
+				}}>
+				{value}
+			</Text>
+		</View>
+		{!last && <Hairline palette={palette} />}
+	</View>
+);
+
+/** Section de récapitulatif : n'affiche que les lignes renseignées. */
+const SummarySection = ({ palette, title, rows }) => {
+	const filled = rows.filter((r) => r.value);
+	if (!filled.length) return null;
+	return (
+		<FormSection palette={palette} title={title}>
+			{filled.map((r, i) => (
+				<InfoRow
+					key={r.label}
+					palette={palette}
+					label={r.label}
+					value={r.value}
+					stacked={r.stacked}
+					last={i === filled.length - 1}
+				/>
+			))}
+		</FormSection>
+	);
+};
+
+// Unified date/time picker actionsheet
 // pickerState shape: { mode: 'date'|'time', title: string, value: Date, onConfirm: (date) => void }
 const PickerActionsheet = ({
+	palette,
+	isDark,
 	pickerState,
 	onClose,
 	onChange,
 	onConfirm,
-	cardBg,
-	tint,
-	textPrimary,
 }) => (
 	<Actionsheet isOpen={pickerState !== null} onClose={onClose}>
 		<ActionsheetBackdrop />
-		<ActionsheetContent style={{ backgroundColor: cardBg }}>
+		<ActionsheetContent
+			style={{
+				backgroundColor: palette.background,
+				paddingHorizontal: 0,
+				paddingBottom: 0,
+			}}>
 			<ActionsheetDragIndicatorWrapper>
 				<ActionsheetDragIndicator />
 			</ActionsheetDragIndicatorWrapper>
-			<VStack
-				style={{ width: "100%", padding: 20, paddingBottom: 32 }}
-				space='md'>
-				<Text
-					style={{
-						fontSize: 16,
-						fontWeight: "700",
-						color: textPrimary,
-						textAlign: "center",
-					}}>
-					{pickerState?.title}
-				</Text>
-				<DateTimePicker
-					value={pickerState?.value || new Date()}
-					mode={pickerState?.mode || "date"}
-					display='spinner'
-					is24Hour
-					minuteInterval={
-						pickerState?.mode === "time" ? 5 : undefined
-					}
-					onChange={onChange}
-					style={{ width: "100%" }}
-				/>
-				<Button
+			<SheetHeader palette={palette} title={pickerState?.title} />
+			<DateTimePicker
+				value={pickerState?.value || new Date()}
+				mode={pickerState?.mode || "date"}
+				display='spinner'
+				locale='fr-FR'
+				is24Hour
+				minuteInterval={pickerState?.mode === "time" ? 5 : undefined}
+				onChange={onChange}
+				themeVariant={isDark ? "dark" : "light"}
+				textColor={palette.text}
+				style={{ width: "100%" }}
+			/>
+			<View
+				style={{
+					width: "100%",
+					paddingHorizontal: 20,
+					paddingTop: 12,
+					paddingBottom: 32,
+				}}>
+				<PrimaryButton
+					palette={palette}
+					label='Valider'
 					onPress={onConfirm}
-					style={{ backgroundColor: tint, borderRadius: 12 }}>
-					<ButtonText style={{ color: "#ffffff", fontWeight: "700" }}>
-						Confirmer
-					</ButtonText>
-				</Button>
-			</VStack>
+				/>
+			</View>
 		</ActionsheetContent>
 	</Actionsheet>
-);
-
-// Inline alert/info banner with tint colour
-const InfoBanner = ({ message, tint }) => (
-	<HStack
-		style={{
-			backgroundColor: tint + "18",
-			borderRadius: 8,
-			borderWidth: 1,
-			borderColor: tint + "40",
-			padding: 12,
-			gap: 8,
-			alignItems: "flex-start",
-			marginBottom: 12,
-		}}>
-		<Icon as={AlertCircle} size='sm' style={{ color: tint, marginTop: 1 }} />
-		<Text style={{ fontSize: 13, color: tint, flex: 1, lineHeight: 18 }}>
-			{message}
-		</Text>
-	</HStack>
-);
-
-// Weekly schedule editor — one row per day with time range pickers
-const WeekScheduleEditor = ({
-	weekSchedule,
-	onToggleDay,
-	onStartPress,
-	onEndPress,
-	bg,
-	border,
-	muted,
-	textPrimary,
-}) => (
-	<VStack space='xs'>
-		{WEEK_DAYS.map((day, idx) => (
-			<VStack key={day}>
-				{idx > 0 && (
-					<Divider style={{ marginVertical: 8, backgroundColor: border }} />
-				)}
-				<HStack
-					style={{
-						justifyContent: "space-between",
-						alignItems: "center",
-						marginBottom: weekSchedule[day].enabled ? 8 : 0,
-					}}>
-					<Text
-						style={{
-							fontSize: 13,
-							fontWeight: "600",
-							color: textPrimary,
-							width: 88,
-						}}>
-						{day}
-					</Text>
-					<Switch
-						value={weekSchedule[day].enabled}
-						onValueChange={(v) => onToggleDay(day, v)}
-					/>
-				</HStack>
-				{weekSchedule[day].enabled && (
-					<TimeRangePicker
-						startValue={weekSchedule[day].start}
-						endValue={weekSchedule[day].end}
-						onStartPress={() => onStartPress(day)}
-						onEndPress={() => onEndPress(day)}
-						bg={bg}
-						border={border}
-						muted={muted}
-						textPrimary={textPrimary}
-					/>
-				)}
-			</VStack>
-		))}
-	</VStack>
-);
-
-// Single vacation entry card
-const VacationCard = ({
-	vacation,
-	index,
-	onRemove,
-	onDatePress,
-	onStartTimePress,
-	onEndTimePress,
-	bg,
-	border,
-	muted,
-	textPrimary,
-	danger,
-}) => (
-	<Card
-		style={{
-			backgroundColor: bg,
-			borderRadius: 8,
-			padding: 12,
-			marginBottom: 0,
-		}}>
-		<HStack
-			style={{
-				justifyContent: "space-between",
-				alignItems: "center",
-				marginBottom: 10,
-			}}>
-			<Text style={{ fontSize: 12, fontWeight: "700", color: muted }}>
-				Vacation {index + 1}
-			</Text>
-			<TouchableOpacity onPress={onRemove} activeOpacity={0.7}>
-				<Icon as={Trash2} size='sm' style={{ color: danger }} />
-			</TouchableOpacity>
-		</HStack>
-		<DatePickerButton
-			value={vacation.date}
-			placeholder='Date de la vacation'
-			onPress={onDatePress}
-			style={{ padding: 10, marginBottom: 8 }}
-			bg={bg}
-			border={border}
-			muted={muted}
-			textPrimary={textPrimary}
-		/>
-		<TimeRangePicker
-			startValue={vacation.start_time}
-			endValue={vacation.end_time}
-			onStartPress={onStartTimePress}
-			onEndPress={onEndTimePress}
-			bg={bg}
-			border={border}
-			muted={muted}
-			textPrimary={textPrimary}
-		/>
-	</Card>
 );
 
 // CDD reason-code selector actionsheet
-const ReasonCodeSheet = ({
-	isOpen,
-	onClose,
-	value,
-	onChange,
-	isDark,
-	cardBg,
-	tint,
-	textPrimary,
-	border,
-}) => (
+const ReasonCodeSheet = ({ palette, isOpen, onClose, value, onChange }) => (
 	<Actionsheet isOpen={isOpen} onClose={onClose}>
 		<ActionsheetBackdrop />
-		<ActionsheetContent style={{ backgroundColor: cardBg }}>
+		<ActionsheetContent
+			style={{
+				backgroundColor: palette.background,
+				paddingHorizontal: 0,
+				paddingBottom: 0,
+			}}>
 			<ActionsheetDragIndicatorWrapper>
 				<ActionsheetDragIndicator />
 			</ActionsheetDragIndicatorWrapper>
-			<VStack
-				style={{ width: "100%", padding: 20, paddingBottom: 32 }}
-				space='sm'>
-				<Text
-					style={{
-						fontSize: 16,
-						fontWeight: "700",
-						color: textPrimary,
-						textAlign: "center",
-						marginBottom: 8,
-					}}>
-					Motif de recours
-				</Text>
-				{CDD_REASON_CODES.map(({ value: v, label }) => {
-					const selected = value === v;
-					return (
-						<TouchableOpacity
-							key={v}
-							onPress={() => onChange(v)}
-							activeOpacity={0.7}
-							style={{
-								flexDirection: "row",
-								alignItems: "center",
-								justifyContent: "space-between",
-								paddingVertical: 14,
-								paddingHorizontal: 16,
-								borderRadius: 12,
-								borderWidth: 1.5,
-								borderColor: selected ? tint : border,
-								backgroundColor: selected
-									? isDark
-										? "#1e3a5f"
-										: "#eff6ff"
-									: "transparent",
-							}}>
-							<Text
-								style={{
-									fontSize: 14,
-									fontWeight: selected ? "600" : "400",
-									color: selected ? tint : textPrimary,
-									flex: 1,
-								}}>
-								{label}
-							</Text>
-							{selected && (
-								<Icon as={CheckCircle} size='sm' style={{ color: tint }} />
-							)}
-						</TouchableOpacity>
-					);
-				})}
-			</VStack>
+			<SheetHeader palette={palette} title='Motif de recours' />
+			<View
+				style={{
+					width: "100%",
+					paddingHorizontal: 20,
+					paddingBottom: 40,
+				}}>
+				<FormSection palette={palette}>
+					{CDD_REASON_CODES.map(({ value: v, label }, idx) => {
+						const selected = value === v;
+						return (
+							<Pressable
+								key={v}
+								onPress={() => onChange(v)}
+								accessibilityRole='radio'
+								accessibilityState={{ selected }}
+								style={({ pressed }) => ({
+									backgroundColor: pressed
+										? palette.muted20
+										: "transparent",
+								})}>
+								<View
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 12,
+										minHeight: 52,
+										paddingHorizontal: 16,
+									}}>
+									<Text
+										style={{
+											flex: 1,
+											fontSize: 16,
+											lineHeight: 21,
+											fontFamily: selected
+												? "Inter_500Medium"
+												: "Inter_400Regular",
+											color: palette.text,
+										}}>
+										{label}
+									</Text>
+									{selected && (
+										<Check
+											size={20}
+											color={palette.tint}
+											strokeWidth={2.5}
+										/>
+									)}
+								</View>
+								{idx < CDD_REASON_CODES.length - 1 && (
+									<Hairline palette={palette} />
+								)}
+							</Pressable>
+						);
+					})}
+				</FormSection>
+			</View>
 		</ActionsheetContent>
 	</Actionsheet>
+);
+
+/** Option de la fenêtre finale (brouillon / publication). */
+const DialogOption = ({
+	palette,
+	icon: IconCmp,
+	accent,
+	title,
+	description,
+	onPress,
+}) => (
+	<PressableScale
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={`${title}. ${description}`}
+		style={{
+			flexDirection: "row",
+			alignItems: "flex-start",
+			gap: 12,
+			padding: 14,
+			borderRadius: 12,
+			borderWidth: 1,
+			borderColor: accent === "tint" ? palette.tint50 : palette.border,
+			backgroundColor:
+				accent === "tint" ? palette.tint20 : palette.background,
+		}}>
+		<View
+			style={{
+				width: 32,
+				height: 32,
+				borderRadius: 8,
+				backgroundColor:
+					accent === "tint" ? palette.tint : palette.muted20,
+				alignItems: "center",
+				justifyContent: "center",
+			}}>
+			<IconCmp
+				size={17}
+				color={accent === "tint" ? "#FFFFFF" : palette.text}
+			/>
+		</View>
+		<View style={{ flex: 1, gap: 2 }}>
+			<Text
+				style={{
+					fontSize: 16,
+					lineHeight: 21,
+					fontFamily: "Inter_600SemiBold",
+					color: accent === "tint" ? palette.tint : palette.text,
+				}}>
+				{title}
+			</Text>
+			<Text
+				style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+				{description}
+			</Text>
+		</View>
+	</PressableScale>
 );
 
 // Final-step confirm dialog — draft vs publish
 const ConfirmDialog = ({
+	palette,
 	isOpen,
 	onClose,
 	existingStatus,
@@ -701,112 +816,124 @@ const ConfirmDialog = ({
 	jobTitle,
 	onDraft,
 	onPublish,
-	isDark,
-	cardBg,
-	bg,
-	border,
-	textPrimary,
-	muted,
-	success,
 }) => (
 	<AlertDialog isOpen={isOpen} onClose={onClose}>
 		<AlertDialogBackdrop />
 		<AlertDialogContent
-			style={{ backgroundColor: cardBg, borderRadius: 16, margin: 24 }}>
-			<AlertDialogHeader>
-				<Text
-					style={{ fontSize: 17, fontWeight: "700", color: textPrimary }}>
-					{existingStatus === "published"
-						? "Enregistrer les modifications"
-						: "Générer le contrat"}
-				</Text>
-			</AlertDialogHeader>
-			<AlertDialogBody>
+			style={{
+				backgroundColor: palette.cardBackground,
+				borderRadius: 20,
+				borderWidth: 1,
+				borderColor: palette.border,
+				padding: 24,
+				margin: 20,
+			}}>
+			<View style={{ alignItems: "center", gap: 8 }}>
+				<View
+					style={{
+						width: 56,
+						height: 56,
+						borderRadius: 28,
+						backgroundColor: palette.tint20,
+						alignItems: "center",
+						justifyContent: "center",
+						marginBottom: 4,
+					}}>
+					<FileSignature size={26} color={palette.tint} />
+				</View>
 				<Text
 					style={{
-						fontSize: 14,
-						color: muted,
-						lineHeight: 20,
-						marginBottom: 16,
+						fontSize: 20,
+						lineHeight: 25,
+						letterSpacing: -0.2,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
+						textAlign: "center",
 					}}>
-					Contrat pour{" "}
-					<Text style={{ fontWeight: "700", color: textPrimary }}>
-						{applicantFirstName} {applicantLastName}
-					</Text>{" "}
-					— poste{" "}
-					<Text style={{ fontWeight: "700", color: textPrimary }}>
-						{jobTitle}
-					</Text>
+					{existingStatus === "published"
+						? "Enregistrer les modifications ?"
+						: "Générer le contrat ?"}
 				</Text>
-				<VStack space='sm'>
-					{existingStatus !== "published" && (
-						<TouchableOpacity
-							onPress={onDraft}
-							activeOpacity={0.7}
-							style={{
-								borderWidth: 1.5,
-								borderColor: border,
-								borderRadius: 12,
-								padding: 14,
-								backgroundColor: bg,
-							}}>
+				<Text
+					style={{
+						fontSize: 15,
+						lineHeight: 21,
+						color: palette.muted,
+						textAlign: "center",
+					}}>
+					Contrat de{" "}
+					<Text
+						style={{
+							fontFamily: "Inter_600SemiBold",
+							color: palette.text,
+						}}>
+						{applicantFirstName} {applicantLastName}
+					</Text>
+					{jobTitle ? (
+						<>
+							{" "}
+							pour le poste{" "}
 							<Text
 								style={{
-									fontSize: 14,
-									fontWeight: "700",
-									color: textPrimary,
-									marginBottom: 4,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
 								}}>
-								📝 Enregistrer en brouillon
+								{jobTitle}
 							</Text>
-							<Text style={{ fontSize: 12, color: muted, lineHeight: 18 }}>
-								Sauvegarder pour compléter ou modifier plus tard. Le
-								candidat ne pourra pas encore le signer.
-							</Text>
-						</TouchableOpacity>
-					)}
-					<TouchableOpacity
-						onPress={onPublish}
-						activeOpacity={0.7}
-						style={{
-							borderWidth: 1.5,
-							borderColor: success,
-							borderRadius: 12,
-							padding: 14,
-							backgroundColor: isDark ? "#052e16" : "#f0fdf4",
-						}}>
-						<Text
-							style={{
-								fontSize: 14,
-								fontWeight: "700",
-								color: success,
-								marginBottom: 4,
-							}}>
-							{existingStatus === "published"
-								? "✅ Enregistrer les modifications"
-								: "✅ Publier le contrat"}
-						</Text>
-						<Text
-							style={{
-								fontSize: 12,
-								color: isDark ? "#86efac" : "#166534",
-								lineHeight: 18,
-							}}>
-							{existingStatus === "published"
-								? "Ce contrat est déjà publié. Les modifications seront enregistrées et visibles immédiatement par le candidat."
-								: "Finaliser et envoyer au candidat pour signature. Cette action est irréversible."}
-						</Text>
-					</TouchableOpacity>
-				</VStack>
-			</AlertDialogBody>
-			<AlertDialogFooter style={{ paddingTop: 12 }}>
-				<Button
-					variant='outline'
-					onPress={onClose}
-					style={{ flex: 1, borderColor: border }}>
-					<ButtonText style={{ color: textPrimary }}>Annuler</ButtonText>
-				</Button>
-			</AlertDialogFooter>
+						</>
+					) : null}
+					.
+				</Text>
+			</View>
+
+			<View style={{ gap: 10, marginTop: 20 }}>
+				<DialogOption
+					palette={palette}
+					icon={Send}
+					accent='tint'
+					title={
+						existingStatus === "published"
+							? "Enregistrer les modifications"
+							: "Publier et envoyer"
+					}
+					description={
+						existingStatus === "published"
+							? "Le contrat est déjà publié : le candidat verra les modifications immédiatement."
+							: "Le candidat reçoit le contrat pour signature. Action irréversible."
+					}
+					onPress={onPublish}
+				/>
+				{existingStatus !== "published" && (
+					<DialogOption
+						palette={palette}
+						icon={FilePen}
+						title='Enregistrer en brouillon'
+						description='À compléter plus tard. Le candidat ne peut pas encore le signer.'
+						onPress={onDraft}
+					/>
+				)}
+			</View>
+
+			<PressableScale
+				onPress={onClose}
+				accessibilityRole='button'
+				style={{
+					marginTop: 12,
+					height: 48,
+					borderRadius: 12,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette.muted20,
+				}}>
+				<Text
+					style={{
+						fontSize: 16,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
+					}}>
+					Annuler
+				</Text>
+			</PressableScale>
 		</AlertDialogContent>
 	</AlertDialog>
 );
@@ -966,7 +1093,11 @@ const ContractGenerationScreen = () => {
 		const parseVacations = (raw) => {
 			let arr = raw;
 			if (typeof raw === "string") {
-				try { arr = JSON.parse(raw); } catch { return []; }
+				try {
+					arr = JSON.parse(raw);
+				} catch {
+					return [];
+				}
 			}
 			if (!arr || !Array.isArray(arr)) return [];
 			return arr.map((v) => ({
@@ -1248,8 +1379,24 @@ const ContractGenerationScreen = () => {
 
 	// ─── Picker helpers ──────────────────────────────────────────────────────────
 
-	const openPicker = (mode, title, value, onConfirm) =>
+	const openPicker = (mode, title, value, onConfirm) => {
+		// Android : le sélecteur est une boîte de dialogue native. Monté dans
+		// l'Actionsheet, il se rouvrait à chaque rendu tant que la feuille restait
+		// ouverte. On l'ouvre donc une seule fois via l'API impérative ;
+		// « OK » valide directement, « Annuler » ferme sans rien changer.
+		if (Platform.OS === "android") {
+			DateTimePickerAndroid.open({
+				value: value || new Date(),
+				mode,
+				is24Hour: true,
+				onChange: (event, date) => {
+					if (event.type === "set" && date) onConfirm(date);
+				},
+			});
+			return;
+		}
 		setPickerState({ mode, title, value: value || new Date(), onConfirm });
+	};
 
 	const handlePickerChange = (_, date) => {
 		if (date) setPickerState((p) => (p ? { ...p, value: date } : null));
@@ -1287,10 +1434,7 @@ const ContractGenerationScreen = () => {
 				!formData.start_date
 			)
 				return showError("Veuillez saisir une date de début");
-			if (
-				formData.contract_type === "CDD" &&
-				!formData.end_date
-			)
+			if (formData.contract_type === "CDD" && !formData.end_date)
 				return showError("La date de fin est obligatoire pour un CDD");
 			if (
 				["CDD", "CDD Vacations"].includes(formData.contract_type) &&
@@ -1488,139 +1632,113 @@ const ContractGenerationScreen = () => {
 		}
 	};
 
-	// ─── Shared styles ────────────────────────────────────────────────────────────
+	// ─── Rendu ───────────────────────────────────────────────────────────────────
 
-	const cardStyle = {
-		backgroundColor: cardBg,
-		borderRadius: 12,
-		padding: 16,
-		marginBottom: 12,
-	};
-	const labelStyle = {
-		fontSize: 13,
-		fontWeight: "600",
-		color: textPrimary,
-		marginBottom: 6,
-	};
-	const inputStyle = { backgroundColor: bg, borderColor: border };
-	const inputTextStyle = { color: textPrimary };
+	const palette = Colors[scheme];
+	const insets = useSafeAreaInsets();
+	const FOOTER_SPACE = 120;
 
 	// Shared scroll view props for each step panel
 	const stepScrollProps = (idx) => ({
 		ref: (ref) => (scrollViewRefs.current[idx] = ref),
 		style: { flex: 1 },
-		contentContainerStyle: { padding: 20, paddingBottom: 120 },
+		contentContainerStyle: {
+			paddingHorizontal: 20,
+			paddingTop: 20,
+			paddingBottom: FOOTER_SPACE,
+			gap: 24,
+		},
 		keyboardShouldPersistTaps: "handled",
 		showsVerticalScrollIndicator: false,
 	});
 
-	// Shared color props forwarded to sub-components
-	const colorProps = { bg, border, muted, textPrimary };
+	const isCDDLike = ["CDD", "CDD Vacations"].includes(formData.contract_type);
+	const reasonLabel = formData.cdd_reason_code
+		? CDD_REASON_CODES.find((r) => r.value === formData.cdd_reason_code)
+				?.label
+		: null;
+
+	// Libellé du volume horaire : mensuel pour un CDI ou une mission d'au moins 1 mois
+	const isMonthlyHours =
+		formData.contract_type === "CDI" ||
+		(formData.start_date &&
+			formData.end_date &&
+			formData.end_date >=
+				new Date(
+					new Date(formData.start_date).setMonth(
+						new Date(formData.start_date).getMonth() + 1,
+					),
+				));
 
 	// ─── Step renderers ──────────────────────────────────────────────────────────
 
 	const renderStep1 = () => (
 		<ScrollView {...stepScrollProps(0)}>
-			{/* Contract type */}
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Type de contrat *</Text>
-				<PillSelector
-					options={CONTRACT_TYPES}
-					value={formData.contract_type}
-					onChange={(v) => {
-						updateField("contract_type", v);
-						if (v === "CDD Vacations")
-							updateField("schedule_known", true);
-					}}
-					tint={tint}
-					border={border}
-					textPrimary={textPrimary}
-				/>
-			</Card>
+			{/* Type de contrat */}
+			<FormSection
+				palette={palette}
+				title='Type de contrat *'
+				footer={
+					formData.contract_type === "CDD" ? (
+						<FieldNote palette={palette} icon={Info}>
+							Le CDD classique est réservé aux missions d'au moins
+							1 mois. Pour une mission courte ou ponctuelle,
+							choisissez Vacations.
+						</FieldNote>
+					) : formData.contract_type === "CDD Vacations" ? (
+						<FieldNote palette={palette}>
+							Une ou plusieurs vacations datées, avec leurs
+							horaires.
+						</FieldNote>
+					) : null
+				}>
+				<View style={{ padding: 12 }}>
+					<Segmented
+						palette={palette}
+						options={CONTRACT_TYPES}
+						value={formData.contract_type}
+						onChange={(v) => {
+							updateField("contract_type", v);
+							if (v === "CDD Vacations")
+								updateField("schedule_known", true);
+						}}
+					/>
+				</View>
+			</FormSection>
 
 			{/* Motif de recours (CDD only) */}
 			{(formData.contract_type === "CDD" ||
 				formData.contract_type === "CDD Vacations" ||
 				formData.contract_type === "Intérim") && (
-				<Card style={cardStyle}>
-					<Text style={labelStyle}>
-						Motif de recours
-						{["CDD", "CDD Vacations"].includes(
-							formData.contract_type,
-						)
-							? " *"
-							: ""}
-					</Text>
-
-					{/* Reason code selector */}
-					<TouchableOpacity
+				<FormSection palette={palette} title='Motif de recours'>
+					<PickerRow
+						palette={palette}
+						label='Motif'
+						required={isCDDLike}
+						value={reasonLabel}
+						placeholder='Choisir'
 						onPress={() => setShowReasonCodeSheet(true)}
-						activeOpacity={0.7}
-						style={{
-							backgroundColor: bg,
-							borderColor: formData.cdd_reason_code
-								? tint
-								: border,
-							borderWidth: 1,
-							borderRadius: 8,
-							paddingHorizontal: 14,
-							paddingVertical: 12,
-							flexDirection: "row",
-							alignItems: "center",
-							justifyContent: "space-between",
-							marginBottom: 12,
-						}}>
-						<Text
-							style={{
-								fontSize: 14,
-								color: formData.cdd_reason_code
-									? textPrimary
-									: muted,
-								flex: 1,
-							}}>
-							{formData.cdd_reason_code
-								? CDD_REASON_CODES.find(
-										(r) =>
-											r.value ===
-											formData.cdd_reason_code,
-									)?.label
-								: "Sélectionner un motif…"}
-						</Text>
-						<Icon
-							as={ChevronDown}
-							size='sm'
-							style={{ color: muted }}
-						/>
-					</TouchableOpacity>
-
-					{/* Optional free-text precision */}
-					<Text
-						style={{
-							fontSize: 12,
-							color: muted,
-							marginBottom: 6,
-						}}>
-						Précisions (optionnel)
-					</Text>
-					<Textarea style={{ ...inputStyle, minHeight: 72 }}>
-						<TextareaInput
-							placeholder='Ex : Remplacement de M. Dupont en congé maladie...'
-							value={formData.contract_reason}
-							onChangeText={(v) =>
-								updateField("contract_reason", v)
-							}
-							style={inputTextStyle}
-						/>
-					</Textarea>
-				</Card>
+					/>
+					<MultilineInput
+						palette={palette}
+						minHeight={80}
+						placeholder='Précisions (facultatif) : ex. remplacement de M. Dupont en congé maladie'
+						value={formData.contract_reason}
+						onChangeText={(v) => updateField("contract_reason", v)}
+					/>
+				</FormSection>
 			)}
 
-			{/* Start date (hidden for CDD Vacations) */}
+			{/* Dates (pas pour les vacations) */}
 			{formData.contract_type !== "CDD Vacations" && (
-				<Card style={cardStyle}>
-					<Text style={labelStyle}>Date de début *</Text>
-					<DatePickerButton
-						value={formData.start_date}
+				<FormSection palette={palette} title='Dates'>
+					<PickerRow
+						palette={palette}
+						label='Début'
+						required
+						value={longDate(formData.start_date)}
+						placeholder='Choisir'
+						last={formData.contract_type === "CDI"}
 						onPress={() =>
 							openPicker(
 								"date",
@@ -1629,617 +1747,621 @@ const ContractGenerationScreen = () => {
 								(date) => updateField("start_date", date),
 							)
 						}
-						{...colorProps}
 					/>
-				</Card>
+					{formData.contract_type !== "CDI" && (
+						<PickerRow
+							palette={palette}
+							label='Fin'
+							required={isCDDLike}
+							value={longDate(formData.end_date)}
+							placeholder='Choisir'
+							last
+							onPress={() =>
+								openPicker(
+									"date",
+									"Date de fin",
+									formData.end_date,
+									(date) => updateField("end_date", date),
+								)
+							}
+						/>
+					)}
+				</FormSection>
 			)}
 
-			{/* End date (not for CDI or CDD Vacations) */}
-			{formData.contract_type !== "CDI" &&
-				formData.contract_type !== "CDD Vacations" && (
-				<Card style={cardStyle}>
-					<Text style={labelStyle}>
-						Date de fin
-						{["CDD", "CDD Vacations"].includes(
-							formData.contract_type,
-						)
-							? " *"
-							: ""}
-					</Text>
-					<DatePickerButton
-						value={formData.end_date}
-						onPress={() =>
-							openPicker(
-								"date",
-								"Date de fin",
-								formData.end_date,
-								(date) => updateField("end_date", date),
-							)
-						}
-						{...colorProps}
-					/>
-				</Card>
-			)}
-
-			{/* CDD classique – minimum 1 month notice */}
-			{formData.contract_type === "CDD" && (
-				<InfoBanner
-					message="Le CDD classique est réservé aux missions d'au moins 1 mois. Pour une mission courte ou ponctuelle, utilisez le CDD Vacations."
-					tint={tint}
-				/>
-			)}
-
-			{/* Total / monthly hours */}
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>
-					{formData.contract_type === "CDI" ||
-					(formData.start_date &&
-						formData.end_date &&
-						formData.end_date >=
-							new Date(
-								new Date(formData.start_date).setMonth(
-									new Date(formData.start_date).getMonth() +
-										1,
-								),
-							))
-						? "Nombre d'heures mensuelles *"
-						: "Nombre d'heures au total *"}
-				</Text>
-				<Input style={inputStyle}>
-					<InputField
-						placeholder='Ex : 151.67'
+			{/* Volume horaire */}
+			<FormSection
+				palette={palette}
+				title='Volume horaire'
+				footer={
+					<FieldNote palette={palette}>
+						{isMonthlyHours
+							? "Temps plein : 151,67 h par mois."
+							: "Nombre total d'heures sur la durée du contrat."}
+					</FieldNote>
+				}>
+				<FormRow
+					palette={palette}
+					label={isMonthlyHours ? "Heures / mois" : "Heures au total"}
+					required
+					last>
+					<RowInput
+						palette={palette}
+						placeholder='151.67'
 						value={formData.total_hours}
 						onChangeText={(v) => updateField("total_hours", v)}
 						keyboardType='decimal-pad'
-						style={inputTextStyle}
 					/>
-				</Input>
-			</Card>
+					<Unit palette={palette}>h</Unit>
+				</FormRow>
+			</FormSection>
 
-			{/* Schedule */}
-			<Card style={cardStyle}>
+			{/* Planning */}
+			<FormSection
+				palette={palette}
+				title={
+					formData.contract_type === "CDD Vacations"
+						? "Vacations"
+						: "Planning"
+				}>
 				{formData.contract_type !== "CDD Vacations" && (
-					<HStack
-						style={{
-							justifyContent: "space-between",
-							alignItems: "center",
-							marginBottom: formData.schedule_known ? 16 : 0,
-						}}>
-						<Text
-							style={{
-								fontSize: 13,
-								fontWeight: "600",
-								color: textPrimary,
-							}}>
-							Planning connu ?
-						</Text>
-						<Switch
-							value={formData.schedule_known}
-							onValueChange={(v) =>
-								updateField("schedule_known", v)
-							}
-						/>
-					</HStack>
+					<SwitchRow
+						palette={palette}
+						label='Planning connu'
+						subtitle='Jours et horaires de travail'
+						value={formData.schedule_known}
+						onValueChange={(v) => updateField("schedule_known", v)}
+						last={
+							!(
+								formData.schedule_known &&
+								formData.contract_type === "CDI"
+							)
+						}
+					/>
 				)}
 
 				{/* CDI – weekly schedule */}
 				{formData.schedule_known &&
-					formData.contract_type === "CDI" && (
-						<WeekScheduleEditor
-							weekSchedule={formData.week_schedule}
-							onToggleDay={(day, v) =>
-								updateWeekDay(day, "enabled", v)
-							}
-							onStartPress={(day) =>
-								openPicker(
-									"time",
-									"Heure de début",
-									new Date(new Date().setHours(8, 0, 0, 0)),
-									(time) =>
-										updateWeekDay(day, "start", formatTime(time)),
-								)
-							}
-							onEndPress={(day) =>
-								openPicker(
-									"time",
-									"Heure de fin",
-									new Date(new Date().setHours(18, 0, 0, 0)),
-									(time) =>
-										updateWeekDay(day, "end", formatTime(time)),
-								)
-							}
-							{...colorProps}
-						/>
-					)}
+					formData.contract_type === "CDI" &&
+					WEEK_DAYS.map((day, idx) => {
+						const d = formData.week_schedule[day];
+						return (
+							<View key={day}>
+								<View
+									style={{
+										flexDirection: "row",
+										alignItems: "center",
+										gap: 12,
+										minHeight: 52,
+										paddingHorizontal: 16,
+										paddingVertical: d.enabled ? 8 : 0,
+										flexWrap: "wrap",
+									}}>
+									<Text
+										style={{
+											width: 92,
+											fontSize: 16,
+											lineHeight: 21,
+											color: d.enabled
+												? palette.text
+												: palette.muted,
+										}}>
+										{day}
+									</Text>
+									<View style={{ flex: 1 }}>
+										{d.enabled && (
+											<TimeRangePicker
+												palette={palette}
+												startValue={d.start}
+												endValue={d.end}
+												onStartPress={() =>
+													openPicker(
+														"time",
+														"Heure de début",
+														new Date(
+															new Date().setHours(
+																8,
+																0,
+																0,
+																0,
+															),
+														),
+														(time) =>
+															updateWeekDay(
+																day,
+																"start",
+																formatTime(
+																	time,
+																),
+															),
+													)
+												}
+												onEndPress={() =>
+													openPicker(
+														"time",
+														"Heure de fin",
+														new Date(
+															new Date().setHours(
+																18,
+																0,
+																0,
+																0,
+															),
+														),
+														(time) =>
+															updateWeekDay(
+																day,
+																"end",
+																formatTime(
+																	time,
+																),
+															),
+													)
+												}
+											/>
+										)}
+									</View>
+									<ThemedSwitch
+										palette={palette}
+										label={day}
+										value={d.enabled}
+										onValueChange={(v) =>
+											updateWeekDay(day, "enabled", v)
+										}
+									/>
+								</View>
+								{idx < WEEK_DAYS.length - 1 && (
+									<Hairline palette={palette} />
+								)}
+							</View>
+						);
+					})}
 
 				{/* CDD Vacations only – vacations */}
 				{formData.contract_type === "CDD Vacations" && (
-					<VStack space='sm'>
+					<>
 						{formData.vacations.map((vacation, index) => (
-							<VacationCard
-								key={index}
-								vacation={vacation}
-								index={index}
-								onRemove={() => removeVacation(index)}
-								onDatePress={() =>
-									openPicker(
-										"date",
-										"Date de la vacation",
-										vacation.date,
-										(date) =>
-											updateVacation(index, "date", date),
-									)
-								}
-								onStartTimePress={() =>
-									openPicker(
-										"time",
-										"Heure de début",
-										new Date(new Date().setHours(8, 0, 0, 0)),
-										(time) =>
-											updateVacation(
-												index,
-												"start_time",
-												formatTime(time),
-											),
-									)
-								}
-								onEndTimePress={() =>
-									openPicker(
-										"time",
-										"Heure de fin",
-										new Date(
-											new Date().setHours(18, 0, 0, 0),
-										),
-										(time) =>
-											updateVacation(
-												index,
-												"end_time",
-												formatTime(time),
-											),
-									)
-								}
-								danger={danger}
-								{...colorProps}
-							/>
+							<View key={index}>
+								<View
+									style={{
+										paddingHorizontal: 16,
+										paddingVertical: 12,
+										gap: 10,
+									}}>
+									<View
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											justifyContent: "space-between",
+										}}>
+										<Text
+											style={{
+												fontSize: 13,
+												lineHeight: 18,
+												letterSpacing: 0.2,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.muted,
+												textTransform: "uppercase",
+											}}>
+											Vacation {index + 1}
+										</Text>
+										<Pressable
+											onPress={() =>
+												removeVacation(index)
+											}
+											hitSlop={10}
+											accessibilityRole='button'
+											accessibilityLabel={`Supprimer la vacation ${index + 1}`}
+											style={({ pressed }) => ({
+												opacity: pressed ? 0.5 : 1,
+											})}>
+											<Trash2
+												size={18}
+												color={palette.danger}
+											/>
+										</Pressable>
+									</View>
+									<PressableScale
+										onPress={() =>
+											openPicker(
+												"date",
+												"Date de la vacation",
+												vacation.date,
+												(date) =>
+													updateVacation(
+														index,
+														"date",
+														date,
+													),
+											)
+										}
+										pressedScale={0.98}
+										accessibilityRole='button'
+										accessibilityLabel={`Date : ${vacation.date ? longDate(vacation.date) : "non renseignée"}`}
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 8,
+											height: 40,
+											paddingHorizontal: 12,
+											borderRadius: 8,
+											backgroundColor: vacation.date
+												? palette.tint20
+												: palette.muted20,
+										}}>
+										<Text
+											style={{
+												fontSize: 15,
+												fontFamily: vacation.date
+													? "Inter_600SemiBold"
+													: "Inter_500Medium",
+												color: vacation.date
+													? palette.tint
+													: palette.muted,
+											}}>
+											{vacation.date
+												? longDate(vacation.date)
+												: "Choisir la date"}
+										</Text>
+									</PressableScale>
+									<TimeRangePicker
+										palette={palette}
+										startValue={vacation.start_time}
+										endValue={vacation.end_time}
+										onStartPress={() =>
+											openPicker(
+												"time",
+												"Heure de début",
+												new Date(
+													new Date().setHours(
+														8,
+														0,
+														0,
+														0,
+													),
+												),
+												(time) =>
+													updateVacation(
+														index,
+														"start_time",
+														formatTime(time),
+													),
+											)
+										}
+										onEndPress={() =>
+											openPicker(
+												"time",
+												"Heure de fin",
+												new Date(
+													new Date().setHours(
+														18,
+														0,
+														0,
+														0,
+													),
+												),
+												(time) =>
+													updateVacation(
+														index,
+														"end_time",
+														formatTime(time),
+													),
+											)
+										}
+									/>
+								</View>
+								<Hairline palette={palette} />
+							</View>
 						))}
-						<AddDashedButton
+						<AddRow
+							palette={palette}
 							label='Ajouter une vacation'
 							onPress={addVacation}
-							border={border}
-							muted={muted}
 						/>
-					</VStack>
+					</>
 				)}
-			</Card>
+			</FormSection>
 		</ScrollView>
 	);
 
 	// Address sub-renderers (called from renderStep2)
 
 	const renderSingleAddress = () => (
-		<VStack space='sm'>
-			<Input style={inputStyle}>
-				<InputField
-					placeholder='Rechercher une adresse...'
-					value={singleAddr.query}
-					onChangeText={(v) => {
-						setSingleAddr((p) => ({
-							...p,
-							query: v,
-							selected: null,
-						}));
-						updateField("work_location", v);
-						searchAddress(v, (results) =>
-							setSingleAddr((p) => ({ ...p, results })),
-						);
-					}}
-					style={inputTextStyle}
-				/>
-			</Input>
+		<>
+			<SearchInput
+				palette={palette}
+				placeholder='Rechercher une adresse'
+				value={singleAddr.query}
+				onChangeText={(v) => {
+					setSingleAddr((p) => ({
+						...p,
+						query: v,
+						selected: null,
+					}));
+					updateField("work_location", v);
+					searchAddress(v, (results) =>
+						setSingleAddr((p) => ({ ...p, results })),
+					);
+				}}
+			/>
 			<AddressSuggestionList
+				palette={palette}
 				results={singleAddr.results}
 				onSelect={(item) => {
 					setSingleAddr({ query: "", results: [], selected: item });
 					updateField("work_location", item.label);
 				}}
-				cardBg={cardBg}
-				border={border}
-				textPrimary={textPrimary}
 			/>
-			<SelectedAddressBadge
+			<SelectedAddressRow
+				palette={palette}
 				address={singleAddr.selected}
-				isDark={isDark}
-				tint={tint}
 			/>
-		</VStack>
+		</>
 	);
 
 	const renderMultiAddress = () => (
-		<VStack space='sm'>
+		<>
 			{multiAddresses.map((addr, i) => (
-				<VStack key={i} space='xs'>
-					<HStack space='sm' style={{ alignItems: "center" }}>
-						<Input style={{ ...inputStyle, flex: 1 }}>
-							<InputField
-								placeholder={`Rechercher adresse ${i + 1}...`}
-								value={addr.query}
-								onChangeText={(v) =>
-									handleMultiAddressQuery(i, v)
-								}
-								style={inputTextStyle}
-							/>
-						</Input>
-						{multiAddresses.length > 1 && (
-							<TouchableOpacity
-								onPress={() => removeMultiAddress(i)}
-								activeOpacity={0.7}>
-								<Icon
-									as={Trash2}
-									size='sm'
-									style={{ color: danger }}
-								/>
-							</TouchableOpacity>
-						)}
-					</HStack>
+				<View key={i}>
+					{i > 0 && <Hairline palette={palette} />}
+					<SearchInput
+						palette={palette}
+						placeholder={`Adresse ${i + 1}`}
+						value={addr.query}
+						onChangeText={(v) => handleMultiAddressQuery(i, v)}
+						trailing={
+							multiAddresses.length > 1 ? (
+								<Pressable
+									onPress={() => removeMultiAddress(i)}
+									hitSlop={10}
+									accessibilityRole='button'
+									accessibilityLabel={`Supprimer l'adresse ${i + 1}`}
+									style={({ pressed }) => ({
+										opacity: pressed ? 0.5 : 1,
+									})}>
+									<Trash2 size={18} color={palette.danger} />
+								</Pressable>
+							) : null
+						}
+					/>
 					<AddressSuggestionList
+						palette={palette}
 						results={addr.results}
 						onSelect={(item) => handleMultiAddressSelect(i, item)}
-						cardBg={cardBg}
-						border={border}
-						textPrimary={textPrimary}
 					/>
-					<SelectedAddressBadge
+					<SelectedAddressRow
+						palette={palette}
 						address={addr.selected}
-						isDark={isDark}
-						tint={tint}
 					/>
-				</VStack>
+				</View>
 			))}
-			<AddDashedButton
+			<Hairline palette={palette} />
+			<AddRow
+				palette={palette}
 				label='Ajouter une adresse'
 				onPress={addMultiAddress}
-				border={border}
-				muted={muted}
 			/>
-		</VStack>
+		</>
 	);
 
 	const renderZoneAddress = () => (
-		<VStack space='sm'>
-			<Input style={inputStyle}>
-				<InputField
-					placeholder='Rechercher un département ou une région...'
-					value={zoneAddr.query}
-					onChangeText={(v) => {
-						setZoneAddr((p) => ({
-							...p,
-							query: v,
-							selected: null,
-						}));
-						updateField("work_location", v);
-						searchZone(v);
-					}}
-					style={inputTextStyle}
-				/>
-			</Input>
-			{zoneAddr.results.length > 0 && (
-				<VStack
-					style={{
-						borderRadius: 8,
-						overflow: "hidden",
-						borderWidth: 1,
-						borderColor: border,
-					}}>
-					{zoneAddr.results.map((item, idx) => (
-						<TouchableOpacity
-							key={idx}
-							onPress={() => {
-								setZoneAddr({
-									query: "",
-									results: [],
-									selected: item,
-								});
-								updateField("work_location", item.label);
-							}}
-							activeOpacity={0.7}
-							style={{
-								padding: 12,
-								backgroundColor: cardBg,
-								borderBottomWidth:
-									idx < zoneAddr.results.length - 1 ? 1 : 0,
-								borderBottomColor: border,
-							}}>
-							<HStack style={{ alignItems: "center", gap: 8 }}>
-								<Text
-									style={{
-										fontSize: 10,
-										fontWeight: "700",
-										color:
-											item.type === "reg"
-												? "#8b5cf6"
-												: tint,
-										paddingHorizontal: 6,
-										paddingVertical: 2,
-										borderRadius: 4,
-										backgroundColor:
-											item.type === "reg"
-												? isDark
-													? "#3b1f6f"
-													: "#ede9fe"
-												: isDark
-													? "#1e3a5f"
-													: "#dbeafe",
-									}}>
-									{item.type === "reg" ? "RÉG" : "DEP"}
-								</Text>
-								<Text
-									style={{
-										fontSize: 14,
-										color: textPrimary,
-									}}>
-									{item.label}
-								</Text>
-							</HStack>
-						</TouchableOpacity>
-					))}
-				</VStack>
-			)}
-			{zoneAddr.selected && (
-				<HStack
-					style={{
-						padding: 12,
-						borderRadius: 8,
-						backgroundColor: isDark
-							? zoneAddr.selected.type === "reg"
-								? "#3b1f6f"
-								: "#1e3a5f"
-							: zoneAddr.selected.type === "reg"
-								? "#ede9fe"
-								: "#eff6ff",
-						alignItems: "center",
-						gap: 8,
-					}}>
-					<Icon
-						as={MapPin}
-						size='sm'
-						style={{
-							color:
-								zoneAddr.selected.type === "reg"
-									? "#8b5cf6"
-									: tint,
-						}}
-					/>
-					<Text
-						style={{
-							fontSize: 14,
-							flex: 1,
-							color:
-								zoneAddr.selected.type === "reg"
-									? isDark
-										? "#c4b5fd"
-										: "#7c3aed"
-									: tint,
-						}}>
-						{zoneAddr.selected.label}
-					</Text>
-				</HStack>
-			)}
-		</VStack>
+		<>
+			<SearchInput
+				palette={palette}
+				placeholder='Département ou région'
+				value={zoneAddr.query}
+				onChangeText={(v) => {
+					setZoneAddr((p) => ({
+						...p,
+						query: v,
+						selected: null,
+					}));
+					updateField("work_location", v);
+					searchZone(v);
+				}}
+			/>
+			<AddressSuggestionList
+				palette={palette}
+				results={zoneAddr.results}
+				renderBadge={(item) => (
+					<ZoneBadge palette={palette} type={item.type} />
+				)}
+				onSelect={(item) => {
+					setZoneAddr({
+						query: "",
+						results: [],
+						selected: item,
+					});
+					updateField("work_location", item.label);
+				}}
+			/>
+			<SelectedAddressRow palette={palette} address={zoneAddr.selected} />
+		</>
 	);
 
 	const renderStep2 = () => (
 		<ScrollView {...stepScrollProps(1)}>
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Intitulé du poste *</Text>
-				<Input style={inputStyle}>
-					<InputField
-						placeholder='Ex : Agent de sécurité SSIAP 1'
+			<FormSection palette={palette} title='Poste'>
+				<FormRow palette={palette} label='Intitulé' required last>
+					<RowInput
+						palette={palette}
+						placeholder='Agent de sécurité SSIAP 1'
 						value={formData.job_title}
 						onChangeText={(v) => updateField("job_title", v)}
-						style={inputTextStyle}
 					/>
-				</Input>
-			</Card>
+				</FormRow>
+			</FormSection>
 
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Nom du lieu (optionnel)</Text>
-				<Input style={{ ...inputStyle, marginBottom: 16 }}>
-					<InputField
-						placeholder='Ex : Centre Commercial Qwartz, Entrepôt Nord...'
+			<FormSection
+				palette={palette}
+				title='Lieu de travail *'
+				footer={
+					<FieldNote palette={palette}>
+						Tapez au moins 3 caractères puis choisissez une
+						suggestion.
+					</FieldNote>
+				}>
+				<View style={{ padding: 12 }}>
+					<Segmented
+						palette={palette}
+						options={LOCATION_TYPES.map((t) => ({
+							value: t.value,
+							label:
+								t.value === "single"
+									? "Adresse"
+									: t.value === "multiple"
+										? "Plusieurs"
+										: "Zone",
+						}))}
+						value={formData.work_location_type}
+						onChange={(v) => {
+							updateField("work_location_type", v);
+							updateField("work_location", "");
+							updateField("work_locations", [""]);
+							updateField("work_location_name", "");
+							resetAddressState();
+						}}
+					/>
+				</View>
+				<Hairline palette={palette} inset={0} />
+				<FormRow palette={palette} label='Nom du lieu'>
+					<RowInput
+						palette={palette}
+						placeholder='Facultatif : Centre Qwartz…'
 						value={formData.work_location_name}
 						onChangeText={(v) =>
 							updateField("work_location_name", v)
 						}
-						style={inputTextStyle}
 					/>
-				</Input>
+				</FormRow>
+				{formData.work_location_type === "single" &&
+					renderSingleAddress()}
+				{formData.work_location_type === "multiple" &&
+					renderMultiAddress()}
+				{formData.work_location_type === "zone" && renderZoneAddress()}
+			</FormSection>
 
-				<Text style={labelStyle}>Type de lieu *</Text>
-				<PillSelector
-					options={LOCATION_TYPES}
-					value={formData.work_location_type}
-					onChange={(v) => {
-						updateField("work_location_type", v);
-						updateField("work_location", "");
-						updateField("work_locations", [""]);
-						updateField("work_location_name", "");
-						resetAddressState();
-					}}
-					tint={tint}
-					border={border}
-					textPrimary={textPrimary}
-					size='sm'
+			<FormSection palette={palette} title='Description des missions *'>
+				<MultilineInput
+					palette={palette}
+					minHeight={140}
+					placeholder='Détaillez les missions et responsabilités du poste…'
+					value={formData.job_description}
+					onChangeText={(v) => updateField("job_description", v)}
 				/>
-
-				<Box style={{ marginTop: 12 }}>
-					{formData.work_location_type === "single" &&
-						renderSingleAddress()}
-					{formData.work_location_type === "multiple" &&
-						renderMultiAddress()}
-					{formData.work_location_type === "zone" &&
-						renderZoneAddress()}
-				</Box>
-			</Card>
-
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Description des missions *</Text>
-				<Textarea
-					style={{ ...inputStyle, minHeight: 120, marginBottom: 30 }}>
-					<TextareaInput
-						placeholder='Détaillez les missions et responsabilités du poste...'
-						value={formData.job_description}
-						onChangeText={(v) => updateField("job_description", v)}
-						style={inputTextStyle}
-					/>
-				</Textarea>
-			</Card>
+			</FormSection>
 		</ScrollView>
 	);
 
 	const renderStep3 = () => (
 		<ScrollView {...stepScrollProps(2)}>
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Taux horaire brut (€) *</Text>
-				<Input style={inputStyle}>
-					<InputField
-						placeholder='Ex : 12.50'
+			<FormSection palette={palette} title='Salaire brut'>
+				<FormRow palette={palette} label='Taux horaire' required>
+					<RowInput
+						palette={palette}
+						placeholder='12.50'
 						value={formData.hourly_rate}
 						onChangeText={(v) => updateField("hourly_rate", v)}
 						keyboardType='decimal-pad'
-						style={inputTextStyle}
 					/>
-				</Input>
-			</Card>
-
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Taux heures supplémentaires (€)</Text>
-				<Input style={inputStyle}>
-					<InputField
-						placeholder='Ex : 15.63'
+					<Unit palette={palette}>€/h</Unit>
+				</FormRow>
+				<FormRow palette={palette} label='Heures supp.' last>
+					<RowInput
+						palette={palette}
+						placeholder='15.63'
 						value={formData.overtime_rate}
 						onChangeText={(v) => updateField("overtime_rate", v)}
 						keyboardType='decimal-pad'
-						style={inputTextStyle}
 					/>
-				</Input>
-			</Card>
+					<Unit palette={palette}>€/h</Unit>
+				</FormRow>
+			</FormSection>
 
-			<Card style={cardStyle}>
-				<Text style={{ ...labelStyle, marginBottom: 12 }}>Primes</Text>
-				<VStack space='md'>
-					{BONUS_FIELDS.map(({ key, label }) => (
-						<VStack key={key} space='xs'>
-							<Text style={{ fontSize: 12, color: muted }}>
-								{label}
-							</Text>
-							<Input style={inputStyle}>
-								<InputField
-									placeholder='0.00'
-									value={formData[key]}
-									onChangeText={(v) => updateField(key, v)}
-									keyboardType='decimal-pad'
-									style={inputTextStyle}
-								/>
-							</Input>
-						</VStack>
-					))}
-				</VStack>
-			</Card>
+			<FormSection
+				palette={palette}
+				title='Primes'
+				footer={
+					<FieldNote palette={palette}>
+						Laissez vide si non applicable.
+					</FieldNote>
+				}>
+				{BONUS_FIELDS.map(({ key, label }, idx) => (
+					<FormRow
+						key={key}
+						palette={palette}
+						label={label.replace(" (€)", "")}
+						last={idx === BONUS_FIELDS.length - 1}>
+						<RowInput
+							palette={palette}
+							placeholder='0.00'
+							value={formData[key]}
+							onChangeText={(v) => updateField(key, v)}
+							keyboardType='decimal-pad'
+						/>
+						<Unit palette={palette}>€</Unit>
+					</FormRow>
+				))}
+			</FormSection>
 
-			<Card style={cardStyle}>
-				<Text style={{ ...labelStyle, marginBottom: 12 }}>
-					Conditions particulières
-				</Text>
-				<VStack space='md'>
-					{CONDITION_FIELDS.map(({ key, label }) => (
-						<HStack
-							key={key}
-							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-							}}>
-							<Text style={{ color: textPrimary, fontSize: 14 }}>
-								{label}
-							</Text>
-							<Switch
-								value={formData[key]}
-								onValueChange={(v) => updateField(key, v)}
-								trackColor={{ false: border, true: tint }}
-							/>
-						</HStack>
-					))}
-				</VStack>
-			</Card>
+			<FormSection palette={palette} title='Conditions particulières'>
+				{CONDITION_FIELDS.map(({ key, label }, idx) => (
+					<SwitchRow
+						key={key}
+						palette={palette}
+						label={label}
+						value={formData[key]}
+						onValueChange={(v) => updateField(key, v)}
+						last={idx === CONDITION_FIELDS.length - 1}
+					/>
+				))}
+			</FormSection>
 		</ScrollView>
 	);
 
 	const renderStep4 = () => (
 		<ScrollView {...stepScrollProps(3)}>
-			<Card style={cardStyle}>
-				<HStack
-					style={{
-						alignItems: "center",
-						justifyContent: "space-between",
-					}}>
-					<Text style={labelStyle}>
-						Équipement fourni par l'employeur
-					</Text>
-					<Switch
-						value={formData.equipment_provided}
-						onValueChange={(v) =>
-							updateField("equipment_provided", v)
-						}
-						trackColor={{ false: border, true: tint }}
-					/>
-				</HStack>
+			<FormSection palette={palette} title='Équipement'>
+				<SwitchRow
+					palette={palette}
+					label="Fourni par l'employeur"
+					value={formData.equipment_provided}
+					onValueChange={(v) => updateField("equipment_provided", v)}
+					last={!formData.equipment_provided}
+				/>
 				{formData.equipment_provided && (
-					<>
-						<Text
-							style={{
-								fontSize: 12,
-								color: muted,
-								marginTop: 12,
-								marginBottom: 6,
-							}}>
-							Détail de l'équipement
-						</Text>
-						<Textarea style={{ ...inputStyle, minHeight: 80 }}>
-							<TextareaInput
-								placeholder="Ex : Tenue de sécurité, radio, badge d'accès..."
-								value={formData.equipment_details}
-								onChangeText={(v) =>
-									updateField("equipment_details", v)
-								}
-								style={inputTextStyle}
-							/>
-						</Textarea>
-					</>
+					<MultilineInput
+						palette={palette}
+						minHeight={88}
+						placeholder="Tenue de sécurité, radio, badge d'accès…"
+						value={formData.equipment_details}
+						onChangeText={(v) =>
+							updateField("equipment_details", v)
+						}
+					/>
 				)}
-			</Card>
+			</FormSection>
 
-			<Card style={cardStyle}>
-				<Text style={labelStyle}>Période d'essai</Text>
-				<Input style={inputStyle}>
-					<InputField
-						placeholder='Ex : 1 mois renouvelable une fois'
+			<FormSection palette={palette} title="Période d'essai">
+				<FormRow palette={palette} label='Durée' last>
+					<RowInput
+						palette={palette}
+						placeholder='1 mois renouvelable une fois'
 						value={formData.trial_period}
 						onChangeText={(v) => updateField("trial_period", v)}
-						style={inputTextStyle}
 					/>
-				</Input>
-			</Card>
+				</FormRow>
+			</FormSection>
 
-			<Card style={{ ...cardStyle, paddingBottom: 60 }}>
-				<Text style={labelStyle}>Clauses particulières</Text>
-				<Textarea style={{ ...inputStyle, minHeight: 140 }}>
-					<TextareaInput
-						placeholder='Ajoutez ici toute clause spécifique à ce contrat...'
-						value={formData.custom_clauses}
-						onChangeText={(v) => updateField("custom_clauses", v)}
-						style={inputTextStyle}
-					/>
-				</Textarea>
-			</Card>
+			<FormSection palette={palette} title='Clauses particulières'>
+				<MultilineInput
+					palette={palette}
+					minHeight={140}
+					placeholder='Ajoutez ici toute clause spécifique à ce contrat…'
+					value={formData.custom_clauses}
+					onChangeText={(v) => updateField("custom_clauses", v)}
+				/>
+			</FormSection>
 		</ScrollView>
 	);
 
@@ -2252,41 +2374,86 @@ const ContractGenerationScreen = () => {
 					null
 				: formData.work_location || null;
 
-		const sectionProps = { cardStyle, tint, border, muted, textPrimary };
+		const candidateName = [
+			applicationData?.profiles?.firstname,
+			applicationData?.profiles?.lastname,
+		]
+			.filter(Boolean)
+			.join(" ");
 
 		return (
 			<ScrollView
 				ref={(ref) => (scrollViewRefs.current[4] = ref)}
 				style={{ flex: 1 }}
-				contentContainerStyle={{ padding: 20, paddingBottom: 120 }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 20,
+					paddingBottom: FOOTER_SPACE,
+					gap: 24,
+				}}
 				showsVerticalScrollIndicator={false}>
-				<VStack space='xs' style={{ marginBottom: 16 }}>
+				{/* En-tête : qui, quel poste, quel contrat */}
+				<View
+					style={{
+						alignItems: "center",
+						gap: 6,
+						padding: 20,
+						borderRadius: 12,
+						backgroundColor: palette.cardBackground,
+						borderWidth: 1,
+						borderColor: palette.border,
+					}}>
+					<View
+						style={{
+							width: 48,
+							height: 48,
+							borderRadius: 24,
+							backgroundColor: palette.tint20,
+							alignItems: "center",
+							justifyContent: "center",
+							marginBottom: 4,
+						}}>
+						<FileSignature size={22} color={palette.tint} />
+					</View>
 					<Text
 						style={{
-							fontSize: 16,
-							fontWeight: "700",
-							color: textPrimary,
+							fontSize: 20,
+							lineHeight: 25,
+							letterSpacing: -0.2,
+							fontFamily: "Inter_600SemiBold",
+							color: palette.text,
+							textAlign: "center",
 						}}>
-						Vérifiez les informations
+						{formData.job_title || "Contrat"}
 					</Text>
-					<Text style={{ fontSize: 13, color: muted }}>
-						Confirmez avant de générer le contrat.
+					<Text
+						style={{
+							fontSize: 15,
+							lineHeight: 21,
+							color: palette.muted,
+							textAlign: "center",
+						}}>
+						{[
+							formData.contract_type === "CDD Vacations"
+								? "CDD Vacations"
+								: formData.contract_type,
+							candidateName,
+						]
+							.filter(Boolean)
+							.join(" · ")}
 					</Text>
-				</VStack>
+				</View>
 
 				<SummarySection
+					palette={palette}
 					title='Contrat'
 					rows={[
 						{ label: "Type", value: formData.contract_type },
+						{ label: "Motif", value: reasonLabel ?? null },
 						{
-							label: "Motif",
-							value: formData.cdd_reason_code
-								? (CDD_REASON_CODES.find(
-										(r) =>
-											r.value ===
-											formData.cdd_reason_code,
-									)?.label ?? null)
-								: null,
+							label: "Précisions",
+							value: formData.contract_reason || null,
+							stacked: true,
 						},
 						{
 							label: "Début",
@@ -2301,30 +2468,37 @@ const ContractGenerationScreen = () => {
 								: null,
 						},
 						{
-							label: "Heures totales",
+							label: isMonthlyHours
+								? "Heures / mois"
+								: "Heures totales",
 							value: formData.total_hours
 								? `${formData.total_hours} h`
 								: null,
 						},
 						{ label: "Planning", value: scheduleValue },
 					]}
-					{...sectionProps}
 				/>
 
 				<SummarySection
+					palette={palette}
 					title='Poste'
 					rows={[
 						{ label: "Intitulé", value: formData.job_title },
+						{
+							label: "Nom du lieu",
+							value: formData.work_location_name || null,
+						},
 						{ label: "Lieu", value: locationValue },
 						{
-							label: "Description",
+							label: "Missions",
 							value: formData.job_description,
+							stacked: true,
 						},
 					]}
-					{...sectionProps}
 				/>
 
 				<SummarySection
+					palette={palette}
 					title='Rémunération'
 					rows={[
 						{
@@ -2382,19 +2556,20 @@ const ContractGenerationScreen = () => {
 							value: formData.is_holiday ? "Oui" : null,
 						},
 					]}
-					{...sectionProps}
 				/>
 
 				<SummarySection
-					title='Clauses & Équipement'
+					palette={palette}
+					title='Clauses et équipement'
 					rows={[
 						{
 							label: "Équipement fourni",
 							value: formData.equipment_provided ? "Oui" : "Non",
 						},
 						{
-							label: "Détail équipement",
+							label: "Détail de l'équipement",
 							value: formData.equipment_details || null,
+							stacked: true,
 						},
 						{
 							label: "Période d'essai",
@@ -2403,9 +2578,9 @@ const ContractGenerationScreen = () => {
 						{
 							label: "Clauses particulières",
 							value: formData.custom_clauses || null,
+							stacked: true,
 						},
 					]}
-					{...sectionProps}
 				/>
 			</ScrollView>
 		);
@@ -2419,60 +2594,61 @@ const ContractGenerationScreen = () => {
 				behavior='height'
 				style={{ flex: 1 }}
 				keyboardVerticalOffset={80}>
-				<Box style={{ flex: 1, backgroundColor: bg }}>
-					{/* Progress bar */}
-					<Box
+				<View style={{ flex: 1, backgroundColor: palette.background }}>
+					{/* Progression : étape courante + segments */}
+					<View
 						style={{
-							paddingTop: 14,
+							paddingTop: 12,
 							paddingHorizontal: 20,
 							paddingBottom: 14,
-							backgroundColor: cardBg,
+							gap: 10,
+							backgroundColor: palette.background,
 							borderBottomWidth: 1,
-							borderBottomColor: border,
+							borderBottomColor: palette.border,
 						}}>
-						<VStack space='sm'>
-							<HStack
+						<View style={{ gap: 2 }}>
+							<Text
 								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
+									fontSize: 13,
+									lineHeight: 18,
+									letterSpacing: 0.1,
+									fontFamily: "Inter_500Medium",
+									color: palette.muted,
 								}}>
-								<Text
-									style={{
-										fontSize: 14,
-										fontWeight: "600",
-										color: textPrimary,
-									}}>
-									{STEPS[currentStep - 1].title}
-								</Text>
-								<Text style={{ fontSize: 12, color: muted }}>
-									Étape {currentStep}/{STEPS.length}
-								</Text>
-							</HStack>
-							<Box
+								Étape {currentStep} sur {STEPS.length}
+							</Text>
+							<Text
+								accessibilityRole='header'
 								style={{
-									width: "100%",
-									height: 8,
-									backgroundColor: border,
-									borderRadius: 4,
-									overflow: "hidden",
+									fontSize: 22,
+									lineHeight: 28,
+									letterSpacing: -0.4,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
 								}}>
-								<Animated.View
-									style={{
-										width: progressAnim.interpolate({
-											inputRange: [0, 100],
-											outputRange: ["0%", "100%"],
-										}),
-										height: "100%",
-										backgroundColor: tint,
-										borderRadius: 4,
-									}}
+								{STEPS[currentStep - 1].title}
+							</Text>
+						</View>
+						<View
+							accessibilityRole='progressbar'
+							accessibilityValue={{
+								min: 1,
+								max: STEPS.length,
+								now: currentStep,
+							}}
+							style={{ flexDirection: "row", gap: 6 }}>
+							{STEPS.map((step) => (
+								<ProgressSegment
+									key={step.id}
+									palette={palette}
+									filled={step.id <= currentStep}
 								/>
-							</Box>
-						</VStack>
-					</Box>
+							))}
+						</View>
+					</View>
 
 					{/* Steps — all rendered, translated off-screen */}
-					<Box style={{ flex: 1, overflow: "hidden" }}>
+					<View style={{ flex: 1, overflow: "hidden" }}>
 						<Animated.View
 							style={{
 								flex: 1,
@@ -2487,76 +2663,100 @@ const ContractGenerationScreen = () => {
 								renderStep4,
 								renderStep5,
 							].map((render, i) => (
-								<Box key={i} style={{ width: SCREEN_WIDTH }}>
+								<View
+									key={i}
+									style={{ width: SCREEN_WIDTH }}
+									// Seule l'étape visible est lue par VoiceOver
+									accessibilityElementsHidden={
+										i !== currentStep - 1
+									}
+									importantForAccessibility={
+										i === currentStep - 1
+											? "auto"
+											: "no-hide-descendants"
+									}>
 									{render()}
-								</Box>
+								</View>
 							))}
 						</Animated.View>
-					</Box>
-				</Box>
+					</View>
+				</View>
 			</KeyboardAvoidingView>
 
-			{/* Bottom navigation */}
-			<Box
+			{/* Barre d'actions : Retour / Continuer / Générer */}
+			<View
 				style={{
-					padding: 16,
-					paddingBottom: Platform.OS === "ios" ? 32 : 20,
-					backgroundColor: bg,
+					flexDirection: "row",
+					gap: 12,
+					paddingHorizontal: 20,
+					paddingTop: 12,
+					paddingBottom: Math.max(insets.bottom, 16) + 8,
+					backgroundColor: palette.background,
 					borderTopWidth: 1,
-					borderTopColor: border,
+					borderTopColor: palette.border,
 				}}>
-				<HStack space='md'>
-					{currentStep > 1 && (
-						<Button
-							variant='outline'
-							onPress={goToPreviousStep}
-							style={{ flex: 1, borderColor: border }}>
-							<ButtonIcon
-								as={ChevronLeft}
-								style={{ color: textPrimary }}
-							/>
-							<ButtonText style={{ color: textPrimary }}>
-								Précédent
-							</ButtonText>
-						</Button>
-					)}
-					{currentStep < STEPS.length ? (
-						<Button
-							onPress={validateStep}
-							disabled={isSubmitting}
-							style={{ flex: 2, backgroundColor: tint }}>
-							<ButtonText style={{ color: "#ffffff" }}>
-								Suivant
-							</ButtonText>
-							<ButtonIcon
-								as={ChevronRight}
-								style={{ color: "#ffffff" }}
-							/>
-						</Button>
-					) : (
-						<Button
-							onPress={() => setShowConfirmDialog(true)}
-							disabled={isSubmitting}
-							style={{
-								flex: 2,
-								backgroundColor: isSubmitting ? muted : success,
-							}}>
-							<ButtonIcon
-								as={CheckCircle}
-								style={{ color: "#ffffff" }}
-							/>
-							<ButtonText style={{ color: "#ffffff" }}>
-								{isSubmitting
-									? "Enregistrement..."
+				{currentStep > 1 && (
+					<PressableScale
+						onPress={goToPreviousStep}
+						accessibilityRole='button'
+						accessibilityLabel='Étape précédente'
+						style={{
+							width: 50,
+							height: 50,
+							borderRadius: 12,
+							backgroundColor: palette.muted20,
+							alignItems: "center",
+							justifyContent: "center",
+						}}>
+						<ChevronLeft size={22} color={palette.text} />
+					</PressableScale>
+				)}
+				<PressableScale
+					onPress={
+						currentStep < STEPS.length
+							? validateStep
+							: () => setShowConfirmDialog(true)
+					}
+					disabled={isSubmitting}
+					accessibilityRole='button'
+					accessibilityState={{
+						disabled: isSubmitting,
+						busy: isSubmitting,
+					}}
+					style={{
+						flex: 1,
+						height: 50,
+						borderRadius: 12,
+						flexDirection: "row",
+						alignItems: "center",
+						justifyContent: "center",
+						gap: 6,
+						backgroundColor: palette.tint,
+						opacity: isSubmitting ? 0.6 : 1,
+					}}>
+					{isSubmitting ? (
+						<ActivityIndicator color='#FFFFFF' />
+					) : null}
+					<Text
+						style={{
+							fontSize: 17,
+							fontFamily: "Inter_600SemiBold",
+							color: "#FFFFFF",
+						}}>
+						{currentStep < STEPS.length
+							? "Continuer"
+							: isSubmitting
+								? "Enregistrement…"
+								: existingContractStatus === "published"
+									? "Enregistrer les modifications"
 									: "Générer le contrat"}
-							</ButtonText>
-						</Button>
-					)}
-				</HStack>
-			</Box>
+					</Text>
+				</PressableScale>
+			</View>
 
 			{/* Confirm dialog */}
 			<ConfirmDialog
+				palette={palette}
 				isOpen={showConfirmDialog}
 				onClose={() => setShowConfirmDialog(false)}
 				existingStatus={existingContractStatus}
@@ -2571,17 +2771,11 @@ const ContractGenerationScreen = () => {
 					setShowConfirmDialog(false);
 					handleSubmit("published");
 				}}
-				isDark={isDark}
-				cardBg={cardBg}
-				bg={bg}
-				border={border}
-				textPrimary={textPrimary}
-				muted={muted}
-				success={success}
 			/>
 
 			{/* CDD reason code selector */}
 			<ReasonCodeSheet
+				palette={palette}
 				isOpen={showReasonCodeSheet}
 				onClose={() => setShowReasonCodeSheet(false)}
 				value={formData.cdd_reason_code}
@@ -2589,22 +2783,16 @@ const ContractGenerationScreen = () => {
 					updateField("cdd_reason_code", v);
 					setShowReasonCodeSheet(false);
 				}}
-				isDark={isDark}
-				cardBg={cardBg}
-				tint={tint}
-				textPrimary={textPrimary}
-				border={border}
 			/>
 
-			{/* Unified date/time picker — replaces 3 separate actionsheets */}
+			{/* Unified date/time picker */}
 			<PickerActionsheet
+				palette={palette}
+				isDark={isDark}
 				pickerState={pickerState}
 				onClose={() => setPickerState(null)}
 				onChange={handlePickerChange}
 				onConfirm={handlePickerConfirm}
-				cardBg={cardBg}
-				tint={tint}
-				textPrimary={textPrimary}
 			/>
 		</>
 	);

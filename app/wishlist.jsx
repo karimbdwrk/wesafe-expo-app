@@ -1,16 +1,18 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
-import { ScrollView, StyleSheet, View, RefreshControl } from "react-native";
-import { useFocusEffect } from "@react-navigation/native";
-import { Text } from "@/components/ui/text";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Box } from "@/components/ui/box";
+import { ScrollView, View, RefreshControl } from "react-native";
+import { useFocusEffect, useRouter } from "expo-router";
+import Animated, { FadeIn } from "react-native-reanimated";
 
-import { Info, ChevronLeft, ChevronRight } from "lucide-react-native";
+import { Bookmark } from "lucide-react-native";
 
-import WishCard from "@/components/WishCard";
+import JobCard from "@/components/JobCard";
+import { JobCardSkeleton } from "@/components/HomeSection";
+import {
+	ListSummary,
+	ListEmpty,
+	PaginationBar,
+	PAGINATION_SPACE,
+} from "@/components/ApplicationsListUI";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
@@ -73,181 +75,126 @@ const WishlistScreen = () => {
 		}
 	};
 
+	const router = useRouter();
+	const palette = isDark ? Colors.dark : Colors.light;
+	// Squelettes tant que le premier chargement n'a pas abouti (évite un flash de l'état vide)
+	const hasFetched = useRef(false);
+	if (isLoading) hasFetched.current = true;
+	const showSkeleton =
+		!refreshing && !wishes.length && (isLoading || !hasFetched.current);
+	const summary = `${totalCount} offre${totalCount > 1 ? "s" : ""} enregistrée${
+		totalCount > 1 ? "s" : ""
+	}${totalPages > 1 ? ` · page ${page} sur ${totalPages}` : ""}`;
+
 	return (
-		<>
-			<Box style={{ flex: 1 }}>
-				<ScrollView
-					ref={scrollRef}
-					style={{
-						flex: 1,
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.background,
-					}}
-					contentContainerStyle={{
-						paddingBottom: totalPages > 1 ? 80 : 0,
-					}}
-					onScroll={(event) =>
-						setCurrentScrollY(event.nativeEvent.contentOffset.y)
-					}
-					refreshControl={
-						<RefreshControl
-							refreshing={refreshing}
-							onRefresh={onRefresh}
-						/>
-					}>
-					<VStack space='sm' style={{ padding: 16 }}>
-						{!wishes.length && (
-							<HStack
-								justifyContent='center'
-								style={{ paddingVertical: 90 }}>
-								<Badge
-									size='md'
-									variant='solid'
-									action='warning'>
-									<BadgeIcon as={Info} className='mr-2' />
-									<BadgeText>Aucun résultat</BadgeText>
-								</Badge>
-							</HStack>
-						)}
-						{wishes.map((app) => (
-							<WishCard
-								key={app.job_id}
-								id={app.job_id}
-								title={app.jobs.title}
-								category={app.jobs.category}
-								city={app.jobs.city}
-								postcode={app.jobs.postcode}
-								company_id={
-									app.jobs.companies
-										? app.jobs.companies.id
-										: null
-								}
-								company_name={
-									app.jobs.companies
-										? app.jobs.companies.name
-										: "Entreprise"
-								}
-								company_logo={
-									app.jobs.companies
-										? app.jobs.companies.logo_url
-										: null
-								}
-								isArchived={app.jobs ? false : true}
-							/>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<ScrollView
+				ref={scrollRef}
+				style={{ flex: 1 }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					paddingBottom: totalPages > 1 ? PAGINATION_SPACE + 16 : 32,
+				}}
+				onScroll={(event) =>
+					setCurrentScrollY(event.nativeEvent.contentOffset.y)
+				}
+				scrollEventThrottle={64}
+				refreshControl={
+					<RefreshControl
+						refreshing={refreshing}
+						onRefresh={onRefresh}
+						tintColor={palette.muted}
+					/>
+				}>
+				{showSkeleton ? (
+					<View style={{ gap: 12 }}>
+						{[0, 1, 2].map((i) => (
+							<JobCardSkeleton key={i} />
 						))}
-					</VStack>
-				</ScrollView>
-				{/* Pagination (fixed bottom) */}
-				{totalPages > 1 && (
-					<Box
-						style={{
-							position: "absolute",
-							left: 0,
-							right: 0,
-							bottom: 0,
-							backgroundColor: isDark
-								? Colors.dark.cardBackground
-								: Colors.light.cardBackground,
-							shadowColor: "#000",
-							shadowOffset: { width: 0, height: -2 },
-							shadowOpacity: 0.08,
-							shadowRadius: 8,
-							elevation: 8,
-							borderTopLeftRadius: 16,
-							borderTopRightRadius: 16,
-							paddingVertical: 12,
-							paddingHorizontal: 24,
-							paddingBottom: 40,
-							alignItems: "center",
-						}}>
-						<HStack
-							space='md'
-							className='w-full justify-between items-center'>
-							<Button
-								isDisabled={page === 1}
-								onPress={handlePrev}
-								variant='outline'
-								style={{
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									borderRadius: 12,
-								}}>
-								<ButtonIcon
-									as={ChevronLeft}
-									color={
-										isDark
-											? Colors.dark.text
-											: Colors.light.text
+					</View>
+				) : !wishes.length ? (
+					<ListEmpty
+						icon={Bookmark}
+						title='Aucune offre enregistrée'
+						actionLabel='Parcourir les offres'
+						onAction={() => router.push("/tabs/(tabs)/tab2")}>
+						Touchez le signet d'une offre pour la retrouver ici et
+						postuler plus tard.
+					</ListEmpty>
+				) : (
+					<Animated.View
+						entering={FadeIn.duration(200)}
+						style={{ gap: 12 }}>
+						<ListSummary>{summary}</ListSummary>
+						{wishes.map((app) => {
+							const job = app.jobs;
+							return (
+								<JobCard
+									key={app.job_id}
+									id={app.job_id}
+									title={job?.title}
+									category={job?.category}
+									company_id={
+										job?.companies ? job.companies.id : null
 									}
-								/>
-							</Button>
-							<Text
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									fontWeight: "600",
-									fontSize: 16,
-								}}>
-								Page {page} / {totalPages}
-							</Text>
-							<Button
-								isDisabled={page >= totalPages}
-								onPress={handleNext}
-								variant='outline'
-								style={{
-									borderColor: isDark
-										? Colors.dark.border
-										: Colors.light.border,
-									borderRadius: 12,
-								}}>
-								<ButtonIcon
-									as={ChevronRight}
-									color={
-										isDark
-											? Colors.dark.text
-											: Colors.light.text
+									company_name={
+										job?.companies
+											? job.companies.name
+											: "Entreprise"
 									}
+									subscription_plan={
+										job?.companies?.subscription_status
+									}
+									logo={
+										job?.companies
+											? job.companies.logo_url
+											: null
+									}
+									city={job?.city}
+									postcode={job?.postcode}
+									department={job?.department_code}
+									isArchived={app.jobs ? false : true}
+									isLastMinute={job?.isLastMinute}
+									contract_type={job?.contract_type}
+									working_time={job?.work_time}
+									salary_hourly={job?.salary_hourly}
+									salary_amount={job?.salary_amount}
+									salary_min={job?.salary_min}
+									salary_max={job?.salary_max}
+									salary_type={job?.salary_type}
+									salary_monthly_fixed={
+										job?.salary_monthly_fixed
+									}
+									salary_monthly_min={job?.salary_monthly_min}
+									salary_monthly_max={job?.salary_monthly_max}
+									salary_annual_fixed={
+										job?.salary_annual_fixed
+									}
+									salary_annual_min={job?.salary_annual_min}
+									salary_annual_max={job?.salary_annual_max}
+									vacations={job?.vacations}
+									date_mode={job?.date_mode}
+									start_date_asap={job?.start_date_asap}
+									start_date={job?.start_date}
+									end_date={job?.end_date}
+									sponsorship_date={job?.sponsorship_date}
 								/>
-							</Button>
-						</HStack>
-					</Box>
+							);
+						})}
+					</Animated.View>
 				)}
-			</Box>
-		</>
+			</ScrollView>
+			{totalPages > 1 && (
+				<PaginationBar
+					page={page}
+					totalPages={totalPages}
+					onPrev={handlePrev}
+					onNext={handleNext}
+				/>
+			)}
+		</View>
 	);
 };
-
-const styles = StyleSheet.create({
-	container: {
-		flex: 1,
-		alignItems: "center",
-		justifyContent: "center",
-		width: "100%",
-	},
-	scrollView: {
-		flex: 1,
-		width: "100%",
-		paddingHorizontal: 15,
-		backgroundColor: "white",
-	},
-	jobList: {
-		flex: 1,
-		gap: 15,
-		width: "100%",
-		marginVertical: 15,
-	},
-	title: {
-		fontSize: 20,
-		fontWeight: "bold",
-	},
-	separator: {
-		marginVertical: 30,
-		height: 1,
-		width: "80%",
-	},
-});
 
 export default WishlistScreen;

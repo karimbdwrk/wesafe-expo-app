@@ -83,20 +83,21 @@ export default {
     textSecondary50: '#47556980',
     textSecondary20: '#47556933',
 
-    background: '#FFFFFF',
-    background70: '#FFFFFFB2',
-    background50: '#FFFFFF80',
-    background20: '#FFFFFF33',
+    // Fond « groupé » façon iOS : les cartes blanches ressortent dessus
+    background: '#F2F3F7',
+    background70: '#F2F3F7B2',
+    background50: '#F2F3F780',
+    background20: '#F2F3F733',
 
     cardBackground: '#FFFFFF',
     cardBackground70: '#FFFFFFB2',
     cardBackground50: '#FFFFFF80',
     cardBackground20: '#FFFFFF33',
 
-    elevated: '#F8FAFC',
-    elevated70: '#F8FAFCB2',
-    elevated50: '#F8FAFC80',
-    elevated20: '#F8FAFC33',
+    elevated: '#F7F8FA',
+    elevated70: '#F7F8FAB2',
+    elevated50: '#F7F8FA80',
+    elevated20: '#F7F8FA33',
 
     tint: primaryLight,
     tint70: primaryLight70,
@@ -133,15 +134,16 @@ export default {
     danger50: errorLight50,
     danger20: errorLight20,
 
-    border: '#E5E7EB',
-    border70: '#E5E7EBB2',
-    border50: '#E5E7EB80',
-    border20: '#E5E7EB33',
+    border: '#E1E4EA',
+    border70: '#E1E4EAB2',
+    border50: '#E1E4EA80',
+    border20: '#E1E4EA33',
 
-    muted: '#94A3B8',
-    muted70: '#94A3B8B2',
-    muted50: '#94A3B880',
-    muted20: '#94A3B833',
+    // Gris secondaire plus contrasté, lisible sur blanc comme sur le fond gris
+    muted: '#7A8597',
+    muted70: '#7A8597B2',
+    muted50: '#7A859780',
+    muted20: '#7A859733',
 
     tabIconDefault: '#CBD5E1',
     tabIconDefault70: '#CBD5E1B2',

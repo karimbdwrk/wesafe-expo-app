@@ -2,19 +2,14 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useRouter, useFocusEffect } from "expo-router";
 import {
 	ScrollView,
-	TouchableOpacity,
 	ActivityIndicator,
-	Linking,
+	View,
+	Pressable,
 } from "react-native";
 import axios from "axios";
 import Constants from "expo-constants";
-import * as SecureStore from "expo-secure-store";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
-import { Heading } from "@/components/ui/heading";
+import { openWebsite } from "@/utils/openWebsite";
 import { Text } from "@/components/ui/text";
-import { Badge, BadgeText } from "@/components/ui/badge";
 import {
 	AlertDialog,
 	AlertDialogBackdrop,
@@ -23,13 +18,12 @@ import {
 	AlertDialogBody,
 	AlertDialogFooter,
 } from "@/components/ui/alert-dialog";
-import { Button, ButtonText } from "@/components/ui/button";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import PressableScale from "@/components/PressableScale";
+import { FormSection, FieldNote } from "@/components/FormKit";
 import {
 	CreditCard,
-	CheckCircle,
-	XCircle,
 	Calendar,
 	AlertCircle,
 	Zap,
@@ -37,6 +31,7 @@ import {
 	Check,
 	ExternalLink,
 	ShieldCheck,
+	ChevronRight,
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
@@ -49,20 +44,14 @@ import {
 	CANCEL_SUBSCRIPTION,
 } from "@/utils/activityEvents";
 
-const {
-	WEBSITE_URL = "https://wesafe-dashboard-gxat3vt1m-infowesafeapp-8042s-projects.vercel.app",
-} = Constants.expoConfig.extra;
-
+// accent : clé de token de couleur (constants/Colors.ts)
 const PLANS = [
 	{
 		key: "standard",
 		label: "Standard",
 		subtitle: "Pour commencer à recruter",
 		Icon: CreditCard,
-		color: "#6b7280",
-		bgLight: "#f9fafb",
-		bgDark: "#1f2937",
-		borderActive: "#6b7280",
+		accent: "muted",
 		priceMonthly: null,
 		priceYearly: null,
 		features: [
@@ -74,13 +63,10 @@ const PLANS = [
 	{
 		key: "standard_plus",
 		label: "Standard+",
-		subtitle: "L'essentiel pour gérer \nvos recrutements efficacement",
+		subtitle: "L'essentiel pour gérer vos recrutements efficacement",
 		popular: true,
 		Icon: Zap,
-		color: "#3b82f6",
-		bgLight: "#eff6ff",
-		bgDark: "#1e3a5f",
-		borderActive: "#3b82f6",
+		accent: "info",
 		priceMonthly: 19,
 		priceYearly: 199,
 		features: [
@@ -97,10 +83,7 @@ const PLANS = [
 		label: "Premium",
 		subtitle: "Le meilleur de WeSafe",
 		Icon: Star,
-		color: "#16a34a",
-		bgLight: "#f0fdf4",
-		bgDark: "#14532d",
-		borderActive: "#16a34a",
+		accent: "success",
 		priceMonthly: 25,
 		priceYearly: 249,
 		features: [
@@ -116,11 +99,42 @@ const PLANS = [
 	},
 ];
 
+/** Remise de l'abonnement annuel par rapport à 12 mensualités. */
+const yearlyDiscount = (plan) =>
+	Math.round((1 - plan.priceYearly / (plan.priceMonthly * 12)) * 100);
+
+/** Pastille de statut. */
+const Pill = ({ palette, accent, label }) => (
+	<View
+		style={{
+			height: 24,
+			paddingHorizontal: 10,
+			borderRadius: 12,
+			justifyContent: "center",
+			backgroundColor: palette[`${accent}20`],
+		}}>
+		<Text
+			style={{
+				fontSize: 12,
+				fontFamily: "Inter_600SemiBold",
+				color: accent === "muted" ? palette.text : palette[accent],
+			}}>
+			{label}
+		</Text>
+	</View>
+);
+
 const PLAN_RANK = { standard: 0, standard_plus: 1, premium: 2 };
 
 const SubscriptionScreen = () => {
-	const { accessToken, userCompany, user, checkSubscription, refreshUser } =
-		useAuth();
+	const {
+		accessToken,
+		userCompany,
+		user,
+		checkSubscription,
+		refreshUser,
+		refreshToken,
+	} = useAuth();
 	const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 	const { getAll, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
@@ -146,38 +160,16 @@ const SubscriptionScreen = () => {
 		}
 	}, [userCompany?.company_status]);
 
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const elevated = isDark ? Colors.dark.elevated : Colors.light.elevated;
-	const border = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const textSecondary = isDark
-		? Colors.dark.textSecondary
-		: Colors.light.textSecondary;
-	const muted = isDark ? Colors.dark.muted : Colors.light.muted;
-	const success = isDark ? Colors.dark.success : Colors.light.success;
-	const success20 = isDark ? Colors.dark.success20 : Colors.light.success20;
-	const danger = isDark ? Colors.dark.danger : Colors.light.danger;
-	const danger20 = isDark ? Colors.dark.danger20 : Colors.light.danger20;
-	const danger50 = isDark ? Colors.dark.danger50 : Colors.light.danger50;
+	const palette = isDark ? Colors.dark : Colors.light;
 
 	const [subscriptions, setSubscriptions] = useState([]);
 	const [interval, setInterval] = useState("monthly");
 	const [showCancelDialog, setShowCancelDialog] = useState(false);
 	const [cancelLoading, setCancelLoading] = useState(false);
 
-	const openWebsite = async (path = "/abonnements") => {
-		const refreshToken = await SecureStore.getItemAsync("refresh_token");
-		const base = `${WEBSITE_URL}${path}`;
-		if (accessToken && refreshToken) {
-			const hash = `#access_token=${accessToken}&refresh_token=${refreshToken}&token_type=bearer`;
-			await Linking.openURL(base + hash);
-		} else {
-			await Linking.openURL(base);
-		}
-	};
+	// Le site rouvre cet écran via « Retourner dans l'app »
+	const openSite = (path) =>
+		openWebsite(accessToken, path, { refreshToken, returnTo: "subscription" });
 
 	const handleCancel = async () => {
 		if (!activeSub?.stripe_subscription_id) return;
@@ -200,8 +192,7 @@ const SubscriptionScreen = () => {
 			// On ne touche PAS à subscription_status ici :
 			// l'accès reste actif jusqu'à current_period_end.
 			// Le downgrade se fait via webhook Stripe à expiration.
-			const canceledPlan =
-				userCompany?.subscription_status || "standard_plus";
+			const canceledPlan = userCompany?.subscription_status || "standard_plus";
 			const canceledInterval = activeSub?.interval || "monthly";
 			const canceledPeriodEnd = activeSub?.current_period_end;
 			setShowCancelDialog(false);
@@ -213,8 +204,7 @@ const SubscriptionScreen = () => {
 				await axios.post(
 					`${SUPABASE_URL}/functions/v1/send-subscription-confirmation-email`,
 					{
-						firstName:
-							userCompany?.legal_representative_firstname || "",
+						firstName: userCompany?.legal_representative_firstname || "",
 						email: user?.email,
 						companyName: userCompany?.name || "",
 						plan: canceledPlan,
@@ -324,669 +314,586 @@ const SubscriptionScreen = () => {
 			? activePlan?.priceYearly
 			: activePlan?.priceMonthly;
 
+	const willEnd = activeSub?.status !== "active" && !isExpiredOrCanceled;
+	const activeAccent = activePlan?.accent ?? "tint";
+	const maxDiscount = Math.max(
+		...PLANS.filter((p) => p.priceMonthly).map(yearlyDiscount),
+	);
+
 	return (
 		<ScrollView
-			style={{ flex: 1, backgroundColor: bg }}
-			contentContainerStyle={{ padding: 20, paddingBottom: 40 }}>
-			<VStack space='xl'>
-				{/* Current plan summary */}
-				{resolvedStatus && (
-					<Box
-						style={{
-							borderRadius: 14,
-							borderWidth: 1,
-							padding: 16,
-							backgroundColor: cardBg,
-							borderColor: activePlan?.borderActive ?? "#3b82f6",
-						}}>
-						<HStack
-							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-							}}>
-							<VStack space='xs'>
-								<Text
-									size='xs'
-									style={{
-										color: muted,
-										textTransform: "uppercase",
-										letterSpacing: 1,
-									}}>
-									Formule active
-								</Text>
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Text
-										style={{
-											fontWeight: "800",
-											fontSize: 22,
-											color:
-												activePlan?.color ?? "#7c3aed",
-										}}>
-										{activePlan?.label ?? resolvedStatus}
-									</Text>
-									{activeIntervalLabel && (
-										<Badge
-											size='sm'
-											variant='outline'
-											style={{
-												borderRadius: 20,
-												borderColor:
-													activePlan?.color ??
-													"#7c3aed",
-											}}>
-											<BadgeText
-												style={{
-													color:
-														activePlan?.color ??
-														"#7c3aed",
-												}}>
-												{activeIntervalLabel}
-											</BadgeText>
-										</Badge>
-									)}
-								</HStack>
-								{activePrice && (
-									<Text
-										size='sm'
-										style={{
-											color: muted,
-										}}>
-										{activePrice}€ /{" "}
-										{activeInterval === "yearly"
-											? "an"
-											: "mois"}
-									</Text>
-								)}
-								{activeSub?.current_period_end && (
-									<HStack
-										space='xs'
-										style={{
-											alignItems: "center",
-											marginTop: 2,
-										}}>
-										<Calendar size={13} color={muted} />
-										<Text
-											size='xs'
-											style={{
-												color: muted,
-											}}>
-											{activeSub.status === "active"
-												? "Renouvellement le "
-												: "Actif jusqu'au "}
-											{formatDate(
-												activeSub.current_period_end,
-											)}
-										</Text>
-									</HStack>
-								)}
-							</VStack>
-							<Badge
-								size='md'
-								variant='solid'
-								action={
-									resolvedStatus === "standard"
-										? "muted"
-										: "success"
-								}
-								style={{ borderRadius: 20 }}>
-								<BadgeText>
-									{resolvedStatus === "standard"
-										? "Gratuit"
-										: "Actif"}
-								</BadgeText>
-							</Badge>
-						</HStack>
-					</Box>
-				)}
-
-				{/* Website redirect banner */}
-				<TouchableOpacity
-					onPress={() => openWebsite("/dashboard/billing")}
-					activeOpacity={0.8}
+			style={{ flex: 1, backgroundColor: palette.background }}
+			contentContainerStyle={{
+				paddingHorizontal: 20,
+				paddingTop: 16,
+				paddingBottom: 48,
+				gap: 28,
+			}}>
+			{/* Formule active */}
+			{resolvedStatus && (
+				<View
 					style={{
-						borderRadius: 14,
-						borderWidth: 1,
-						borderColor: "#3b82f6",
-						// backgroundColor: isDark ? "#1e3a5f" : "#eff6ff",
 						padding: 16,
-						flexDirection: "row",
-						alignItems: "center",
-						gap: 12,
+						gap: 4,
+						borderRadius: 12,
+						borderWidth: 1,
+						borderColor: palette.border,
+						backgroundColor: palette.cardBackground,
 					}}>
-					<Box
+					<View
 						style={{
-							width: 44,
-							height: 44,
-							borderRadius: 22,
-							backgroundColor: "#3b82f6",
-							justifyContent: "center",
-							alignItems: "center",
-						}}>
-						<ExternalLink size={20} color='#fff' />
-					</Box>
-					<VStack style={{ flex: 1 }} space='xs'>
-						<Text
-							style={{
-								fontWeight: "800",
-								fontSize: 15,
-								color: "#3b82f6",
-							}}>
-							Abonnements sur wesafeapp.fr
-						</Text>
-						<Text
-							size='sm'
-							style={{ color: isDark ? "#93c5fd" : "#1d4ed8" }}>
-							Les paiements se font sur notre site web. Venez la
-							chercher.
-						</Text>
-					</VStack>
-				</TouchableOpacity>
-
-				{/* Plan cards */}
-				<VStack space='md'>
-					<HStack
-						style={{
+							flexDirection: "row",
 							alignItems: "center",
 							justifyContent: "space-between",
 						}}>
 						<Text
 							style={{
-								fontWeight: "700",
-								fontSize: 16,
-								color: textPrimary,
+								fontSize: 13,
+								lineHeight: 18,
+								letterSpacing: 0.1,
+								fontFamily: "Inter_500Medium",
+								color: palette.muted,
 							}}>
-							Nos formules
+							Votre formule
 						</Text>
-						{/* Toggle mensuel / annuel */}
-						<HStack
+						<Pill
+							palette={palette}
+							accent={
+								resolvedStatus === "standard"
+									? "muted"
+									: willEnd
+										? "warning"
+										: "success"
+							}
+							label={
+								resolvedStatus === "standard"
+									? "Gratuit"
+									: willEnd
+										? "Résiliée"
+										: "Active"
+							}
+						/>
+					</View>
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+						{activePlan?.Icon && (
+							<activePlan.Icon
+								size={22}
+								color={
+									activeAccent === "muted"
+										? palette.text
+										: palette[activeAccent]
+								}
+							/>
+						)}
+						<Text
 							style={{
-								backgroundColor: elevated,
-								borderRadius: 20,
-								padding: 3,
+								fontSize: 28,
+								lineHeight: 34,
+								letterSpacing: -0.6,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
 							}}>
-							<TouchableOpacity
-								onPress={() => setInterval("monthly")}
+							{activePlan?.label ?? resolvedStatus}
+						</Text>
+					</View>
+					{activePrice ? (
+						<Text
+							style={{ fontSize: 15, lineHeight: 21, color: palette.muted }}>
+							{activePrice} € par {activeInterval === "yearly" ? "an" : "mois"}
+							{activeIntervalLabel ? ` · ${activeIntervalLabel}` : ""}
+						</Text>
+					) : null}
+					{activeSub?.current_period_end && resolvedStatus !== "standard" ? (
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 6,
+								marginTop: 8,
+							}}>
+							<Calendar
+								size={14}
+								color={willEnd ? palette.warning : palette.muted}
+							/>
+							<Text
 								style={{
-									paddingHorizontal: 12,
-									paddingVertical: 5,
-									borderRadius: 18,
-									backgroundColor:
-										interval === "monthly"
-											? cardBg
-											: "transparent",
+									fontSize: 13,
+									lineHeight: 18,
+									color: willEnd ? palette.warning : palette.muted,
 								}}>
-								<Text
-									size='sm'
-									style={{
-										fontWeight:
-											interval === "monthly"
-												? "700"
-												: "400",
-										color:
-											interval === "monthly"
-												? textPrimary
-												: muted,
-									}}>
-									Mensuel
-								</Text>
-							</TouchableOpacity>
-							<TouchableOpacity
-								onPress={() => setInterval("yearly")}
-								style={{
-									paddingHorizontal: 12,
-									paddingVertical: 5,
-									borderRadius: 18,
-									backgroundColor:
-										interval === "yearly"
-											? cardBg
-											: "transparent",
-								}}>
-								<Text
-									size='sm'
-									style={{
-										fontWeight:
-											interval === "yearly"
-												? "700"
-												: "400",
-										color:
-											interval === "yearly"
-												? textPrimary
-												: muted,
-									}}>
-									Annuel
-								</Text>
-							</TouchableOpacity>
-						</HStack>
-					</HStack>
-					{PLANS.map((plan) => {
-						const planRank = PLAN_RANK[plan.key];
-						const isCurrent = plan.key === resolvedStatus;
-						const isLower = planRank < currentRank;
-						const isUpgrade = planRank > currentRank;
+								{activeSub.status === "active"
+									? "Renouvellement le "
+									: "Actif jusqu'au "}
+								{formatDate(activeSub.current_period_end)}
+							</Text>
+						</View>
+					) : null}
+				</View>
+			)}
 
+			{/* Facturation sur le site web */}
+			<FormSection
+				palette={palette}
+				footer={
+					<FieldNote palette={palette}>
+						Le paiement et les factures sont gérés sur notre site sécurisé. Vous
+						y êtes connecté automatiquement.
+					</FieldNote>
+				}>
+				<Pressable
+					onPress={() => openSite("/dashboard/billing")}
+					accessibilityRole='link'
+					style={({ pressed }) => ({
+						backgroundColor: pressed ? palette.muted20 : "transparent",
+					})}>
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 12,
+							minHeight: 56,
+							paddingHorizontal: 16,
+						}}>
+						<View
+							style={{
+								width: 32,
+								height: 32,
+								borderRadius: 8,
+								backgroundColor: palette.tint20,
+								alignItems: "center",
+								justifyContent: "center",
+							}}>
+							<CreditCard size={17} color={palette.tint} />
+						</View>
+						<View style={{ flex: 1 }}>
+							<Text
+								style={{
+									fontSize: 16,
+									lineHeight: 21,
+									fontFamily: "Inter_500Medium",
+									color: palette.text,
+								}}>
+								Facturation et paiement
+							</Text>
+							<Text
+								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								wesafeapp.fr
+							</Text>
+						</View>
+						<ExternalLink size={18} color={palette.muted} />
+					</View>
+				</Pressable>
+			</FormSection>
+
+			{/* Formules */}
+			<View style={{ gap: 12 }}>
+				<Text
+					accessibilityRole='header'
+					style={{
+						fontSize: 20,
+						lineHeight: 24,
+						letterSpacing: -0.2,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
+					}}>
+					Nos formules
+				</Text>
+
+				{/* Mensuel / annuel */}
+				<View
+					accessibilityRole='tablist'
+					style={{
+						flexDirection: "row",
+						padding: 2,
+						borderRadius: 9,
+						backgroundColor: palette.muted20,
+					}}>
+					{[
+						{ value: "monthly", label: "Mensuel" },
+						{ value: "yearly", label: `Annuel · jusqu’à −${maxDiscount} %` },
+					].map((opt) => {
+						const active = interval === opt.value;
 						return (
-							<Box
-								key={plan.key}
+							<PressableScale
+								key={opt.value}
+								onPress={() => setInterval(opt.value)}
+								pressedScale={0.97}
+								accessibilityRole='tab'
+								accessibilityState={{ selected: active }}
 								style={{
-									borderRadius: 14,
-									borderWidth: isCurrent ? 2 : 1,
-									borderColor: isCurrent
-										? plan.borderActive
-										: border,
-									backgroundColor: cardBg,
-									overflow: "hidden",
+									flex: 1,
+									height: 34,
+									borderRadius: 7,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: active
+										? palette.cardBackground
+										: "transparent",
+									borderWidth: active ? 1 : 0,
+									borderColor: palette.border,
 								}}>
-								{/* Plan header */}
-								<Box
+								<Text
 									style={{
-										padding: 16,
-										backgroundColor: "transparent",
-										borderBottomWidth: 1,
-										borderBottomColor: elevated,
+										fontSize: 14,
+										fontFamily: active
+											? "Inter_600SemiBold"
+											: "Inter_500Medium",
+										color: active ? palette.text : palette.muted,
 									}}>
-									<HStack
-										style={{
-											alignItems: "center",
-											justifyContent: "space-between",
-										}}>
-										<HStack
-											space='sm'
-											style={{ alignItems: "center" }}>
-											<Box
-												style={{
-													width: 36,
-													height: 36,
-													borderRadius: 10,
-													backgroundColor: elevated,
-													justifyContent: "center",
-													alignItems: "center",
-													borderWidth: 1,
-													borderColor: border,
-												}}>
-												<plan.Icon
-													size={18}
-													color={
-														isCurrent
-															? plan.color
-															: muted
-													}
-												/>
-											</Box>
-											<VStack space='xs'>
-												<Text
-													style={{
-														fontWeight: "800",
-														fontSize: 17,
-														color: isCurrent
-															? plan.color
-															: textPrimary,
-													}}>
-													{plan.label}
-												</Text>
-												<Text
-													size='xs'
-													style={{
-														color: muted,
-													}}>
-													{plan.subtitle}
-												</Text>
-											</VStack>
-										</HStack>
-										<HStack space='xs'>
-											{plan.popular && !isCurrent && (
-												<Badge
-													size='sm'
-													variant='solid'
-													action='info'
-													style={{
-														borderRadius: 20,
-													}}>
-													<BadgeText>
-														Populaire
-													</BadgeText>
-												</Badge>
-											)}
-											{isCurrent && (
-												<Badge
-													size='sm'
-													variant='solid'
-													action='success'
-													style={{
-														borderRadius: 20,
-													}}>
-													<BadgeText>
-														Votre formule
-													</BadgeText>
-												</Badge>
-											)}
-										</HStack>
-									</HStack>
-								</Box>
-
-								{/* Pricing */}
-								<Box
-									style={{
-										paddingHorizontal: 16,
-										paddingVertical: 14,
-										borderBottomWidth: 1,
-										borderBottomColor: elevated,
-									}}>
-									{plan.priceMonthly === null ? (
-										<Text
-											style={{
-												fontWeight: "800",
-												fontSize: 22,
-												color: plan.color,
-											}}>
-											Gratuit
-										</Text>
-									) : (
-										<VStack space='xs'>
-											<HStack
-												space='xs'
-												style={{
-													alignItems: "flex-end",
-												}}>
-												<Text
-													style={{
-														fontWeight: "800",
-														fontSize: 26,
-														color: plan.color,
-														lineHeight: 28,
-													}}>
-													{interval === "yearly"
-														? plan.priceYearly
-														: plan.priceMonthly}
-													€
-												</Text>
-												<Text
-													size='sm'
-													style={{
-														color: muted,
-														marginBottom: 2,
-													}}>
-													{interval === "yearly"
-														? "/ an"
-														: "/ mois"}
-												</Text>
-											</HStack>
-											{interval === "yearly" ? (
-												<Box
-													style={{
-														backgroundColor:
-															success20,
-														borderRadius: 6,
-														paddingHorizontal: 6,
-														paddingVertical: 2,
-														alignSelf: "flex-start",
-													}}>
-													<Text
-														size='xs'
-														style={{
-															fontWeight: "700",
-															color: success,
-														}}>
-														-
-														{Math.round(
-															(1 -
-																plan.priceYearly /
-																	(plan.priceMonthly *
-																		12)) *
-																100,
-														)}
-														% vs mensuel
-													</Text>
-												</Box>
-											) : (
-												<Text
-													size='xs'
-													style={{
-														color: muted,
-													}}>
-													ou{" "}
-													<Text
-														size='xs'
-														style={{
-															fontWeight: "700",
-															color: textPrimary,
-														}}>
-														{plan.priceYearly}€
-													</Text>{" "}
-													/ an{" "}
-													<Text
-														size='xs'
-														style={{
-															fontWeight: "700",
-															color: success,
-														}}>
-														(-
-														{Math.round(
-															(1 -
-																plan.priceYearly /
-																	(plan.priceMonthly *
-																		12)) *
-																100,
-														)}
-														%)
-													</Text>
-												</Text>
-											)}
-										</VStack>
-									)}
-								</Box>
-
-								{/* Features */}
-								<VStack space='xs' style={{ padding: 16 }}>
-									{plan.features.map((feat, i) => (
-										<HStack
-											key={i}
-											space='sm'
-											style={{ alignItems: "center" }}>
-											<Check
-												size={14}
-												color={
-													isCurrent
-														? plan.color
-														: border
-												}
-											/>
-											<Text
-												size='sm'
-												style={{
-													color: textSecondary,
-												}}>
-												{feat}
-											</Text>
-										</HStack>
-									))}
-
-									{/* CTA */}
-									{!isCurrent && plan.key !== "standard" && (
-										<TouchableOpacity
-											onPress={() => {
-												trackActivity(
-													SELECT_SUBSCRIPTION_PLAN,
-													{
-														plan: plan.key,
-														interval,
-														action: isUpgrade
-															? "upgrade"
-															: "select",
-													},
-												);
-												openWebsite(
-													"/dashboard/billing",
-												);
-											}}
-											activeOpacity={0.8}
-											style={{
-												marginTop: 12,
-												backgroundColor: plan.color,
-												borderRadius: 10,
-												paddingVertical: 12,
-												paddingHorizontal: 16,
-												flexDirection: "row",
-												alignItems: "center",
-												justifyContent: "center",
-												gap: 8,
-											}}>
-											<ExternalLink
-												size={16}
-												color='#fff'
-											/>
-											<Text
-												style={{
-													fontWeight: "700",
-													fontSize: 14,
-													color: "#fff",
-												}}>
-												{isUpgrade
-													? "Passer à " + plan.label
-													: "Choisir " + plan.label}
-											</Text>
-										</TouchableOpacity>
-									)}
-								</VStack>
-							</Box>
+									{opt.label}
+								</Text>
+							</PressableScale>
 						);
 					})}
-				</VStack>
+				</View>
 
-				{/* Cancel */}
-				{resolvedStatus !== "standard" &&
-					activeSub?.status === "active" && (
-						<Box
+				{PLANS.map((plan) => {
+					const planRank = PLAN_RANK[plan.key];
+					const isCurrent = plan.key === resolvedStatus;
+					const isUpgrade = planRank > currentRank;
+					const accentColor =
+						plan.accent === "muted" ? palette.text : palette[plan.accent];
+					return (
+						<View
+							key={plan.key}
 							style={{
-								borderRadius: 14,
-								borderWidth: 1,
+								borderRadius: 12,
+								borderWidth: isCurrent ? 2 : 1,
+								borderColor: isCurrent ? accentColor : palette.border,
+								backgroundColor: palette.cardBackground,
 								padding: 16,
-								backgroundColor: cardBg,
-								borderColor: border,
+								gap: 14,
 							}}>
-							<VStack space='md'>
-								<VStack space='xs'>
-									<HStack
-										space='sm'
-										style={{ alignItems: "center" }}>
-										<AlertCircle
+							{/* En-tête */}
+							<View
+								style={{
+									flexDirection: "row",
+									alignItems: "flex-start",
+									gap: 12,
+								}}>
+								<View
+									style={{
+										width: 36,
+										height: 36,
+										borderRadius: 10,
+										backgroundColor: palette[`${plan.accent}20`],
+										alignItems: "center",
+										justifyContent: "center",
+									}}>
+									<plan.Icon size={18} color={accentColor} />
+								</View>
+								<View style={{ flex: 1, gap: 2 }}>
+									<Text
+										style={{
+											fontSize: 18,
+											lineHeight: 22,
+											letterSpacing: -0.2,
+											fontFamily: "Inter_600SemiBold",
+											color: palette.text,
+										}}>
+										{plan.label}
+									</Text>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											color: palette.muted,
+										}}>
+										{plan.subtitle}
+									</Text>
+								</View>
+								{isCurrent ? (
+									<Pill
+										palette={palette}
+										accent='success'
+										label='Votre formule'
+									/>
+								) : plan.popular ? (
+									<Pill palette={palette} accent='info' label='Populaire' />
+								) : null}
+							</View>
+
+							{/* Prix */}
+							{plan.priceMonthly === null ? (
+								<Text
+									style={{
+										fontSize: 28,
+										lineHeight: 34,
+										letterSpacing: -0.6,
+										fontFamily: "Inter_700Bold",
+										color: palette.text,
+									}}>
+									Gratuit
+								</Text>
+							) : (
+								<View style={{ gap: 2 }}>
+									<View
+										style={{
+											flexDirection: "row",
+											alignItems: "baseline",
+											gap: 4,
+										}}>
+										<Text
+											style={{
+												fontSize: 28,
+												lineHeight: 34,
+												letterSpacing: -0.6,
+												fontFamily: "Inter_700Bold",
+												color: palette.text,
+											}}>
+											{interval === "yearly"
+												? plan.priceYearly
+												: plan.priceMonthly}{" "}
+											€
+										</Text>
+										<Text style={{ fontSize: 15, color: palette.muted }}>
+											{interval === "yearly" ? "par an" : "par mois"}
+										</Text>
+									</View>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											color: palette.muted,
+										}}>
+										{interval === "yearly" ? (
+											<Text
+												style={{
+													fontFamily: "Inter_600SemiBold",
+													color: palette.success,
+												}}>
+												−{yearlyDiscount(plan)} % par rapport au mensuel
+											</Text>
+										) : (
+											<>
+												ou {plan.priceYearly} € par an{" "}
+												<Text
+													style={{
+														fontFamily: "Inter_600SemiBold",
+														color: palette.success,
+													}}>
+													(−{yearlyDiscount(plan)} %)
+												</Text>
+											</>
+										)}
+									</Text>
+								</View>
+							)}
+
+							{/* Fonctionnalités */}
+							<View style={{ gap: 8 }}>
+								{plan.features.map((feat, i) => (
+									<View
+										key={i}
+										style={{
+											flexDirection: "row",
+											alignItems: "flex-start",
+											gap: 10,
+										}}>
+										<Check
 											size={16}
-											color='#ef4444'
+											strokeWidth={2.5}
+											color={
+												plan.accent === "muted"
+													? palette.muted
+													: palette[plan.accent]
+											}
+											style={{ marginTop: 2 }}
 										/>
 										<Text
 											style={{
-												fontWeight: "700",
+												flex: 1,
 												fontSize: 15,
-												color: textPrimary,
+												lineHeight: 21,
+												color: palette.text,
 											}}>
-											Résilier l'abonnement
+											{feat}
 										</Text>
-									</HStack>
-									<Text
-										size='sm'
-										style={{
-											color: muted,
-										}}>
-										L'accès reste actif jusqu'à la fin de la
-										période en cours.
-									</Text>
-								</VStack>
-								<TouchableOpacity
-									onPress={() => setShowCancelDialog(true)}
-									activeOpacity={0.75}
+									</View>
+								))}
+							</View>
+
+							{/* Action */}
+							{!isCurrent && plan.key !== "standard" && (
+								<PressableScale
+									onPress={() => {
+										trackActivity(SELECT_SUBSCRIPTION_PLAN, {
+											plan: plan.key,
+											interval,
+											action: isUpgrade ? "upgrade" : "select",
+										});
+										openSite("/dashboard/billing");
+									}}
+									accessibilityRole='button'
+									accessibilityHint='Ouvre le site wesafeapp.fr'
 									style={{
-										backgroundColor: danger20,
-										borderRadius: 10,
-										paddingVertical: 12,
+										height: 50,
+										borderRadius: 12,
+										flexDirection: "row",
 										alignItems: "center",
-										borderWidth: 1,
-										borderColor: danger50,
+										justifyContent: "center",
+										gap: 8,
+										backgroundColor: palette[plan.accent],
 									}}>
 									<Text
 										style={{
-											fontWeight: "700",
-											fontSize: 14,
-											color: danger,
+											fontSize: 17,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
-										Annuler l'abonnement
+										{isUpgrade
+											? "Passer à " + plan.label
+											: "Choisir " + plan.label}
 									</Text>
-								</TouchableOpacity>
+									<ExternalLink size={16} color='#FFFFFF' />
+								</PressableScale>
+							)}
+						</View>
+					);
+				})}
+			</View>
 
-								<AlertDialog
-									isOpen={showCancelDialog}
-									onClose={() => setShowCancelDialog(false)}>
-									<AlertDialogBackdrop />
-									<AlertDialogContent
+			{/* Résiliation */}
+			{resolvedStatus !== "standard" && activeSub?.status === "active" && (
+				<FormSection
+					palette={palette}
+					footer={
+						<FieldNote palette={palette}>
+							Vous gardez l’accès à votre formule jusqu’au{" "}
+							{formatDate(activeSub.current_period_end)}.
+						</FieldNote>
+					}>
+					<Pressable
+						onPress={() => setShowCancelDialog(true)}
+						accessibilityRole='button'
+						style={({ pressed }) => ({
+							backgroundColor: pressed ? palette.muted20 : "transparent",
+						})}>
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 12,
+								minHeight: 52,
+								paddingHorizontal: 16,
+							}}>
+							<Text
+								style={{
+									flex: 1,
+									fontSize: 16,
+									lineHeight: 21,
+									fontFamily: "Inter_500Medium",
+									color: palette.danger,
+								}}>
+								Résilier l’abonnement
+							</Text>
+							<ChevronRight size={18} color={palette.muted} />
+						</View>
+					</Pressable>
+				</FormSection>
+			)}
+
+			<AlertDialog
+				isOpen={showCancelDialog}
+				onClose={() => setShowCancelDialog(false)}>
+				<AlertDialogBackdrop />
+				<AlertDialogContent
+					style={{
+						backgroundColor: palette.cardBackground,
+						borderRadius: 20,
+						borderWidth: 1,
+						borderColor: palette.border,
+						padding: 24,
+						margin: 20,
+					}}>
+					<AlertDialogHeader style={{ paddingBottom: 0 }}>
+						<View style={{ alignItems: "center", width: "100%", gap: 12 }}>
+							<View
+								style={{
+									width: 56,
+									height: 56,
+									borderRadius: 28,
+									backgroundColor: palette.danger20,
+									alignItems: "center",
+									justifyContent: "center",
+								}}>
+								<AlertCircle size={26} color={palette.danger} />
+							</View>
+							<Text
+								style={{
+									fontSize: 20,
+									lineHeight: 25,
+									letterSpacing: -0.2,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+									textAlign: "center",
+								}}>
+								Résilier {activePlan?.label ?? "l’abonnement"} ?
+							</Text>
+						</View>
+					</AlertDialogHeader>
+					<AlertDialogBody style={{ marginTop: 8, marginBottom: 20 }}>
+						<Text
+							style={{
+								fontSize: 15,
+								lineHeight: 21,
+								color: palette.muted,
+								textAlign: "center",
+							}}>
+							Votre abonnement ne sera pas renouvelé. Vous gardez l’accès
+							jusqu’au {formatDate(activeSub?.current_period_end)}, puis votre
+							compte repassera en Standard (gratuit).
+						</Text>
+					</AlertDialogBody>
+					<AlertDialogFooter style={{ paddingTop: 0 }}>
+						<View style={{ width: "100%", gap: 4 }}>
+							<PressableScale
+								onPress={handleCancel}
+								disabled={cancelLoading}
+								accessibilityRole='button'
+								style={{
+									height: 50,
+									borderRadius: 12,
+									backgroundColor: palette.danger,
+									alignItems: "center",
+									justifyContent: "center",
+									opacity: cancelLoading ? 0.6 : 1,
+								}}>
+								{cancelLoading ? (
+									<ActivityIndicator color='#FFFFFF' size='small' />
+								) : (
+									<Text
 										style={{
-											backgroundColor: cardBg,
-											borderRadius: 14,
-											padding: 24,
+											fontSize: 17,
+											fontFamily: "Inter_600SemiBold",
+											color: "#FFFFFF",
 										}}>
-										<AlertDialogHeader>
-											<Heading
-												size='md'
-												style={{
-													color: textPrimary,
-												}}>
-												Annuler l'abonnement
-											</Heading>
-										</AlertDialogHeader>
-										<AlertDialogBody>
-											<Text
-												size='sm'
-												style={{
-													color: textSecondary,
-													marginTop: 8,
-												}}>
-												Votre abonnement sera résilié
-												immédiatement et votre compte
-												repassera en Standard (gratuit).
-											</Text>
-										</AlertDialogBody>
-										<AlertDialogFooter
-											style={{ marginTop: 20 }}>
-											<HStack
-												space='md'
-												style={{ width: "100%" }}>
-												<Button
-													variant='outline'
-													action='secondary'
-													onPress={() =>
-														setShowCancelDialog(
-															false,
-														)
-													}
-													style={{ flex: 1 }}
-													disabled={cancelLoading}>
-													<ButtonText>
-														Garder
-													</ButtonText>
-												</Button>
-												<Button
-													action='negative'
-													onPress={handleCancel}
-													style={{ flex: 1 }}
-													disabled={cancelLoading}>
-													{cancelLoading ? (
-														<ActivityIndicator
-															color='#fff'
-															size='small'
-														/>
-													) : (
-														<ButtonText>
-															Confirmer
-														</ButtonText>
-													)}
-												</Button>
-											</HStack>
-										</AlertDialogFooter>
-									</AlertDialogContent>
-								</AlertDialog>
-							</VStack>
-						</Box>
-					)}
-			</VStack>
+										Résilier
+									</Text>
+								)}
+							</PressableScale>
+							<PressableScale
+								onPress={() => setShowCancelDialog(false)}
+								disabled={cancelLoading}
+								accessibilityRole='button'
+								style={{
+									height: 44,
+									alignItems: "center",
+									justifyContent: "center",
+								}}>
+								<Text
+									style={{
+										fontSize: 17,
+										fontFamily: "Inter_500Medium",
+										color: palette.tint,
+									}}>
+									Garder mon abonnement
+								</Text>
+							</PressableScale>
+						</View>
+					</AlertDialogFooter>
+				</AlertDialogContent>
+			</AlertDialog>
 		</ScrollView>
 	);
 };

@@ -11,7 +11,7 @@
       "SUPABASE_URL": "https://hzvbylhdptwgblpdondm.supabase.co",
       "SUPABASE_API_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imh6dmJ5bGhkcHR3Z2JscGRvbmRtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDU0NTA5MjksImV4cCI6MjA2MTAyNjkyOX0.UdtpnbES2Ul7TDFBcHIpGnVxFxqQYmGt-WVtMHgewk4",
       "SUPERADMIN_ID": "c5f72d6f-7ab4-4e19-8b3b-12714740efad",
-      "WEBSITE_URL": "https://wesafe-dashboard-gxat3vt1m-infowesafeapp-8042s-projects.vercel.app",
+      "WEBSITE_URL": "https://wesafeapp.fr",
       "eas": {
         "projectId": "9c9684c7-a279-43ca-a263-987be5e4c6d9"
       },
@@ -22,11 +22,6 @@
     "icon": "./assets/images/icon.png",
     "scheme": "wesafe-app",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "./assets/images/splash-screen.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
     "ios": {
       "supportsTablet": false,
       "infoPlist": {
@@ -34,7 +29,10 @@
         "NSLocationWhenInUseUsageDescription": "Cette application utilise votre position pour vous proposer des missions à proximité.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.aizensecu.wesafeapp"
+      "bundleIdentifier": "com.aizensecu.wesafeapp",
+      "associatedDomains": [
+        "applinks:wesafeapp.fr"
+      ]
     },
     "android": {
       "googleServicesFile": "./google-services.json",
@@ -42,13 +40,34 @@
         "foregroundImage": "./assets/images/adaptive-icon.png",
         "backgroundColor": "#ffffff"
       },
-      "edgeToEdgeEnabled": true,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.aizensecu.wesafe"
+      "package": "com.aizensecu.wesafe",
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "wesafeapp.fr",
+              "pathPrefix": "/jobs/"
+            },
+            {
+              "scheme": "https",
+              "host": "wesafeapp.fr",
+              "pathPrefix": "/formations"
+            }
+          ],
+          "category": [
+            "BROWSABLE",
+            "DEFAULT"
+          ]
+        }
+      ]
     },
     "web": {
       "bundler": "metro",
@@ -59,7 +78,6 @@
       "expo-router",
       "expo-secure-store",
       "expo-dev-client",
-      "react-native-vision-camera",
       [
         "expo-image-picker",
         {
@@ -69,13 +87,17 @@
       ],
       "expo-font",
       "expo-web-browser",
+      "@react-native-community/datetimepicker",
+      "expo-sharing",
       [
-        "@stripe/stripe-react-native",
+        "expo-splash-screen",
         {
-          "merchantIdentifier": "merchant.com.wesafe.wesafeapp",
-          "enableGooglePay": false
+          "image": "./assets/images/splash-screen.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#ffffff"
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "experiments": {
       "typedRoutes": true

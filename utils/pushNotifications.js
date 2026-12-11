@@ -3,6 +3,7 @@ import * as Device from "expo-device";
 import { Platform } from "react-native";
 import axios from "axios";
 import Constants from "expo-constants";
+import { getTrainingNotificationRoute } from "@/utils/trainingNotifications";
 
 Notifications.setNotificationHandler({
 	handleNotification: async () => ({
@@ -11,6 +12,39 @@ Notifications.setNotificationHandler({
 		shouldSetBadge: true,
 	}),
 });
+
+/**
+ * Crée le canal Android « default ». À faire avant la demande de permission :
+ * sur Android 13+, la fenêtre de permission n'apparaît qu'une fois un canal créé.
+ * L'appel est attendu et ses erreurs interceptées (sinon promesse rejetée non gérée).
+ */
+async function ensureAndroidNotificationChannel() {
+	if (Platform.OS !== "android") return;
+	try {
+		await Notifications.setNotificationChannelAsync("default", {
+			name: "Notifications",
+			importance: Notifications.AndroidImportance.MAX,
+			vibrationPattern: [0, 250, 250, 250],
+		});
+	} catch (error) {
+		console.warn(
+			"Canal de notifications Android : nouvel essai sans vibration personnalisée :",
+			error?.message || error,
+		);
+		// Second essai avec les seules options obligatoires
+		try {
+			await Notifications.setNotificationChannelAsync("default", {
+				name: "Notifications",
+				importance: Notifications.AndroidImportance.MAX,
+			});
+		} catch (retryError) {
+			console.warn(
+				"Impossible de créer le canal de notifications Android :",
+				retryError?.message || retryError,
+			);
+		}
+	}
+}
 
 export async function registerForPushNotificationsAsync(
 	userId,
@@ -39,6 +73,8 @@ export async function registerForPushNotificationsAsync(
 		);
 		return;
 	}
+
+	await ensureAndroidNotificationChannel();
 
 	const { status: existingStatus } =
 		await Notifications.getPermissionsAsync();
@@ -97,15 +133,6 @@ export async function registerForPushNotificationsAsync(
 		);
 	}
 
-	if (Platform.OS === "android") {
-		Notifications.setNotificationChannelAsync("default", {
-			name: "default",
-			importance: Notifications.AndroidImportance.MAX,
-			vibrationPattern: [0, 250, 250, 250],
-			lightColor: "#FF231F7C",
-		});
-	}
-
 	return token;
 }
 
@@ -148,6 +175,12 @@ export function navigateFromNotificationData(data, router) {
 	};
 	if (docScreens[data.entity_type]) {
 		router.push({ pathname: docScreens[data.entity_type] });
+		return;
+	}
+
+	const trainingRoute = getTrainingNotificationRoute(data);
+	if (trainingRoute) {
+		router.push(trainingRoute);
 		return;
 	}
 

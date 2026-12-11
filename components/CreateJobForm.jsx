@@ -50,16 +50,12 @@ import { useDataContext } from "@/context/DataContext";
 import { useAuth } from "@/context/AuthContext";
 import { Check } from "lucide-react-native";
 
-import { useStripePaymentHandler } from "@/services/stripeApi";
-
 const { width } = Dimensions.get("window");
 
 const CreateJobForm = ({ onJobCreated }) => {
 	const flatListRef = useRef(null);
 	const { user, userCompany, loadUserData, accessToken } = useAuth();
 	const { create, update } = useDataContext();
-
-	const { initiateAndPresentPayment } = useStripePaymentHandler();
 
 	const [lastMinuteCredits, setLastMinuteCredits] = useState(
 		userCompany?.last_minute_credits || 0
@@ -162,18 +158,9 @@ const CreateJobForm = ({ onJobCreated }) => {
 		setDatePickerVisibility(false);
 	};
 
+	// Formulaire legacy : le paiement in-app (Stripe) a été retiré, les achats se font sur le site.
 	const handlePayOneShotAd = async () => {
-		console.log("Handling one-shot ad payment...");
-		const paymentResult = await initiateAndPresentPayment(
-			user.id,
-			500,
-			"oneshot_ad"
-		);
-		if (paymentResult.success) {
-			handleSubmit(false);
-		} else {
-			console.error("Payment failed:", paymentResult.error);
-		}
+		console.log("Paiement in-app indisponible : achat des crédits sur le site.");
 	};
 
 	const handleCheckCredits = () => {

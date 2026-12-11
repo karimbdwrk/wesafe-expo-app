@@ -1,7 +1,8 @@
-import JobsList from "../components/JobsList";
+import React from "react";
 
-const LastMinuteScreen = () => {
-	return <JobsList pageNbr={1} itemsPerPage={5} isLastMinute={true} />;
-};
+import LastMinuteList from "@/components/LastMinuteList";
 
-export default LastMinuteScreen;
+// Écran empilé des offres Last Minute (la même liste est dans l'onglet).
+export default function LastMinuteScreen() {
+	return <LastMinuteList />;
+}

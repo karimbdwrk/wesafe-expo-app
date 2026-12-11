@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ScrollView, TouchableOpacity, Linking } from "react-native";
+import { View, ScrollView } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import Constants from "expo-constants";
-import * as SecureStore from "expo-secure-store";
+import { openWebsite } from "@/utils/openWebsite";
+import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useAuth } from "@/context/AuthContext";
@@ -10,29 +10,102 @@ import { useDataContext } from "@/context/DataContext";
 import { createSupabaseClient } from "@/lib/supabase";
 import { BUY_CREDITS, CREDITS_RECEIVED } from "@/utils/activityEvents";
 
-import { Box } from "@/components/ui/box";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
+import PressableScale from "@/components/PressableScale";
 import {
-	Coins,
-	Check,
 	Zap,
-	Lightbulb,
 	ShieldCheck,
 	ExternalLink,
+	ShoppingBag,
+	RefreshCw,
+	Send,
+	Lock,
 } from "lucide-react-native";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 
-const { WEBSITE_URL = "https://wesafe-dashboard-gxat3vt1m-infowesafeapp-8042s-projects.vercel.app" } = Constants.expoConfig.extra;
+/** Titre de groupe en petites capitales, au-dessus d'une liste groupée. */
+const GroupLabel = ({ palette, children }) => (
+	<Text
+		accessibilityRole='header'
+		style={{
+			fontSize: 13,
+			lineHeight: 18,
+			letterSpacing: 0.2,
+			fontFamily: "Inter_600SemiBold",
+			color: palette.muted,
+			textTransform: "uppercase",
+			marginLeft: 4,
+			marginBottom: 8,
+		}}>
+		{children}
+	</Text>
+);
+
+const groupCard = (palette) => ({
+	backgroundColor: palette.cardBackground,
+	borderRadius: 12,
+	borderWidth: 1,
+	borderColor: palette.border,
+	overflow: "hidden",
+});
+
+/** Étape numérotée de « Comment ça marche ». */
+const StepRow = ({ palette, icon: IconCmp, title, subtitle, last }) => (
+	<View>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				paddingHorizontal: 16,
+				paddingVertical: 12,
+			}}>
+			<View
+				style={{
+					width: 32,
+					height: 32,
+					borderRadius: 8,
+					backgroundColor: palette.warning20,
+					alignItems: "center",
+					justifyContent: "center",
+				}}>
+				<IconCmp size={17} color={palette.warning} />
+			</View>
+			<View style={{ flex: 1, gap: 1 }}>
+				<Text
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						fontFamily: "Inter_500Medium",
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
+				<Text
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+					}}>
+					{subtitle}
+				</Text>
+			</View>
+		</View>
+		{!last && (
+			<View
+				style={{
+					height: 1,
+					marginLeft: 60,
+					backgroundColor: palette.border,
+				}}
+			/>
+		)}
+	</View>
+);
 
 const BuyCreditsScreen = () => {
-	const { user, userCompany, accessToken } = useAuth();
+	const { user, userCompany, accessToken, refreshToken } = useAuth();
 	const { getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 	const router = useRouter();
@@ -55,18 +128,6 @@ const BuyCreditsScreen = () => {
 			router.replace("/dashboard");
 		}
 	}, [userCompany?.company_status]);
-
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const border = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const muted = isDark ? Colors.dark.muted : Colors.light.muted;
-	const warning = isDark ? Colors.dark.warning : Colors.light.warning;
-	const warning20 = isDark ? Colors.dark.warning20 : Colors.light.warning20;
-	const warning50 = isDark ? Colors.dark.warning50 : Colors.light.warning50;
-	const success = isDark ? Colors.dark.success : Colors.light.success;
 
 	const [credits, setCredits] = useState(0);
 
@@ -117,217 +178,240 @@ const BuyCreditsScreen = () => {
 
 	const openWebsite = async (source = "banner") => {
 		trackActivity(BUY_CREDITS, { source });
-		const refreshToken = await SecureStore.getItemAsync("refresh_token");
-		const base = `${WEBSITE_URL}/dashboard/billing`;
-		if (accessToken && refreshToken) {
-			await Linking.openURL(`${base}#access_token=${accessToken}&refresh_token=${refreshToken}&token_type=bearer`);
-		} else {
-			await Linking.openURL(base);
-		}
+		await openWebsite(accessToken, "/dashboard/billing", {
+			refreshToken,
+			returnTo: "buycredits",
+		});
 	};
+
+	// ── Rendu
+	const palette = isDark ? Colors.dark : Colors.light;
+	const reduceMotion = useReducedMotion();
 
 	return (
 		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: bg,
+			style={{ flex: 1, backgroundColor: palette.background }}
+			contentContainerStyle={{
+				paddingHorizontal: 20,
+				paddingTop: 24,
+				paddingBottom: 48,
+				gap: 28,
 			}}
-			contentContainerStyle={{ padding: 20 }}>
-			<VStack space='xl'>
-				{/* Header */}
-				<VStack space='md'>
-					{/* <Heading size='2xl' style={{ color: textPrimary }}>
-						Crédits Last Minute
-					</Heading> */}
-					<Text size='md' style={{ color: muted }}>
-						Achetez des crédits pour publier vos annonces en mode
-						Last Minute
-					</Text>
-				</VStack>
-
-				{/* Current Credits Card */}
-				<Card
+			showsVerticalScrollIndicator={false}>
+			{/* ── Solde ── */}
+			<View
+				accessible
+				accessibilityLabel={`${credits} crédit${credits > 1 ? "s" : ""} Last Minute disponible${credits > 1 ? "s" : ""}`}
+				style={{ alignItems: "center" }}>
+				<View
 					style={{
-						backgroundColor: cardBg,
-						borderRadius: 12,
-						padding: 20,
-						borderWidth: 1,
-						borderColor: border,
-					}}>
-					<VStack space='md'>
-						<HStack space='md' style={{ alignItems: "center" }}>
-							<Box
-								style={{
-									width: 48,
-									height: 48,
-									borderRadius: 24,
-									backgroundColor: warning20,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Icon
-									as={Coins}
-									size='xl'
-									style={{ color: warning }}
-								/>
-							</Box>
-							<VStack style={{ flex: 1 }}>
-								<Text size='sm' style={{ color: muted }}>
-									Vos crédits disponibles
-								</Text>
-								<Heading
-									size='2xl'
-									style={{ color: textPrimary }}>
-									{credits}
-								</Heading>
-							</VStack>
-						</HStack>
-					</VStack>
-				</Card>
-
-				{/* Website redirect banner */}
-				<TouchableOpacity
-					onPress={() => openWebsite("banner")}
-					activeOpacity={0.8}
-					style={{
-						borderRadius: 14,
-						borderWidth: 1,
-						borderColor: warning,
-						backgroundColor: isDark ? Colors.dark.elevated : warning20,
-						padding: 16,
-						flexDirection: "row",
+						width: 56,
+						height: 56,
+						borderRadius: 28,
+						backgroundColor: palette.warning20,
 						alignItems: "center",
-						gap: 12,
+						justifyContent: "center",
+						marginBottom: 12,
 					}}>
-					<Box
+					<Zap
+						size={26}
+						color={palette.warning}
+						fill={palette.warning}
+					/>
+				</View>
+				{/* Le chiffre réapparaît en fondu quand le solde change (achat reçu en temps réel) */}
+				<Animated.Text
+					key={credits}
+					entering={reduceMotion ? undefined : FadeIn.duration(300)}
+					style={{
+						fontSize: 56,
+						lineHeight: 62,
+						letterSpacing: -1.5,
+						fontFamily: "Inter_700Bold",
+						color: palette.text,
+						fontVariant: ["tabular-nums"],
+					}}>
+					{credits}
+				</Animated.Text>
+				<Text
+					style={{
+						fontSize: 15,
+						lineHeight: 21,
+						fontFamily: "Inter_500Medium",
+						color: palette.muted,
+					}}>
+					crédit{credits > 1 ? "s" : ""} Last Minute disponible
+					{credits > 1 ? "s" : ""}
+				</Text>
+				<Text
+					style={{
+						marginTop: 4,
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+						textAlign: "center",
+					}}>
+					1 crédit = 1 annonce publiée en Last Minute
+				</Text>
+			</View>
+
+			{/* ── Pack ── */}
+			<View>
+				<GroupLabel palette={palette}>Recharger</GroupLabel>
+				<View style={[groupCard(palette), { padding: 20, gap: 16 }]}>
+					<View
 						style={{
-							width: 44,
-							height: 44,
-							borderRadius: 22,
-							backgroundColor: warning,
-							justifyContent: "center",
-							alignItems: "center",
+							flexDirection: "row",
+							alignItems: "flex-start",
+							justifyContent: "space-between",
+							gap: 12,
 						}}>
-						<ExternalLink size={20} color='#fff' />
-					</Box>
-					<VStack style={{ flex: 1 }} space='xs'>
-						<Text style={{ fontWeight: "800", fontSize: 15, color: warning }}>
-							Acheter des crédits sur wesafe.fr
-						</Text>
-						<Text size='sm' style={{ color: isDark ? Colors.dark.muted : Colors.light.muted }}>
-							Les achats se font sur notre site web. Venez la chercher.
-						</Text>
-					</VStack>
-				</TouchableOpacity>
-
-				{/* Pack Card */}
-				<Card
-					style={{
-						backgroundColor: cardBg,
-						borderRadius: 12,
-						padding: 20,
-						borderWidth: 2,
-						borderColor: warning,
-					}}>
-					<VStack space='lg'>
-						<HStack
-							space='sm'
-							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-							}}>
-							<Heading size='xl' style={{ color: textPrimary }}>
-								Pack de 10 crédits
-							</Heading>
-							<Badge size='lg' variant='solid' action='success'>
-								<BadgeIcon as={Zap} />
-								<BadgeText>-40%</BadgeText>
-							</Badge>
-						</HStack>
-
-						<VStack space='sm'>
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon as={Check} size='sm' style={{ color: success }} />
-								<Text size='md' style={{ color: muted }}>
-									10 publications Last Minute
-								</Text>
-							</HStack>
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon as={Check} size='sm' style={{ color: success }} />
-								<Text size='md' style={{ color: muted }}>
-									3€ par annonce au lieu de 5€
-								</Text>
-							</HStack>
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon as={Check} size='sm' style={{ color: success }} />
-								<Text size='md' style={{ color: muted }}>
-									Économisez 20€ sur ce pack
-								</Text>
-							</HStack>
-						</VStack>
-
-						<Box style={{ borderTopWidth: 1, borderTopColor: border, paddingTop: 16 }}>
-							<HStack space='sm' style={{ alignItems: "center", justifyContent: "space-between" }}>
-								<Text size='lg' style={{ color: muted, fontWeight: "500" }}>
-									Prix total
-								</Text>
-								<Heading size='2xl' style={{ color: warning }}>
-									30€
-								</Heading>
-							</HStack>
-						</Box>
-
-						<TouchableOpacity
-							onPress={() => openWebsite("pack_10_credits")}
-							activeOpacity={0.8}
-							style={{
-								backgroundColor: warning,
-								borderRadius: 8,
-								paddingVertical: 14,
-								flexDirection: "row",
-								alignItems: "center",
-								justifyContent: "center",
-								gap: 8,
-							}}>
-							<ExternalLink size={18} color='#fff' />
-							<Text style={{ fontWeight: "700", fontSize: 15, color: "#fff" }}>
-								Acheter sur le site
-							</Text>
-						</TouchableOpacity>
-					</VStack>
-				</Card>
-
-				{/* Info Card */}
-				<Card
-					style={{
-						backgroundColor: warning20,
-						borderRadius: 12,
-						padding: 16,
-						borderWidth: 1,
-						borderColor: warning50,
-					}}>
-					<VStack space='sm'>
-						<HStack space='xs' style={{ alignItems: "center" }}>
-							<Lightbulb size={16} color={warning} />
+						<View style={{ flex: 1, gap: 2 }}>
 							<Text
-								size='sm'
 								style={{
-									color: warning,
-									fontFamily: "Inter_700Bold",
+									fontSize: 20,
+									lineHeight: 25,
+									letterSpacing: -0.2,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
 								}}>
-								À propos des crédits Last Minute
+								Pack 10 crédits
 							</Text>
-						</HStack>
+							<Text
+								style={{
+									fontSize: 14,
+									lineHeight: 19,
+									color: palette.muted,
+								}}>
+								3 € l'annonce au lieu de 5 €
+							</Text>
+						</View>
+						<View
+							style={{
+								paddingHorizontal: 8,
+								paddingVertical: 4,
+								borderRadius: 999,
+								backgroundColor: palette.success20,
+							}}>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 16,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.success,
+								}}>
+								−40 %
+							</Text>
+						</View>
+					</View>
+
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "baseline",
+							gap: 8,
+						}}>
 						<Text
-							size='sm'
-							style={{ color: warning, lineHeight: 20 }}>
-							Les crédits Last Minute vous permettent de publier
-							des annonces urgentes avec une visibilité accrue.
-							Chaque crédit = 1 annonce Last Minute.
+							style={{
+								fontSize: 34,
+								lineHeight: 40,
+								letterSpacing: -0.7,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
+							}}>
+							30 €
 						</Text>
-					</VStack>
-				</Card>
-			</VStack>
+						<Text
+							style={{
+								fontSize: 17,
+								lineHeight: 22,
+								color: palette.muted,
+								textDecorationLine: "line-through",
+							}}>
+							50 €
+						</Text>
+						<Text
+							style={{
+								fontSize: 14,
+								lineHeight: 19,
+								fontFamily: "Inter_500Medium",
+								color: palette.success,
+							}}>
+							20 € d'économie
+						</Text>
+					</View>
+
+					<PressableScale
+						onPress={() => openWebsite("pack_10_credits")}
+						accessibilityRole='link'
+						accessibilityLabel='Acheter le pack de 10 crédits sur le site WeSafe'
+						accessibilityHint='Ouvre le navigateur'
+						style={{
+							height: 52,
+							borderRadius: 12,
+							backgroundColor: palette.warning,
+							flexDirection: "row",
+							alignItems: "center",
+							justifyContent: "center",
+							gap: 8,
+						}}>
+						<Text
+							style={{
+								fontSize: 17,
+								fontFamily: "Inter_600SemiBold",
+								color: "#FFFFFF",
+							}}>
+							Acheter sur wesafeapp.fr
+						</Text>
+						<ExternalLink size={17} color='#FFFFFF' />
+					</PressableScale>
+
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							justifyContent: "center",
+							gap: 6,
+						}}>
+						<Lock size={12} color={palette.muted} />
+						<Text
+							style={{
+								fontSize: 12,
+								lineHeight: 16,
+								letterSpacing: 0.1,
+								color: palette.muted,
+							}}>
+							Paiement sécurisé sur notre site
+						</Text>
+					</View>
+				</View>
+			</View>
+
+			{/* ── Comment ça marche ── */}
+			<View>
+				<GroupLabel palette={palette}>Comment ça marche</GroupLabel>
+				<View style={groupCard(palette)}>
+					<StepRow
+						palette={palette}
+						icon={ShoppingBag}
+						title='Achetez sur le site'
+						subtitle='Vous êtes connecté automatiquement à votre espace.'
+					/>
+					<StepRow
+						palette={palette}
+						icon={RefreshCw}
+						title='Vos crédits arrivent ici'
+						subtitle='Le solde se met à jour tout seul après le paiement.'
+					/>
+					<StepRow
+						palette={palette}
+						icon={Send}
+						title='Publiez en Last Minute'
+						subtitle="Activez l'option en publiant une offre : 1 crédit est utilisé."
+						last
+					/>
+				</View>
+			</View>
 		</ScrollView>
 	);
 };

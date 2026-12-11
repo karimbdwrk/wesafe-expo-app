@@ -22,6 +22,8 @@ export const AuthProvider = ({ children }) => {
 	const [loading, setLoading] = useState(true); // Vrai initialement
 	const [userProfile, setUserProfile] = useState(null); // Pour les candidats
 	const [userCompany, setUserCompany] = useState(null); // Pour les entreprises (l'objet complet de la compagnie)
+	const [userTrainingCenter, setUserTrainingCenter] = useState(null); // Pour les centres de formation (+ leurs documents)
+	const [userTrainer, setUserTrainer] = useState(null); // Candidat aussi formateur (+ documents, spécialités, centres)
 	const [hasSubscription, setHasSubscription] = useState(false);
 
 	useEffect(() => {
@@ -59,6 +61,17 @@ export const AuthProvider = ({ children }) => {
 			);
 			if (companyRes.data.length > 0) return "pro";
 
+			const centerRes = await axios.get(
+				`${SUPABASE_URL}/rest/v1/training_centers?id=eq.${userId}&select=id`,
+				{
+					headers: {
+						Authorization: `Bearer ${token}`,
+						apikey: SUPABASE_API_KEY,
+					},
+				},
+			);
+			if (centerRes.data.length > 0) return "center";
+
 			return "unknown";
 		} catch (err) {
 			console.error("Erreur lors du check rôle:", err);
@@ -69,7 +82,7 @@ export const AuthProvider = ({ children }) => {
 	const fetchProfileFromSession = async (userId, token) => {
 		try {
 			const res = await axios.get(
-				`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=*,procards(*)`,
+				`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=*`,
 				{
 					headers: {
 						apikey: SUPABASE_API_KEY,
@@ -106,6 +119,32 @@ export const AuthProvider = ({ children }) => {
 			return res.data[0];
 		} catch (error) {
 			console.error("Error fetching company from session:", error);
+			return null;
+		}
+	};
+
+	// Centre de formation + ses documents légaux (NDA, K-bis, URSSAF, RC pro)
+	const fetchTrainingCenterFromSession = async (userId, token) => {
+		try {
+			const res = await axios.get(
+				`${SUPABASE_URL}/rest/v1/training_centers?id=eq.${userId}&select=*,training_center_documents(*)`,
+				{
+					headers: {
+						apikey: SUPABASE_API_KEY,
+						Authorization: `Bearer ${token}`,
+					},
+				},
+			);
+			if (res.data.length === 0) {
+				console.warn("Training center not found for user:", userId);
+				return null;
+			}
+			return res.data[0];
+		} catch (error) {
+			console.error(
+				"Error fetching training center from session:",
+				error,
+			);
 			return null;
 		}
 	};
@@ -189,6 +228,26 @@ export const AuthProvider = ({ children }) => {
 		}
 	};
 
+	// Fiche formateur d'un candidat (rôle cumulable) : documents, vérifications
+	// par catégorie et centres de rattachement. null si le candidat n'est pas formateur.
+	const fetchTrainerFromSession = async (userId, token) => {
+		try {
+			const res = await axios.get(
+				`${SUPABASE_URL}/rest/v1/trainers?id=eq.${userId}&select=*,trainer_documents(*),trainer_category_status(*),center_trainers(*,training_centers(id,name,city,logo_url,status))`,
+				{
+					headers: {
+						apikey: SUPABASE_API_KEY,
+						Authorization: `Bearer ${token}`,
+					},
+				},
+			);
+			return res.data[0] || null;
+		} catch (error) {
+			console.error("Error fetching trainer from session:", error);
+			return null;
+		}
+	};
+
 	const signOut = async () => {
 		await SecureStore.deleteItemAsync("access_token");
 		await SecureStore.deleteItemAsync("refresh_token");
@@ -197,6 +256,8 @@ export const AuthProvider = ({ children }) => {
 		setAccessToken(null);
 		setUserProfile(null);
 		setUserCompany(null);
+		setUserTrainingCenter(null);
+		setUserTrainer(null);
 		setHasSubscription(false);
 		setLoading(false);
 		router.replace("/");
@@ -233,6 +294,8 @@ export const AuthProvider = ({ children }) => {
 			setRole(null);
 			setUserProfile(null);
 			setUserCompany(null);
+			setUserTrainingCenter(null);
+			setUserTrainer(null);
 			setHasSubscription(false);
 			return;
 		}
@@ -246,7 +309,13 @@ export const AuthProvider = ({ children }) => {
 			if (detectedRole === "candidat") {
 				const profile = await fetchProfileFromSession(userId, token);
 				setUserProfile(profile);
-				setUserCompany(null); // S'assurer que l'autre est null
+				setUserCompany(null);
+				setUserTrainingCenter(null); // S'assurer que l'autre est null
+				setUserTrainer(
+					profile
+						? await fetchTrainerFromSession(userId, token)
+						: null,
+				);
 				if (profile) {
 					setIsCandidate(true); // Pour la redirection si nécessaire
 					setIsCompany(false);
@@ -259,6 +328,7 @@ export const AuthProvider = ({ children }) => {
 				);
 				setUserCompany(companyData); // Ceci est l'objet complet de la compagnie
 				setUserProfile(null); // S'assurer que l'autre est null
+				setUserTrainer(null);
 				if (companyData) {
 					setIsCompany(true); // Pour la redirection si nécessaire
 					setIsCandidate(false);
@@ -269,10 +339,22 @@ export const AuthProvider = ({ children }) => {
 					); // Passer l'accessToken
 					setHasSubscription(hasSub);
 				}
+			} else if (detectedRole === "center") {
+				const center = await fetchTrainingCenterFromSession(
+					userId,
+					token,
+				);
+				setUserTrainingCenter(center);
+				setUserProfile(null);
+				setUserTrainer(null);
+				setUserCompany(null);
+				setHasSubscription(false);
 			} else {
 				console.warn("Rôle utilisateur inconnu ou non géré.");
 				setUserProfile(null);
 				setUserCompany(null);
+				setUserTrainingCenter(null);
+				setUserTrainer(null);
 				setHasSubscription(false);
 			}
 			setLoading(false);
@@ -342,6 +424,8 @@ export const AuthProvider = ({ children }) => {
 						setAccessToken(null);
 						setUserProfile(null);
 						setUserCompany(null);
+						setUserTrainingCenter(null);
+						setUserTrainer(null);
 						setHasSubscription(false);
 						setLoading(false);
 					}
@@ -354,6 +438,8 @@ export const AuthProvider = ({ children }) => {
 					setAccessToken(null);
 					setUserProfile(null);
 					setUserCompany(null);
+					setUserTrainingCenter(null);
+					setUserTrainer(null);
 					setHasSubscription(false);
 				}
 			}
@@ -362,6 +448,8 @@ export const AuthProvider = ({ children }) => {
 			setRole(null);
 			setUserProfile(null);
 			setUserCompany(null);
+			setUserTrainingCenter(null);
+			setUserTrainer(null);
 			setHasSubscription(false);
 		}
 		setLoading(false); // Le chargement est terminé
@@ -444,6 +532,9 @@ export const AuthProvider = ({ children }) => {
 				setRole,
 				userProfile,
 				userCompany,
+				userTrainingCenter,
+				userTrainer,
+				isTrainer: !!userTrainer,
 				accessToken,
 				loading,
 				signIn,

@@ -4,49 +4,47 @@ import axios from "axios";
 import Constants from "expo-constants";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
+	View,
 	ScrollView,
-	TouchableOpacity,
+	Pressable,
 	Linking,
 	KeyboardAvoidingView,
 	Platform,
 } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Input, InputField } from "@/components/ui/input";
 import {
-	Select,
-	SelectTrigger,
-	SelectInput,
-	SelectIcon,
-	SelectPortal,
-	SelectBackdrop,
-	SelectContent,
-	SelectDragIndicatorWrapper,
-	SelectDragIndicator,
-	SelectItem,
-} from "@/components/ui/select";
-import { Image } from "@/components/ui/image";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { Divider } from "@/components/ui/divider";
-
+	Actionsheet,
+	ActionsheetContent,
+	ActionsheetDragIndicator,
+	ActionsheetDragIndicatorWrapper,
+	ActionsheetBackdrop,
+	ActionsheetScrollView,
+} from "@/components/ui/actionsheet";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import {
+	FormSection,
+	FormRow,
+	RowInput,
+	PickerRow,
+	FieldNote,
+	PrimaryButton,
+	SheetHeader,
+	CheckRow,
+} from "@/components/FormKit";
 import {
 	CheckCircle,
 	Clock,
 	AlertCircle,
-	ChevronDown,
 	FileText,
 	Upload,
 	X,
 	Lightbulb,
+	ShieldCheck,
+	ExternalLink,
 } from "lucide-react-native";
 
 const LEGAL_FORMS = [
@@ -68,27 +66,167 @@ import { useTheme } from "@/context/ThemeContext";
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const DOCUMENTS_BUCKET = "kbis";
 
+/** Présentation de chaque statut de vérification. */
+const STATUS_CONFIG = {
+	verified: {
+		tone: "success",
+		icon: ShieldCheck,
+		title: "KBIS vérifié",
+		description:
+			"Votre entreprise est vérifiée. Aucune action n'est nécessaire.",
+	},
+	pending: {
+		tone: "warning",
+		icon: Clock,
+		title: "Vérification en cours",
+		description:
+			"Notre équipe contrôle votre document. Vous serez notifié dès qu'il sera validé.",
+	},
+	rejected: {
+		tone: "danger",
+		icon: AlertCircle,
+		title: "Document refusé",
+		description:
+			"Votre KBIS n'a pas pu être validé. Envoyez un extrait de moins de 3 mois ci-dessous.",
+	},
+};
+
+/** Bandeau de statut : pastille colorée, titre et explication. */
+const StatusHero = ({ palette, status }) => {
+	const config = STATUS_CONFIG[status] || STATUS_CONFIG.pending;
+	const StatusIcon = config.icon;
+	return (
+		<View
+			accessible
+			accessibilityRole='summary'
+			accessibilityLabel={`${config.title}. ${config.description}`}
+			style={{
+				alignItems: "center",
+				paddingTop: 8,
+				paddingHorizontal: 12,
+			}}>
+			<View
+				style={{
+					width: 64,
+					height: 64,
+					borderRadius: 32,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette[`${config.tone}20`],
+				}}>
+				<StatusIcon size={30} color={palette[config.tone]} />
+			</View>
+			<Text
+				style={{
+					marginTop: 14,
+					fontSize: 22,
+					lineHeight: 28,
+					letterSpacing: -0.3,
+					fontFamily: "Inter_700Bold",
+					color: palette.text,
+					textAlign: "center",
+				}}>
+				{config.title}
+			</Text>
+			<Text
+				style={{
+					marginTop: 6,
+					fontSize: 15,
+					lineHeight: 21,
+					color: palette.muted,
+					textAlign: "center",
+				}}>
+				{config.description}
+			</Text>
+		</View>
+	);
+};
+
+/** Ligne libellé / valeur en lecture seule. */
+const ValueRow = ({ palette, label, value, last }) => (
+	<FormRow palette={palette} label={label} last={last}>
+		<Text
+			numberOfLines={1}
+			style={{
+				flex: 1,
+				fontSize: 16,
+				lineHeight: 21,
+				color: palette.muted,
+			}}>
+			{value}
+		</Text>
+	</FormRow>
+);
+
+/** Ligne fichier : icône PDF, nom, action à droite. */
+const FileRow = ({ palette, name, caption, onPress, trailing, label }) => {
+	const content = (
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 60,
+				paddingHorizontal: 16,
+				paddingVertical: 10,
+			}}>
+			<View
+				style={{
+					width: 36,
+					height: 36,
+					borderRadius: 8,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette.danger20,
+				}}>
+				<FileText size={18} color={palette.danger} />
+			</View>
+			<View style={{ flex: 1 }}>
+				<Text
+					numberOfLines={1}
+					ellipsizeMode='middle'
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.text,
+					}}>
+					{name}
+				</Text>
+				{caption ? (
+					<Text
+						style={{
+							fontSize: 13,
+							lineHeight: 18,
+							color: palette.muted,
+						}}>
+						{caption}
+					</Text>
+				) : null}
+			</View>
+			{trailing}
+		</View>
+	);
+	if (!onPress) return content;
+	return (
+		<Pressable
+			onPress={onPress}
+			accessibilityRole='button'
+			accessibilityLabel={label}
+			style={({ pressed }) => ({
+				backgroundColor: pressed ? palette.muted20 : "transparent",
+			})}>
+			{content}
+		</Pressable>
+	);
+};
+
 export default function KBISDocumentVerification() {
 	const router = useRouter();
 	const { user, userCompany, accessToken, loadUserData } = useAuth();
 	const { update, getAll, getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
-	const bg = isDark ? Colors.dark.background : Colors.light.background;
-	const cardBg = isDark
-		? Colors.dark.cardBackground
-		: Colors.light.cardBackground;
-	const elevated = isDark ? Colors.dark.elevated : Colors.light.elevated;
-	const border = isDark ? Colors.dark.border : Colors.light.border;
-	const textPrimary = isDark ? Colors.dark.text : Colors.light.text;
-	const muted = isDark ? Colors.dark.muted : Colors.light.muted;
-	const tint = isDark ? Colors.dark.tint : Colors.light.tint;
-	const tint20 = isDark ? Colors.dark.tint20 : Colors.light.tint20;
-	const success = isDark ? Colors.dark.success : Colors.light.success;
-	const success20 = isDark ? Colors.dark.success20 : Colors.light.success20;
-	const warning = isDark ? Colors.dark.warning : Colors.light.warning;
-	const warning20 = isDark ? Colors.dark.warning20 : Colors.light.warning20;
-	const danger = isDark ? Colors.dark.danger : Colors.light.danger;
-	const danger20 = isDark ? Colors.dark.danger20 : Colors.light.danger20;
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
 	const toast = useToast();
 
 	const [kbisImage, setKbisImage] = useState(null);
@@ -311,251 +449,131 @@ export default function KBISDocumentVerification() {
 	/* UI                 */
 	/* ------------------ */
 
-	const getStatusBadge = () => {
-		const statusConfig = {
-			verified: {
-				action: "success",
-				icon: CheckCircle,
-				label: "Vérifié",
-			},
-			pending: {
-				action: "warning",
-				icon: Clock,
-				label: "En attente",
-			},
-			rejected: {
-				action: "error",
-				icon: AlertCircle,
-				label: "Rejeté",
-			},
-		};
+	const [showLegalFormSheet, setShowLegalFormSheet] = useState(false);
 
-		const config = statusConfig[kbisUploadedStatus] || statusConfig.pending;
+	const canUpload = kbisUploadedStatus !== "verified";
+	const siretComplete = siret.length === 14;
+	const footerHeight = 52 + 12 + Math.max(insets.bottom, 16);
 
-		return (
-			<Badge size='md' variant='solid' action={config.action}>
-				<BadgeIcon as={config.icon} />
-				<BadgeText className='ml-1'>{config.label}</BadgeText>
-			</Badge>
+	const openUploadedKbis = () => {
+		Linking.openURL(kbisUploadedUrl).catch((err) =>
+			console.error("Erreur ouverture document:", err),
 		);
 	};
 
 	return (
-		<KeyboardAvoidingView
-			style={{ flex: 1 }}
-			behavior={Platform.OS === "ios" ? "padding" : "height"}>
-			<ScrollView
-				ref={scrollViewRef}
-				style={{
-					flex: 1,
-					backgroundColor: bg,
-				}}
-				contentContainerStyle={{ padding: 20 }}
-				keyboardShouldPersistTaps='handled'>
-				<VStack space='xl'>
-					{/* Header */}
-					<VStack space='md'>
-						<Text
-							size='md'
-							style={{
-								color: muted,
-							}}>
-							Téléchargez votre extrait KBIS de moins de 3 mois
-						</Text>
-					</VStack>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<KeyboardAvoidingView
+				style={{ flex: 1 }}
+				behavior={Platform.OS === "ios" ? "padding" : undefined}>
+				<ScrollView
+					ref={scrollViewRef}
+					style={{ flex: 1 }}
+					contentContainerStyle={{
+						paddingHorizontal: 20,
+						paddingTop: 16,
+						paddingBottom: canUpload ? footerHeight + 24 : 40,
+					}}
+					keyboardShouldPersistTaps='handled'>
+					<Animated.View
+						entering={FadeIn.duration(200)}
+						style={{ gap: 28 }}>
+						{/* === Statut (document déjà envoyé) === */}
+						{kbisUploadedStatus ? (
+							<StatusHero
+								palette={palette}
+								status={kbisUploadedStatus}
+							/>
+						) : (
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									marginHorizontal: 4,
+								}}>
+								Envoyez votre extrait KBIS de moins de 3 mois
+								pour faire vérifier votre entreprise.
+							</Text>
+						)}
 
-					{/* Status Card - Si document déjà uploadé */}
-					{kbisUploadedStatus && (
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								padding: 24,
-								borderWidth: 1,
-								borderColor: border,
-							}}>
-							<VStack space='lg'>
-								<HStack
-									space='md'
-									style={{
-										alignItems: "center",
-										justifyContent: "space-between",
-									}}>
-									<VStack style={{ flex: 1 }} space='sm'>
-										<Heading
-											size='lg'
-											style={{
-												color: textPrimary,
-											}}>
-											Statut du document
-										</Heading>
-										<Text
-											size='sm'
-											style={{
-												color: muted,
-											}}>
-											KBIS téléchargé
-										</Text>
-										{savedSiret.length > 0 && (
-											<Text
-												size='sm'
-												style={{
-													color: textPrimary,
-													fontWeight: "600",
-													fontFamily: "monospace",
-												}}>
-												SIRET :{" "}
-												{formatSiret(savedSiret)}
-											</Text>
-										)}
-										{savedLegalForm.length > 0 && (
-											<Text
-												size='sm'
-												style={{
-													color: muted,
-												}}>
-												{savedLegalForm}
-											</Text>
-										)}
-									</VStack>
-									{getStatusBadge()}
-								</HStack>
-
-								{kbisUploadedUrl && (
-									<>
-										<Divider />
-										<TouchableOpacity
-											onPress={() => {
-												// Ouvrir le document
-												Linking.openURL(
-													kbisUploadedUrl,
-												).catch((err) =>
-													console.error(
-														"Erreur ouverture document:",
-														err,
-													),
-												);
-											}}
-											style={{
-												backgroundColor: elevated,
-												borderRadius: 8,
-												padding: 16,
-												borderWidth: 1,
-												borderColor: border,
-											}}>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={FileText}
-													size='lg'
-													style={{
-														color: tint,
-													}}
-												/>
-												<Text
-													size='sm'
-													style={{
-														color: textPrimary,
-														fontWeight: "500",
-														flex: 1,
-													}}
-													numberOfLines={1}
-													ellipsizeMode='middle'>
-													{kbisUploadedUrl
-														.split("/")
-														.pop()}
-												</Text>
-											</HStack>
-										</TouchableOpacity>
-
-										{kbisUploadedStatus === "rejected" && (
-											<VStack space='sm'>
-												<Text
-													size='sm'
-													style={{
-														color: danger,
-														fontWeight: "600",
-													}}>
-													⚠️ Document rejeté
-												</Text>
-												<Text
-													size='sm'
-													style={{
-														color: danger,
-														lineHeight: 20,
-													}}>
-													Votre document a été rejeté.
-													Veuillez soumettre un
-													nouveau KBIS de moins de 3
-													mois.
-												</Text>
-											</VStack>
-										)}
-									</>
-								)}
-							</VStack>
-						</Card>
-					)}
-
-					{/* Upload Card - Masqué si vérifié */}
-					{kbisUploadedStatus !== "verified" && (
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								padding: 24,
-								borderWidth: 1,
-								borderColor: border,
-							}}>
-							<VStack space='lg'>
-								<VStack space='sm'>
-									<Icon
-										as={FileText}
-										size='xl'
-										style={{
-											color: muted,
-										}}
+						{kbisUploadedStatus && (
+							<FormSection
+								palette={palette}
+								title='Document envoyé'>
+								{savedSiret.length > 0 && (
+									<ValueRow
+										palette={palette}
+										label='SIRET'
+										value={formatSiret(savedSiret)}
 									/>
-									<Heading
-										size='lg'
-										style={{
-											color: textPrimary,
-										}}>
-										{kbisUploadedStatus
-											? "Soumettre un nouveau KBIS"
-											: "Télécharger votre KBIS"}
-									</Heading>
-									<Text
-										size='sm'
-										style={{
-											color: muted,
-										}}>
-										L'extrait KBIS doit dater de moins de 3
-										mois
-									</Text>
-								</VStack>
+								)}
+								{savedLegalForm.length > 0 && (
+									<ValueRow
+										palette={palette}
+										label='Forme'
+										value={savedLegalForm}
+									/>
+								)}
+								{kbisUploadedUrl ? (
+									<FileRow
+										palette={palette}
+										name={kbisUploadedUrl.split("/").pop()}
+										caption='Ouvrir le document'
+										onPress={openUploadedKbis}
+										label='Ouvrir le KBIS envoyé'
+										trailing={
+											<ExternalLink
+												size={18}
+												color={palette.muted}
+											/>
+										}
+									/>
+								) : (
+									<ValueRow
+										palette={palette}
+										label='Fichier'
+										value='Aucun'
+										last
+									/>
+								)}
+							</FormSection>
+						)}
 
-								{/* SIRET input */}
-								<VStack space='xs'>
-									<Text
-										size='sm'
-										style={{
-											fontWeight: "600",
-											color: textPrimary,
-										}}>
-										Numéro SIRET *
-									</Text>
-									<Input
-										style={{
-											backgroundColor: bg,
-											borderColor: border,
-											borderRadius: 8,
-											borderWidth: 1,
-										}}>
-										<InputField
+						{/* === Nouvel envoi (masqué si vérifié) === */}
+						{canUpload && (
+							<>
+								<FormSection
+									palette={palette}
+									title={
+										kbisUploadedStatus
+											? "Nouvel envoi"
+											: "Informations de l'entreprise"
+									}
+									footer={
+										<FieldNote
+											palette={palette}
+											tone={
+												siretComplete
+													? "success"
+													: "muted"
+											}
+											icon={
+												siretComplete
+													? CheckCircle
+													: null
+											}>
+											{siretComplete
+												? "SIRET complet"
+												: `${siret.length}/14 chiffres`}
+										</FieldNote>
+									}>
+									<FormRow
+										palette={palette}
+										label='SIRET'
+										required>
+										<RowInput
+											palette={palette}
 											placeholder='XXX XXX XXX XXXXX'
 											value={formatSiret(siret)}
 											onChangeText={(t) =>
@@ -567,232 +585,260 @@ export default function KBISDocumentVerification() {
 											}
 											onFocus={() =>
 												scrollViewRef.current?.scrollToEnd(
-													{ animated: true },
+													{
+														animated: true,
+													},
 												)
 											}
 											keyboardType='numeric'
 											maxLength={18}
 											style={{
-												color: textPrimary,
+												fontVariant: ["tabular-nums"],
 											}}
 										/>
-									</Input>
-									<Text
-										size='xs'
-										style={{
-											color:
-												siret.length === 14
-													? success
-													: muted,
-										}}>
-										{siret.length}/14 chiffres
-									</Text>
-								</VStack>
-
-								{/* Forme juridique */}
-								<VStack space='xs'>
-									<Text
-										size='sm'
-										style={{
-											fontWeight: "600",
-											color: textPrimary,
-										}}>
-										Forme juridique
-									</Text>
-									<Select
-										selectedValue={legalForm}
-										onValueChange={setLegalForm}>
-										<SelectTrigger
-											variant='outline'
-											size='md'
-											style={{
-												backgroundColor: bg,
-												borderColor: border,
-												borderRadius: 8,
-											}}>
-											<SelectInput
-												placeholder='Sélectionnez une forme juridique'
-												style={{
-													color: legalForm
-														? textPrimary
-														: muted,
-												}}
-											/>
-											<SelectIcon as={ChevronDown} />
-										</SelectTrigger>
-										<SelectPortal>
-											<SelectBackdrop />
-											<SelectContent>
-												<SelectDragIndicatorWrapper>
-													<SelectDragIndicator />
-												</SelectDragIndicatorWrapper>
-												{LEGAL_FORMS.map((f) => (
-													<SelectItem
-														key={f.value}
-														label={f.label}
-														value={f.value}
-													/>
-												))}
-											</SelectContent>
-										</SelectPortal>
-									</Select>
-								</VStack>
-
-								{/* Document sélectionné */}
-								{kbisImage && (
-									<HStack
-										style={{
-											alignItems: "center",
-											justifyContent: "space-between",
-											backgroundColor: elevated,
-											borderRadius: 8,
-											padding: 16,
-											borderWidth: 1,
-											borderColor: border,
-										}}>
-										<HStack
-											space='sm'
-											style={{
-												alignItems: "center",
-												flex: 1,
-											}}>
-											<Icon
-												as={FileText}
-												size='lg'
-												style={{
-													color: textPrimary,
-												}}
-											/>
-											<Text
-												size='sm'
-												style={{
-													color: textPrimary,
-													fontWeight: "500",
-													flex: 1,
-												}}
-												numberOfLines={1}
-												ellipsizeMode='middle'>
-												{kbisImage.fileName ||
-													kbisImage.name ||
-													"Document sélectionné"}
-											</Text>
-										</HStack>
-										<TouchableOpacity
-											onPress={() => setKbisImage(null)}>
-											<Icon
-												as={X}
-												size='lg'
-												style={{
-													color: danger,
-												}}
-											/>
-										</TouchableOpacity>
-									</HStack>
-								)}
-
-								{/* Upload Button */}
-								{!kbisImage && (
-									<VStack space='sm'>
-										<HStack
-											space='xs'
-											style={{ alignItems: "center" }}>
-											<Icon
-												as={FileText}
-												size='sm'
-												style={{ color: muted }}
-											/>
-											<Text
-												size='xs'
-												style={{ color: muted }}>
-												Uniquement les fichiers PDF sont
-												acceptés
-											</Text>
-										</HStack>
-										<Button
-											size='lg'
-											action='primary'
-											onPress={handlePickPDF}
-											style={{
-												backgroundColor: tint,
-												borderRadius: 8,
-											}}>
-											<ButtonIcon
-												as={Upload}
-												style={{ color: "#ffffff" }}
-											/>
-											<ButtonText
-												style={{ color: "#ffffff" }}>
-												Sélectionner un PDF
-											</ButtonText>
-										</Button>
-									</VStack>
-								)}
-
-								{/* Submit Button */}
-								{kbisImage && (
-									<Button
-										size='lg'
-										action='positive'
-										onPress={handleSubmitKBIS}
-										isDisabled={
-											isSubmitting || siret.length !== 14
+									</FormRow>
+									<PickerRow
+										palette={palette}
+										label='Forme'
+										value={legalForm}
+										placeholder='Choisir'
+										onPress={() =>
+											setShowLegalFormSheet(true)
 										}
-										style={{
-											backgroundColor: success,
-											borderRadius: 8,
-										}}>
-										<ButtonIcon
-											as={CheckCircle}
-											color='#ffffff'
-										/>
-										<ButtonText
-											style={{ color: "#ffffff" }}>
-											{isSubmitting
-												? "Envoi en cours..."
-												: "Soumettre le KBIS"}
-										</ButtonText>
-									</Button>
-								)}
-							</VStack>
-						</Card>
-					)}
+										last
+									/>
+								</FormSection>
 
-					{/* Info Card */}
-					<Card
-						style={{
-							backgroundColor: tint20,
-							borderRadius: 12,
-							padding: 16,
-							borderWidth: 1,
-							borderColor: tint20,
-						}}>
-						<VStack space='sm'>
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Lightbulb color={tint} size={14} />
+								<FormSection
+									palette={palette}
+									title='Extrait KBIS'
+									footer={
+										<FieldNote palette={palette}>
+											PDF uniquement, daté de moins de 3
+											mois.
+										</FieldNote>
+									}>
+									{kbisImage ? (
+										<FileRow
+											palette={palette}
+											name={
+												kbisImage.fileName ||
+												kbisImage.name ||
+												"Document sélectionné"
+											}
+											caption='Prêt à être envoyé'
+											trailing={
+												<Pressable
+													onPress={() =>
+														setKbisImage(null)
+													}
+													hitSlop={12}
+													accessibilityRole='button'
+													accessibilityLabel='Retirer le document'
+													style={({ pressed }) => ({
+														width: 24,
+														height: 24,
+														borderRadius: 12,
+														alignItems: "center",
+														justifyContent:
+															"center",
+														backgroundColor:
+															palette.muted50,
+														opacity: pressed
+															? 0.6
+															: 1,
+													})}>
+													<X
+														size={14}
+														color={
+															palette.cardBackground
+														}
+														strokeWidth={3}
+													/>
+												</Pressable>
+											}
+										/>
+									) : (
+										<Pressable
+											onPress={handlePickPDF}
+											accessibilityRole='button'
+											accessibilityLabel='Sélectionner un PDF'
+											style={({ pressed }) => ({
+												backgroundColor: pressed
+													? palette.muted20
+													: "transparent",
+											})}>
+											<View
+												style={{
+													flexDirection: "row",
+													alignItems: "center",
+													gap: 12,
+													minHeight: 60,
+													paddingHorizontal: 16,
+												}}>
+												<View
+													style={{
+														width: 36,
+														height: 36,
+														borderRadius: 8,
+														alignItems: "center",
+														justifyContent:
+															"center",
+														backgroundColor:
+															palette.tint20,
+													}}>
+													<Upload
+														size={18}
+														color={palette.tint}
+													/>
+												</View>
+												<Text
+													style={{
+														flex: 1,
+														fontSize: 16,
+														lineHeight: 21,
+														fontFamily:
+															"Inter_500Medium",
+														color: palette.tint,
+													}}>
+													Sélectionner un PDF
+												</Text>
+											</View>
+										</Pressable>
+									)}
+								</FormSection>
+							</>
+						)}
+
+						{/* === À propos === */}
+						<View
+							style={{
+								flexDirection: "row",
+								gap: 10,
+								padding: 16,
+								borderRadius: 12,
+								backgroundColor: palette.tint20,
+							}}>
+							<Lightbulb
+								size={16}
+								color={palette.tint}
+								style={{ marginTop: 2 }}
+							/>
+							<View style={{ flex: 1, gap: 4 }}>
 								<Text
-									size='sm'
 									style={{
-										color: tint,
-										fontWeight: "600",
+										fontSize: 15,
+										lineHeight: 20,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
 									}}>
 									À propos du KBIS
 								</Text>
-							</HStack>
-							<Text
-								size='sm'
-								style={{
-									color: tint,
-									lineHeight: 20,
-								}}>
-								L'extrait KBIS est la carte d'identité de votre
-								entreprise. Il doit dater de moins de 3 mois
-								pour être accepté. Vous pouvez l'obtenir
-								gratuitement sur infogreffe.fr.
-							</Text>
-						</VStack>
-					</Card>
-				</VStack>
-			</ScrollView>
-		</KeyboardAvoidingView>
+								<Text
+									style={{
+										fontSize: 14,
+										lineHeight: 20,
+										color: palette.muted,
+									}}>
+									L'extrait KBIS est la carte d'identité de
+									votre entreprise. Il doit dater de moins de
+									3 mois pour être accepté. Vous pouvez
+									l'obtenir gratuitement sur{" "}
+									<Text
+										onPress={() =>
+											Linking.openURL(
+												"https://www.infogreffe.fr",
+											).catch(() => {})
+										}
+										accessibilityRole='link'
+										style={{
+											fontFamily: "Inter_500Medium",
+											color: palette.tint,
+										}}>
+										infogreffe.fr
+									</Text>
+									.
+								</Text>
+							</View>
+						</View>
+					</Animated.View>
+				</ScrollView>
+			</KeyboardAvoidingView>
+
+			{/* Action principale fixe : choisir le PDF, puis l'envoyer */}
+			{canUpload && (
+				<View
+					style={{
+						position: "absolute",
+						bottom: 0,
+						left: 0,
+						right: 0,
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16),
+						backgroundColor: palette.background,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					{kbisImage ? (
+						<PrimaryButton
+							palette={palette}
+							label={
+								isSubmitting
+									? "Envoi en cours…"
+									: "Envoyer le KBIS"
+							}
+							loading={isSubmitting}
+							disabled={!siretComplete}
+							onPress={handleSubmitKBIS}
+						/>
+					) : (
+						<PrimaryButton
+							palette={palette}
+							label='Sélectionner un PDF'
+							onPress={handlePickPDF}
+						/>
+					)}
+				</View>
+			)}
+
+			{/* Feuille — Forme juridique */}
+			<Actionsheet
+				isOpen={showLegalFormSheet}
+				onClose={() => setShowLegalFormSheet(false)}>
+				<ActionsheetBackdrop />
+				<ActionsheetContent
+					style={{
+						paddingBottom: 32,
+						paddingHorizontal: 0,
+						backgroundColor: palette.background,
+					}}>
+					<ActionsheetDragIndicatorWrapper>
+						<ActionsheetDragIndicator />
+					</ActionsheetDragIndicatorWrapper>
+					<SheetHeader palette={palette} title='Forme juridique' />
+					<ActionsheetScrollView
+						style={{ width: "100%" }}
+						contentContainerStyle={{ paddingHorizontal: 20 }}>
+						<FormSection palette={palette}>
+							{LEGAL_FORMS.map((f, i) => (
+								<CheckRow
+									key={f.value}
+									palette={palette}
+									badge={f.value}
+									label={f.label.split(" — ")[1] || f.label}
+									selected={legalForm === f.value}
+									onPress={() => {
+										setLegalForm(f.value);
+										setShowLegalFormSheet(false);
+									}}
+									last={i === LEGAL_FORMS.length - 1}
+								/>
+							))}
+						</FormSection>
+					</ActionsheetScrollView>
+				</ActionsheetContent>
+			</Actionsheet>
+		</View>
 	);
 }

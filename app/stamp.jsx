@@ -5,43 +5,35 @@ import {
 	Alert,
 	Modal,
 	View,
+	Pressable,
 	StyleSheet,
-	TouchableOpacity,
+	ActivityIndicator,
+	Image as RNImage,
 	useWindowDimensions,
 } from "react-native";
 import * as ImagePicker from "expo-image-picker";
 import axios from "axios";
 import Constants from "expo-constants";
 import { CameraView, useCameraPermissions } from "expo-camera";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Image } from "@/components/ui/image";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
 import {
-	Button,
-	ButtonText,
-	ButtonIcon,
-	ButtonSpinner,
-} from "@/components/ui/button";
-import { Icon } from "@/components/ui/icon";
-import {
 	Stamp,
-	Edit3,
-	FileSignature,
 	Camera,
-	Image as ImageIcon,
+	Images,
 	Clock,
-	CheckCircle,
-	XCircle,
 	ShieldCheck,
+	AlertCircle,
 	X,
 	Lightbulb,
+	Lock,
+	ChevronRight,
 } from "lucide-react-native";
 
+import PressableScale from "@/components/PressableScale";
+import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import CropPreview from "@/components/CropPreview";
 import StampPreview from "@/components/StampPreview";
 
@@ -53,6 +45,155 @@ import Colors from "@/constants/Colors";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "stamps";
+
+// Voile de la caméra (l'interface caméra reste sombre quel que soit le thème)
+const CAMERA_OVERLAY = "rgba(0,0,0,0.58)";
+const GLASS = "rgba(0,0,0,0.45)";
+
+/** Présentation de chaque statut de validation du tampon. */
+const STATUS_CONFIG = {
+	verified: {
+		tone: "success",
+		icon: ShieldCheck,
+		title: "Tampon validé",
+		description:
+			"Il est apposé sur vos contrats et ne peut plus être modifié.",
+	},
+	pending: {
+		tone: "warning",
+		icon: Clock,
+		title: "Validation en cours",
+		description:
+			"Notre équipe vérifie votre tampon. Vous serez notifié dès qu'il sera validé.",
+	},
+	rejected: {
+		tone: "danger",
+		icon: AlertCircle,
+		title: "Tampon refusé",
+		description:
+			"Votre tampon n'a pas pu être validé. Envoyez une nouvelle photo, nette et bien éclairée.",
+	},
+};
+
+/** Bandeau de statut : pastille colorée, titre et explication. */
+const StatusHero = ({ palette, status }) => {
+	const config = STATUS_CONFIG[status];
+	if (!config) return null;
+	const StatusIcon = config.icon;
+	return (
+		<View
+			accessible
+			accessibilityLabel={`${config.title}. ${config.description}`}
+			style={{ alignItems: "center", paddingHorizontal: 12 }}>
+			<View
+				style={{
+					width: 64,
+					height: 64,
+					borderRadius: 32,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette[`${config.tone}20`],
+				}}>
+				<StatusIcon size={30} color={palette[config.tone]} />
+			</View>
+			<Text
+				style={{
+					marginTop: 14,
+					fontSize: 22,
+					lineHeight: 28,
+					letterSpacing: -0.3,
+					fontFamily: "Inter_700Bold",
+					color: palette.text,
+					textAlign: "center",
+				}}>
+				{config.title}
+			</Text>
+			<Text
+				style={{
+					marginTop: 6,
+					fontSize: 15,
+					lineHeight: 21,
+					color: palette.muted,
+					textAlign: "center",
+				}}>
+				{config.description}
+			</Text>
+		</View>
+	);
+};
+
+/** Ligne d'action : pastille d'icône, titre, sous-titre, chevron. */
+const SourceRow = ({
+	palette,
+	icon: IconCmp,
+	title,
+	subtitle,
+	onPress,
+	disabled,
+	last,
+}) => (
+	<View>
+		<Pressable
+			onPress={onPress}
+			disabled={disabled}
+			accessibilityRole='button'
+			accessibilityState={{ disabled }}
+			style={({ pressed }) => ({
+				opacity: disabled ? 0.4 : 1,
+				backgroundColor: pressed ? palette.muted20 : "transparent",
+			})}>
+			<View
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					gap: 12,
+					minHeight: 60,
+					paddingHorizontal: 16,
+					paddingVertical: 10,
+				}}>
+				<View
+					style={{
+						width: 36,
+						height: 36,
+						borderRadius: 8,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.tint20,
+					}}>
+					<IconCmp size={18} color={palette.tint} />
+				</View>
+				<View style={{ flex: 1 }}>
+					<Text
+						style={{
+							fontSize: 16,
+							lineHeight: 21,
+							color: palette.text,
+						}}>
+						{title}
+					</Text>
+					<Text
+						style={{
+							fontSize: 13,
+							lineHeight: 18,
+							color: palette.muted,
+						}}>
+						{subtitle}
+					</Text>
+				</View>
+				<ChevronRight size={18} color={palette.muted} />
+			</View>
+		</Pressable>
+		{!last && (
+			<View
+				style={{
+					height: 1,
+					marginLeft: 16 + 36 + 12,
+					backgroundColor: palette.border,
+				}}
+			/>
+		)}
+	</View>
+);
 
 const StampScreen = () => {
 	const { user, userCompany, refreshUser, accessToken } = useAuth();
@@ -175,7 +316,8 @@ const StampScreen = () => {
 					previewSize.width / photo.width,
 					previewSize.height / photo.height,
 				);
-				initialCropWidth = Math.round(screenWidth * 0.88) / previewScale;
+				initialCropWidth =
+					Math.round(screenWidth * 0.88) / previewScale;
 			}
 			setRawPhoto({
 				uri: photo.uri,
@@ -234,334 +376,207 @@ const StampScreen = () => {
 		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const stampUrl = userCompany?.stamp_url;
+	const frameSize = Math.round(screenWidth * 0.88);
+
 	return (
-		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: bg,
-			}}
-			contentContainerStyle={{ padding: 20 }}>
-			<VStack space='xl'>
-				{/* Header */}
-				<VStack space='md'>
-					<Heading
-						size='2xl'
-						style={{
-							color: textPrimary,
-						}}>
-						Tampon de l'entreprise
-					</Heading>
-					<Text
-						size='md'
-						style={{
-							color: muted,
-						}}>
-						Gérez le tampon officiel de votre entreprise pour les
-						documents
-					</Text>
-				</VStack>
-
-				{/* Stamp Preview Card */}
-				<Card
-					style={{
-						backgroundColor: cardBg,
-						borderRadius: 12,
-						padding: 24,
-						borderWidth: 1,
-						borderColor: border,
-					}}>
-					<VStack space='lg'>
-						<HStack
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<ScrollView
+				style={{ flex: 1 }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					paddingBottom: Math.max(insets.bottom, 16) + 24,
+				}}>
+				<Animated.View
+					entering={FadeIn.duration(200)}
+					style={{ gap: 28 }}>
+					{/* === Statut ou introduction === */}
+					{stampUrl && STATUS_CONFIG[stampStatus] ? (
+						<StatusHero palette={palette} status={stampStatus} />
+					) : (
+						<Text
 							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
+								fontSize: 15,
+								lineHeight: 21,
+								color: palette.muted,
+								marginHorizontal: 4,
 							}}>
-							<Heading
-								size='md'
-								style={{
-									color: textPrimary,
-								}}>
-								Aperçu du tampon
-							</Heading>
+							Ajoutez le tampon officiel de votre entreprise : il
+							sera apposé sur vos contrats à côté de votre
+							signature.
+						</Text>
+					)}
 
-							{/* Badge statut */}
-							{stampStatus === "verified" && (
-								<HStack
-									space='xs'
-									style={{
-										alignItems: "center",
-										backgroundColor: success20,
-										paddingHorizontal: 10,
-										paddingVertical: 4,
-										borderRadius: 20,
-										borderWidth: 1,
-										borderColor: success20,
-									}}>
-									<Icon
-										as={CheckCircle}
-										size='xs'
-										style={{ color: success }}
-									/>
-									<Text
-										size='xs'
-										style={{
-											color: success,
-											fontWeight: "600",
-										}}>
-										Validé
-									</Text>
-								</HStack>
-							)}
-							{stampStatus === "pending" && (
-								<HStack
-									space='xs'
-									style={{
-										alignItems: "center",
-										backgroundColor: warning20,
-										paddingHorizontal: 10,
-										paddingVertical: 4,
-										borderRadius: 20,
-										borderWidth: 1,
-										borderColor: warning20,
-									}}>
-									<Icon
-										as={Clock}
-										size='xs'
-										style={{ color: warning }}
-									/>
-									<Text
-										size='xs'
-										style={{
-											color: warning,
-											fontWeight: "600",
-										}}>
-										En attente
-									</Text>
-								</HStack>
-							)}
-							{stampStatus === "rejected" && (
-								<HStack
-									space='xs'
-									style={{
-										alignItems: "center",
-										backgroundColor: danger20,
-										paddingHorizontal: 10,
-										paddingVertical: 4,
-										borderRadius: 20,
-										borderWidth: 1,
-										borderColor: danger20,
-									}}>
-									<Icon
-										as={XCircle}
-										size='xs'
-										style={{ color: danger }}
-									/>
-									<Text
-										size='xs'
-										style={{
-											color: danger,
-											fontWeight: "600",
-										}}>
-										Refusé
-									</Text>
-								</HStack>
-							)}
-						</HStack>
-						<Box
+					{/* === Aperçu === */}
+					<FormSection
+						palette={palette}
+						title='Votre tampon'
+						footer={
+							stampUrl ? (
+								<FieldNote
+									palette={palette}
+									icon={Lock}
+									tone={
+										stampStatus === "verified"
+											? "success"
+											: "muted"
+									}>
+									{stampStatus === "verified"
+										? "Tampon validé, il ne peut plus être modifié."
+										: "Une fois validé, votre tampon ne pourra plus être modifié."}
+								</FieldNote>
+							) : null
+						}>
+						<View
 							style={{
-								minHeight: 300,
-								justifyContent: "center",
-								alignItems: "center",
-								backgroundColor: bg,
+								height: 240,
+								margin: 12,
 								borderRadius: 8,
-								borderWidth: 2,
+								alignItems: "center",
+								justifyContent: "center",
+								// Fond « papier » : le tampon est noir sur transparent
+								backgroundColor: stampUrl
+									? "#FFFFFF"
+									: "transparent",
+								borderWidth: stampUrl ? 0 : 1.5,
 								borderStyle: "dashed",
-								borderColor: border,
-								padding: 20,
+								borderColor: palette.border,
+								overflow: "hidden",
 							}}>
-							{userCompany?.stamp_url ? (
-								<Image
-									size='2xl'
-									source={{
-										uri: userCompany.stamp_url,
-									}}
+							{stampUrl ? (
+								<RNImage
+									source={{ uri: stampUrl }}
 									resizeMode='contain'
-									alt="Tampon de l'entreprise"
-									style={{
-										width: "100%",
-										height: 250,
-									}}
+									accessibilityLabel="Tampon de l'entreprise"
+									style={{ width: "80%", height: "80%" }}
 								/>
 							) : (
-								<VStack
-									space='md'
+								<View style={{ alignItems: "center", gap: 10 }}>
+									<View
+										style={{
+											width: 48,
+											height: 48,
+											borderRadius: 24,
+											alignItems: "center",
+											justifyContent: "center",
+											backgroundColor: palette.tint20,
+										}}>
+										<Stamp size={22} color={palette.tint} />
+									</View>
+									<Text
+										style={{
+											fontSize: 15,
+											fontFamily: "Inter_500Medium",
+											color: palette.muted,
+										}}>
+										Aucun tampon pour le moment
+									</Text>
+								</View>
+							)}
+							{uploading && (
+								<View
 									style={{
+										...StyleSheet.absoluteFillObject,
 										alignItems: "center",
 										justifyContent: "center",
+										gap: 10,
+										backgroundColor: palette.cardBackground,
+										opacity: 0.94,
 									}}>
-									<Icon
-										as={Stamp}
-										size='2xl'
-										style={{ color: border }}
-									/>
+									<ActivityIndicator color={palette.tint} />
 									<Text
-										size='md'
 										style={{
-											color: muted,
-											textAlign: "center",
+											fontSize: 15,
+											fontFamily: "Inter_500Medium",
+											color: palette.text,
 										}}>
-										Aucun tampon configuré
+										Envoi en cours…
 									</Text>
-								</VStack>
+								</View>
 							)}
-						</Box>
+						</View>
+					</FormSection>
 
-						{/* Message si validé */}
-						{stampStatus === "verified" && (
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon
-									as={ShieldCheck}
-									size='xs'
-									style={{ color: success }}
-								/>
-								<Text
-									size='xs'
-									style={{
-										color: success,
-									}}>
-									Votre tampon est validé et ne peut plus être
-									modifié.
-								</Text>
-							</HStack>
-						)}
-						{/* Message préventif si pas encore validé */}
-						{stampStatus !== "verified" && (
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon
-									as={ShieldCheck}
-									size='xs'
-									style={{
-										color: muted,
-									}}
-								/>
-								<Text
-									size='xs'
-									style={{
-										color: muted,
-										flex: 1,
-									}}>
-									Une fois validé, votre tampon ne pourra plus
-									être modifié.
-								</Text>
-							</HStack>
-						)}
-						{/* Message si refusé */}
-						{stampStatus === "rejected" && (
-							<HStack space='sm' style={{ alignItems: "center" }}>
-								<Icon
-									as={XCircle}
-									size='xs'
-									style={{ color: danger }}
-								/>
-								<Text size='xs' style={{ color: danger }}>
-									Votre tampon a été refusé. Vous pouvez en
-									soumettre un nouveau.
-								</Text>
-							</HStack>
-						)}
+					{/* === Sources (masquées si validé) === */}
+					{canEdit && (
+						<FormSection
+							palette={palette}
+							title={
+								stampUrl
+									? "Remplacer le tampon"
+									: "Ajouter un tampon"
+							}
+							footer={
+								<FieldNote palette={palette}>
+									Tamponnez une feuille blanche et
+									photographiez-la bien à plat, sous un bon
+									éclairage. Le fond est rendu transparent
+									automatiquement.
+								</FieldNote>
+							}>
+							<SourceRow
+								palette={palette}
+								icon={Camera}
+								title='Prendre une photo'
+								subtitle='Cadrez le tampon avec la caméra'
+								onPress={handleTakePhoto}
+								disabled={uploading}
+							/>
+							<SourceRow
+								palette={palette}
+								icon={Images}
+								title='Choisir dans la photothèque'
+								subtitle='Utilisez une photo ou un scan existant'
+								onPress={handlePickFromGallery}
+								disabled={uploading}
+								last
+							/>
+						</FormSection>
+					)}
 
-						{/* Boutons masqués si validé */}
-						{canEdit && (
-							<HStack space='md'>
-								<Button
-									style={{
-										flex: 1,
-										backgroundColor: tint,
-										borderRadius: 8,
-									}}
-									size='lg'
-									onPress={handleTakePhoto}
-									isDisabled={uploading}>
-									{uploading && (
-										<ButtonSpinner color='#ffffff' />
-									)}
-									<ButtonIcon
-										as={Camera}
-										style={{ color: "#ffffff" }}
-									/>
-									<ButtonText style={{ color: "#ffffff" }}>
-										Caméra
-									</ButtonText>
-								</Button>
-								<Button
-									style={{
-										flex: 1,
-										backgroundColor: tint,
-										borderRadius: 8,
-									}}
-									size='lg'
-									onPress={handlePickFromGallery}
-									isDisabled={uploading}>
-									{uploading && (
-										<ButtonSpinner color='#ffffff' />
-									)}
-									<ButtonIcon
-										as={ImageIcon}
-										style={{ color: "#ffffff" }}
-									/>
-									<ButtonText style={{ color: "#ffffff" }}>
-										Pellicule
-									</ButtonText>
-								</Button>
-							</HStack>
-						)}
-						{uploading && (
+					{/* === À propos === */}
+					<View
+						style={{
+							flexDirection: "row",
+							gap: 10,
+							padding: 16,
+							borderRadius: 12,
+							backgroundColor: palette.tint20,
+						}}>
+						<Lightbulb
+							size={16}
+							color={palette.tint}
+							style={{ marginTop: 2 }}
+						/>
+						<View style={{ flex: 1, gap: 4 }}>
 							<Text
-								size='xs'
-								style={{ color: muted, textAlign: "center" }}>
-								Envoi en cours...
-							</Text>
-						)}
-					</VStack>
-				</Card>
-
-				{/* Info Card */}
-				<Card
-					style={{
-						backgroundColor: tint20,
-						borderRadius: 12,
-						padding: 16,
-						borderWidth: 1,
-						borderColor: tint20,
-					}}>
-					<VStack space='sm'>
-						<HStack space='xs' style={{ alignItems: "center" }}>
-							<Lightbulb size={16} color={tint} />
-							<Text
-								size='sm'
 								style={{
-									color: tint,
-									fontWeight: "600",
+									fontSize: 15,
+									lineHeight: 20,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
 								}}>
 								À propos du tampon
 							</Text>
-						</HStack>
-						<Text
-							size='sm'
-							style={{
-								color: tint,
-								lineHeight: 20,
-							}}>
-							Le tampon sera utilisé pour valider et signer vos
-							documents officiels. Assurez-vous qu'il soit
-							clairement lisible et conforme à votre identité
-							visuelle.
-						</Text>
-					</VStack>
-				</Card>
-			</VStack>
+							<Text
+								style={{
+									fontSize: 14,
+									lineHeight: 20,
+									color: palette.muted,
+								}}>
+								Le tampon sert à valider vos documents
+								officiels. Assurez-vous qu'il soit bien lisible
+								et conforme à l'identité de votre entreprise.
+							</Text>
+						</View>
+					</View>
+				</Animated.View>
+			</ScrollView>
 
-			{/* Camera / Crop Modal */}
+			{/* Caméra / recadrage / réglage du tampon */}
 			<Modal
 				visible={showCameraModal}
 				animationType='slide'
@@ -573,7 +588,7 @@ const StampScreen = () => {
 					}
 				}}
 				onRequestClose={closeCaptureModal}>
-				<Box style={{ flex: 1, backgroundColor: "#000" }}>
+				<View style={{ flex: 1, backgroundColor: "#000000" }}>
 					{croppedUri ? (
 						<StampPreview
 							uri={croppedUri}
@@ -592,7 +607,7 @@ const StampScreen = () => {
 							screenWidth={screenWidth}
 							frameRatio={1}
 							initialCropWidth={rawPhoto.initialCropWidth}
-							tint={tint}
+							tint={palette.tint}
 							onConfirm={(result) => {
 								setRawPhoto(null);
 								setCroppedUri(result.uri);
@@ -602,25 +617,7 @@ const StampScreen = () => {
 							onClose={closeCaptureModal}
 						/>
 					) : cameraPermission?.granted ? (
-						<Box style={{ flex: 1, backgroundColor: "#000" }}>
-							{/* Fermer */}
-							<TouchableOpacity
-								onPress={() => setShowCameraModal(false)}
-								style={{
-									position: "absolute",
-									top: 56,
-									right: 16,
-									zIndex: 10,
-									backgroundColor: "rgba(0,0,0,0.5)",
-									borderRadius: 20,
-									padding: 8,
-								}}>
-								<Icon
-									as={X}
-									size='xl'
-									style={{ color: "#fff" }}
-								/>
-							</TouchableOpacity>
+						<View style={{ flex: 1, backgroundColor: "#000000" }}>
 							{/* Aperçu + cadre guide 1:1, centré dans la zone caméra (hors barre du bas) */}
 							<View
 								style={{ flex: 1 }}
@@ -635,125 +632,190 @@ const StampScreen = () => {
 									style={{ flex: 1 }}
 									facing={facing}
 								/>
-								{(() => {
-									const fw = Math.round(screenWidth * 0.88);
-									return (
+								<View
+									style={{
+										...StyleSheet.absoluteFillObject,
+										zIndex: 5,
+									}}
+									pointerEvents='none'>
+									<View
+										style={{
+											flex: 1,
+											backgroundColor: CAMERA_OVERLAY,
+										}}
+									/>
+									<View
+										style={{
+											flexDirection: "row",
+											height: frameSize,
+										}}>
 										<View
 											style={{
-												...StyleSheet.absoluteFillObject,
-												zIndex: 5,
+												flex: 1,
+												backgroundColor: CAMERA_OVERLAY,
 											}}
-											pointerEvents='none'>
-											<View
+										/>
+										<View
+											style={{
+												width: frameSize,
+												height: frameSize,
+												borderWidth: 2,
+												borderColor:
+													"rgba(255,255,255,0.9)",
+												borderRadius: 16,
+											}}
+										/>
+										<View
+											style={{
+												flex: 1,
+												backgroundColor: CAMERA_OVERLAY,
+											}}
+										/>
+									</View>
+									<View
+										style={{
+											flex: 1,
+											backgroundColor: CAMERA_OVERLAY,
+											alignItems: "center",
+											paddingTop: 16,
+										}}>
+										<View
+											style={{
+												paddingHorizontal: 14,
+												paddingVertical: 8,
+												borderRadius: 18,
+												backgroundColor: GLASS,
+											}}>
+											<Text
 												style={{
-													flex: 1,
-													backgroundColor:
-														"rgba(0,0,0,0.58)",
-												}}
-											/>
-											<View
-												style={{
-													flexDirection: "row",
-													height: fw,
+													fontSize: 15,
+													fontFamily:
+														"Inter_500Medium",
+													color: "#FFFFFF",
 												}}>
-												<View
-													style={{
-														flex: 1,
-														backgroundColor:
-															"rgba(0,0,0,0.58)",
-													}}
-												/>
-												<View
-													style={{
-														width: fw,
-														height: fw,
-														borderWidth: 2,
-														borderColor:
-															"rgba(255,255,255,0.9)",
-														borderRadius: 10,
-													}}
-												/>
-												<View
-													style={{
-														flex: 1,
-														backgroundColor:
-															"rgba(0,0,0,0.58)",
-													}}
-												/>
-											</View>
-											<View
-												style={{
-													flex: 1,
-													backgroundColor:
-														"rgba(0,0,0,0.58)",
-												}}
-											/>
+												Cadrez le tampon dans le carré
+											</Text>
 										</View>
-									);
-								})()}
+									</View>
+								</View>
+
+								{/* Fermer */}
+								<PressableScale
+									onPress={() => setShowCameraModal(false)}
+									pressedScale={0.9}
+									hitSlop={8}
+									accessibilityRole='button'
+									accessibilityLabel='Fermer la caméra'
+									style={{
+										position: "absolute",
+										top: insets.top + 8,
+										left: 16,
+										zIndex: 10,
+										width: 44,
+										height: 44,
+										borderRadius: 22,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: GLASS,
+									}}>
+									<X size={22} color='#FFFFFF' />
+								</PressableScale>
 							</View>
-							{/* Bouton capture */}
-							<Box
+
+							{/* Déclencheur façon Appareil photo */}
+							<View
 								style={{
-									padding: 20,
-									paddingBottom: 40,
-									backgroundColor: "#000",
+									alignItems: "center",
+									paddingTop: 20,
+									paddingBottom:
+										Math.max(insets.bottom, 16) + 12,
+									backgroundColor: "#000000",
 									zIndex: 10,
 								}}>
-								<Button
+								<PressableScale
 									onPress={captureDocument}
+									pressedScale={0.92}
+									accessibilityRole='button'
+									accessibilityLabel='Prendre la photo'
 									style={{
-										backgroundColor: tint,
-										borderRadius: 12,
-										height: 52,
+										width: 76,
+										height: 76,
+										borderRadius: 38,
+										borderWidth: 4,
+										borderColor: "#FFFFFF",
+										alignItems: "center",
+										justifyContent: "center",
 									}}>
-									<ButtonIcon
-										as={Camera}
-										style={{ color: "#ffffff" }}
-									/>
-									<ButtonText
+									<View
 										style={{
-											color: "#ffffff",
-											fontWeight: "700",
-											fontSize: 16,
-										}}>
-										Prendre une photo
-									</ButtonText>
-								</Button>
-							</Box>
-						</Box>
+											width: 62,
+											height: 62,
+											borderRadius: 31,
+											backgroundColor: "#FFFFFF",
+										}}
+									/>
+								</PressableScale>
+							</View>
+						</View>
 					) : (
-						<Box
+						<View
 							style={{
 								flex: 1,
-								backgroundColor: "#000",
 								justifyContent: "center",
 								alignItems: "center",
-								padding: 24,
+								paddingHorizontal: 32,
+								gap: 16,
+								backgroundColor: palette.background,
 							}}>
+							<View
+								style={{
+									width: 72,
+									height: 72,
+									borderRadius: 36,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.tint20,
+								}}>
+								<Camera size={32} color={palette.tint} />
+							</View>
 							<Text
 								style={{
-									color: "#ffffff",
-									textAlign: "center",
 									fontSize: 15,
-									marginBottom: 20,
+									lineHeight: 21,
+									color: palette.muted,
+									textAlign: "center",
 								}}>
-								L'accès à la caméra est requis pour prendre une
-								photo.
+								L'accès à la caméra est nécessaire pour
+								photographier votre tampon.
 							</Text>
-							<Button
+							<PrimaryButton
+								palette={palette}
+								label='Autoriser la caméra'
 								onPress={requestCameraPermission}
-								style={{
-									backgroundColor: tint,
-									borderRadius: 10,
-								}}>
-								<ButtonText>Autoriser la caméra</ButtonText>
-							</Button>
-						</Box>
+								style={{ alignSelf: "stretch" }}
+							/>
+							<Pressable
+								onPress={closeCaptureModal}
+								accessibilityRole='button'
+								style={({ pressed }) => ({
+									height: 44,
+									justifyContent: "center",
+									opacity: pressed ? 0.5 : 1,
+								})}>
+								<Text
+									style={{
+										fontSize: 17,
+										fontFamily: "Inter_500Medium",
+										color: palette.tint,
+									}}>
+									Annuler
+								</Text>
+							</Pressable>
+						</View>
 					)}
-				</Box>
+				</View>
 			</Modal>
-		</ScrollView>
+		</View>
 	);
 };
 

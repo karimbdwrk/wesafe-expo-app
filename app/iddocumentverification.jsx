@@ -3,36 +3,32 @@ import * as ImagePicker from "expo-image-picker";
 import axios from "axios";
 import Constants from "expo-constants";
 import { useFocusEffect } from "expo-router";
-import { CameraView, useCameraPermissions } from "expo-camera";
-import { Modal, ScrollView, StyleSheet, TouchableOpacity, useWindowDimensions, View } from "react-native";
+import { useCameraPermissions } from "expo-camera";
+import {
+	Modal,
+	Pressable,
+	ScrollView,
+	StyleSheet,
+	View,
+	useWindowDimensions,
+} from "react-native";
+import Animated, {
+	FadeIn,
+	FadeOut,
+	LinearTransition,
+} from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Box } from "@/components/ui/box";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Pressable } from "@/components/ui/pressable";
-import { Image } from "@/components/ui/image";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { Divider } from "@/components/ui/divider";
-import { Input, InputField, InputIcon } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 import {
 	CheckCircle,
-	Clock,
 	AlertCircle,
-	CreditCard,
+	BookOpen,
 	IdCard,
-	Camera,
-	Image as ImageIcon,
-	Calendar,
-	Upload,
+	Search,
 	X,
-	Globe,
 } from "lucide-react-native";
 
 import DateTimePicker from "@react-native-community/datetimepicker";
@@ -43,6 +39,26 @@ import {
 	ActionsheetDragIndicatorWrapper,
 	ActionsheetBackdrop,
 } from "@/components/ui/actionsheet";
+import {
+	FormSection,
+	FieldNote,
+	Hairline,
+	PickerRow,
+	PrimaryButton,
+	RowInput,
+} from "@/components/FormKit";
+import {
+	BottomActionBar,
+	CameraPermissionView,
+	ChoiceRow,
+	DocumentCameraView,
+	DocumentSlot,
+	DocumentStatusHero,
+	DocIllustration,
+	InfoRow,
+	SegmentedControl,
+	StepSection,
+} from "@/components/DocumentKit";
 
 import { useDataContext } from "@/context/DataContext";
 import { SUBMIT_ID_DOCUMENT } from "@/utils/activityEvents";
@@ -50,16 +66,41 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import CropPreview from "@/components/CropPreview";
+import {
+	COUNTRIES,
+	flagEmoji,
+	getCountryByCode,
+	normalizeCountry,
+} from "@/constants/countries";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const DOCUMENTS_BUCKET = "identity-documents";
 
-const flagEmoji = (cca2) =>
-	cca2
-		.toUpperCase()
-		.split("")
-		.map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65))
-		.join("");
+/** Textes du bandeau de statut. */
+const STATUS_TEXTS = {
+	verified: {
+		title: "Identité vérifiée",
+		description:
+			"Votre pièce d'identité a été validée par l'équipe WeSafe.",
+	},
+	pending: {
+		title: "Vérification en cours",
+		description:
+			"Notre équipe vérifie votre document. Vous pouvez suivre son statut ici.",
+	},
+	rejected: {
+		title: "Document refusé",
+		description:
+			"Votre document n'a pas pu être validé. Envoyez une nouvelle photo, nette et en cours de validité.",
+	},
+};
+
+const typeLabel = (type) =>
+	type === "passport"
+		? "Passeport"
+		: type === "residence_permit"
+			? "Titre de séjour"
+			: "Carte d'identité nationale";
 
 export default function IDDocumentVerification() {
 	const { user, userProfile, accessToken, loadUserData } = useAuth();
@@ -87,7 +128,6 @@ export default function IDDocumentVerification() {
 	const [nationalitySuggestions, setNationalitySuggestions] = useState([]);
 	const [selectedNationality, setSelectedNationality] = useState(null);
 	const [loadingNationalities, setLoadingNationalities] = useState(false);
-	const countriesCacheRef = useRef(null);
 	const searchTimeoutRef = useRef(null);
 	const documentTypeRef = useRef(null);
 	const cameraRef = useRef(null);
@@ -100,7 +140,9 @@ export default function IDDocumentVerification() {
 	const captureDocument = async () => {
 		if (!cameraRef.current) return;
 		try {
-			const photo = await cameraRef.current.takePictureAsync({ quality: 0.85 });
+			const photo = await cameraRef.current.takePictureAsync({
+				quality: 0.85,
+			});
 			setPickSource("camera");
 			setRawPhoto(photo);
 		} catch (e) {
@@ -108,37 +150,31 @@ export default function IDDocumentVerification() {
 		}
 	};
 
+	// Recherche locale (constants/countries.js) : l'API restcountries v3.1 a été fermée
 	const searchNationality = async (query) => {
-		if (query.length < 3) {
+		const needle = normalizeCountry(query.trim());
+		if (needle.length < 2) {
 			setNationalitySuggestions([]);
 			return;
 		}
-		setLoadingNationalities(true);
-		try {
-			if (!countriesCacheRef.current) {
-				const res = await axios.get(
-					"https://restcountries.com/v3.1/all?fields=cca2,translations,flags",
-				);
-				countriesCacheRef.current = res.data;
-			}
-			const lower = query.toLowerCase();
-			const results = countriesCacheRef.current
-				.filter((c) => {
-					const frName = c.translations?.fra?.common || "";
-					return frName.toLowerCase().includes(lower);
-				})
-				.slice(0, 8)
-				.map((c) => ({
-					code: c.cca2,
-					name: c.translations?.fra?.common || c.cca2,
-					flag: flagEmoji(c.cca2),
-				}));
-			setNationalitySuggestions(results);
-		} catch (e) {
-			console.error("searchNationality error:", e);
-		} finally {
-			setLoadingNationalities(false);
-		}
+		// Rang : code ISO exact (« DZ »), puis nom qui commence par la saisie, puis nom qui la contient
+		const rank = (c) => {
+			if (c.code.toLowerCase() === needle) return 0;
+			const name = normalizeCountry(c.name);
+			if (name.startsWith(needle)) return 1;
+			if (name.includes(needle)) return 2;
+			return -1;
+		};
+		const matches = COUNTRIES.map((c) => ({ c, r: rank(c) }))
+			.filter((m) => m.r >= 0)
+			.sort((x, y) => x.r - y.r);
+		setNationalitySuggestions(
+			matches.slice(0, 8).map(({ c }) => ({
+				code: c.code,
+				name: c.name,
+				flag: flagEmoji(c.code),
+			})),
+		);
 	};
 
 	const handleNationalityChange = (text) => {
@@ -171,27 +207,13 @@ export default function IDDocumentVerification() {
 		setDocumentUploadedValidityDate(userProfile?.id_validity_date || null);
 		// Charger la nationalité stockée (ignoré pour titre de séjour)
 		const code = userProfile?.nationality;
-		if (code) {
-			axios
-				.get(
-					`https://restcountries.com/v3.1/alpha/${code}?fields=cca2,translations`,
-				)
-				.then((res) => {
-					if (documentTypeRef.current === "residence_permit") return;
-					const c = res.data;
-					const country = {
-						code: c.cca2,
-						name: c.translations?.fra?.common || c.cca2,
-						flag: flagEmoji(c.cca2),
-					};
-					setSelectedNationality(country);
-					setNationalityQuery(country.name);
-				})
-				.catch(() => {
-					if (documentTypeRef.current === "residence_permit") return;
-					setSelectedNationality({ code, name: code, flag: "" });
-					setNationalityQuery(code);
-				});
+		if (code && documentTypeRef.current !== "residence_permit") {
+			const c = getCountryByCode(code);
+			const country = c
+				? { code: c.code, name: c.name, flag: flagEmoji(c.code) }
+				: { code, name: code, flag: "" };
+			setSelectedNationality(country);
+			setNationalityQuery(country.name);
 		}
 	}, [userProfile]);
 
@@ -232,7 +254,11 @@ export default function IDDocumentVerification() {
 			const asset = result.assets[0];
 			setCameraTarget(side);
 			setPickSource("gallery");
-			setRawPhoto({ uri: asset.uri, width: asset.width, height: asset.height });
+			setRawPhoto({
+				uri: asset.uri,
+				width: asset.width,
+				height: asset.height,
+			});
 			setShowCameraSheet(true);
 		}
 	};
@@ -400,1268 +426,626 @@ export default function IDDocumentVerification() {
 	/* UI                 */
 	/* ------------------ */
 
-	const getStatusBadge = () => {
-		const statusConfig = {
-			verified: {
-				action: "success",
-				icon: CheckCircle,
-				label: "Vérifié",
-			},
-			pending: {
-				action: "warning",
-				icon: Clock,
-				label: "En attente",
-			},
-			rejected: {
-				action: "error",
-				icon: AlertCircle,
-				label: "Rejeté",
-			},
-		};
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const needsBack =
+		documentType === "national_id" || documentType === "residence_permit";
 
-		const config =
-			statusConfig[documentUploadedStatus] || statusConfig.pending;
-
-		return (
-			<Badge size='md' variant='solid' action={config.action}>
-				<BadgeIcon as={config.icon} />
-				<BadgeText className='ml-1'>{config.label}</BadgeText>
-			</Badge>
-		);
+	// Sélection du type (liste de choix et contrôle segmenté) : mêmes effets qu'avant
+	const selectType = {
+		passport: () => {
+			documentTypeRef.current = "passport";
+			setDocumentType("passport");
+			handleSelectNationality({
+				code: "FR",
+				name: "France",
+				flag: "🇫🇷",
+			});
+		},
+		national_id: () => {
+			documentTypeRef.current = "national_id";
+			setDocumentType("national_id");
+			handleSelectNationality({
+				code: "FR",
+				name: "France",
+				flag: "🇫🇷",
+			});
+		},
+		residence_permit: () => {
+			documentTypeRef.current = "residence_permit";
+			setDocumentType("residence_permit");
+			setSelectedNationality(null);
+			setNationalityQuery("");
+		},
 	};
+
+	// Numéros d'étape selon le type (nationalité seulement pour le titre de séjour)
+	const firstStep = documentType === "residence_permit" ? 2 : 1;
+	const steps = {
+		front: firstStep,
+		back: firstStep + 1,
+		date: firstStep + (needsBack ? 2 : 1),
+	};
+
+	const submitHint = !canSubmit
+		? documentType === "passport"
+			? "Ajoutez la photo de votre passeport."
+			: "Ajoutez le recto et le verso de votre carte."
+		: !date
+			? "Indiquez la date d'expiration du document."
+			: null;
 
 	return (
 		<>
-		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: isDark
-					? Colors.dark.background
-					: Colors.light.background,
-			}}
-			showsVerticalScrollIndicator={false}>
-			<Box style={{ padding: 20, paddingBottom: 40 }}>
-				<VStack space='2xl'>
-					{/* Header */}
-					<VStack space='md'>
-						<Heading
-							size='2xl'
-							style={{
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
-							}}>
-							Vérification d'identité
-						</Heading>
-						<Text
-							size='md'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}>
-							Téléchargez un document d'identité valide pour
-							vérifier votre compte
-						</Text>
-						<HStack
-							space='sm'
-							style={{
-								alignItems: "center",
-								backgroundColor: isDark
-									? Colors.dark.tint20
-									: Colors.light.tint20,
-								borderRadius: 8,
-								padding: 12,
-							}}>
-							<Text style={{ fontSize: 18 }}>🇫🇷</Text>
+			<View style={{ flex: 1, backgroundColor: palette.background }}>
+				<ScrollView
+					style={{ flex: 1 }}
+					keyboardShouldPersistTaps='handled'
+					contentContainerStyle={{
+						paddingHorizontal: 20,
+						paddingTop: 16,
+						paddingBottom: 32,
+					}}>
+					<Animated.View
+						entering={FadeIn.duration(200)}
+						style={{ gap: 28 }}>
+						{/* === Statut ou introduction === */}
+						{documentUploadedStatus ? (
+							<DocumentStatusHero
+								palette={palette}
+								status={documentUploadedStatus}
+								texts={STATUS_TEXTS}
+							/>
+						) : (
 							<Text
-								size='sm'
 								style={{
-									flex: 1,
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									fontWeight: "500",
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									marginHorizontal: 4,
 								}}>
-								Nous acceptons uniquement les documents
-								d'identité français (carte nationale d'identité,
-								passeport français) ou titre de séjour en cours
-								de validité.
+								Ajoutez une pièce d'identité en cours de
+								validité pour faire vérifier votre profil.
 							</Text>
-						</HStack>
-					</VStack>
+						)}
 
-					{/* Status Card */}
-					{documentUploadedStatus && (
-						<Card
-							style={{
-								padding: 20,
-								backgroundColor: isDark
-									? Colors.dark.cardBackground
-									: Colors.light.cardBackground,
-								borderRadius: 12,
-								shadowColor: "#000",
-								shadowOffset: { width: 0, height: 2 },
-								shadowOpacity: 0.05,
-								shadowRadius: 8,
-								elevation: 2,
-							}}>
-							<VStack space='md'>
-								<HStack
-									style={{
-										justifyContent: "space-between",
-										alignItems: "center",
-									}}>
-									<Text
-										size='lg'
-										style={{ fontWeight: "600" }}>
-										Document actuel
-									</Text>
-									{getStatusBadge()}
-								</HStack>
+						{/* === Document envoyé === */}
+						{documentUploadedStatus && (
+							<FormSection
+								palette={palette}
+								title='Document envoyé'>
+								<InfoRow
+									palette={palette}
+									label='Type'
+									value={typeLabel(documentUploadedType)}
+									last={!documentUploadedValidityDate}
+								/>
+								{documentUploadedValidityDate && (
+									<InfoRow
+										palette={palette}
+										label="Valide jusqu'au"
+										value={new Date(
+											documentUploadedValidityDate,
+										).toLocaleDateString("fr-FR")}
+										last
+									/>
+								)}
+							</FormSection>
+						)}
 
-								<Divider />
+						{/* === Choix du type === */}
+						{documentUploadedStatus !== "verified" &&
+							!documentType && (
+								<FormSection
+									palette={palette}
+									title={
+										documentUploadedStatus
+											? "Envoyer un nouveau document"
+											: "Type de document"
+									}
+									footer={
+										<FieldNote palette={palette}>
+											🇫🇷 Seuls les documents français
+											(carte nationale d'identité,
+											passeport) ou un titre de séjour en
+											cours de validité sont acceptés.
+										</FieldNote>
+									}>
+									<ChoiceRow
+										palette={palette}
+										icon={BookOpen}
+										title='Passeport'
+										subtitle='Une seule photo'
+										onPress={selectType.passport}
+									/>
+									<ChoiceRow
+										palette={palette}
+										icon={IdCard}
+										title="Carte d'identité nationale"
+										subtitle='Recto et verso'
+										onPress={selectType.national_id}
+									/>
+									<ChoiceRow
+										palette={palette}
+										icon={IdCard}
+										title='Titre de séjour'
+										subtitle='Recto et verso'
+										onPress={selectType.residence_permit}
+										last
+									/>
+								</FormSection>
+							)}
 
-								<VStack space='sm'>
-									<HStack
-										space='sm'
-										style={{ alignItems: "center" }}>
-										<Icon
-											as={
-												documentUploadedType ===
-												"passport"
-													? CreditCard
-													: IdCard
-											}
-											size='sm'
-											style={{
-												color: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-											}}
-										/>
-										<Text
-											style={{
-												color: isDark
-													? Colors.dark.text
-													: Colors.light.text,
-											}}>
-											{documentUploadedType === "passport"
-												? "Passeport"
-												: documentUploadedType ===
-													  "residence_permit"
-													? "Titre de séjour"
-													: "Carte d'identité nationale"}
-										</Text>
-									</HStack>
-
-									{documentUploadedValidityDate && (
-										<HStack
-											space='sm'
-											style={{ alignItems: "center" }}>
-											<Icon
-												as={Calendar}
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}
-											/>
-											<Text
-												style={{
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Valide jusqu'au{" "}
-												{new Date(
-													documentUploadedValidityDate,
-												).toLocaleDateString("fr-FR")}
-											</Text>
-										</HStack>
-									)}
-								</VStack>
-							</VStack>
-						</Card>
-					)}
-
-					{/* Document Type Selection */}
-					{documentUploadedStatus !== "verified" && !documentType && (
-						<VStack space='lg'>
-							<Text
-								size='lg'
-								style={{
-									fontWeight: "600",
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Choisissez votre type de document
-							</Text>
-
-							<TouchableOpacity
-								onPress={() => {
-									documentTypeRef.current = "passport";
-									setDocumentType("passport");
-									handleSelectNationality({
-										code: "FR",
-										name: "France",
-										flag: "🇫🇷",
-									});
-								}}
-								activeOpacity={0.7}>
-								<Card
-									style={{
-										padding: 20,
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderRadius: 12,
-										borderWidth: 2,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-									}}>
-									<HStack
-										space='md'
-										style={{ alignItems: "center" }}>
-										<Box
-											style={{
-												width: 48,
-												height: 48,
-												borderRadius: 24,
-												backgroundColor: isDark
-													? Colors.dark.tint20
-													: Colors.light.tint20,
-												justifyContent: "center",
-												alignItems: "center",
-											}}>
-											<Icon
-												as={CreditCard}
-												size='xl'
-												style={{
-													color: isDark
-														? Colors.dark.tint
-														: Colors.light.tint,
-												}}
-											/>
-										</Box>
-										<VStack style={{ flex: 1 }} space='xs'>
-											<Text
-												size='lg'
-												style={{
-													fontWeight: "600",
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Passeport
-											</Text>
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}>
-												Une seule photo requise
-											</Text>
-										</VStack>
-									</HStack>
-								</Card>
-							</TouchableOpacity>
-
-							<TouchableOpacity
-								onPress={() => {
-									documentTypeRef.current = "national_id";
-									setDocumentType("national_id");
-									handleSelectNationality({
-										code: "FR",
-										name: "France",
-										flag: "🇫🇷",
-									});
-								}}
-								activeOpacity={0.7}>
-								<Card
-									style={{
-										padding: 20,
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderRadius: 12,
-										borderWidth: 2,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-									}}>
-									<HStack
-										space='md'
-										style={{ alignItems: "center" }}>
-										<Box
-											style={{
-												width: 48,
-												height: 48,
-												borderRadius: 24,
-												backgroundColor: isDark
-													? Colors.dark.success20
-													: Colors.light.success20,
-												justifyContent: "center",
-												alignItems: "center",
-											}}>
-											<Icon
-												as={IdCard}
-												size='xl'
-												style={{
-													color: isDark
-														? Colors.dark.success
-														: Colors.light.success,
-												}}
-											/>
-										</Box>
-										<VStack style={{ flex: 1 }} space='xs'>
-											<Text
-												size='lg'
-												style={{
-													fontWeight: "600",
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Carte d'identité nationale
-											</Text>
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}>
-												Recto et verso requis
-											</Text>
-										</VStack>
-									</HStack>
-								</Card>
-							</TouchableOpacity>
-
-							<TouchableOpacity
-								onPress={() => {
-									documentTypeRef.current = "residence_permit";
-									setDocumentType("residence_permit");
-									setSelectedNationality(null);
-									setNationalityQuery("");
-								}}
-								activeOpacity={0.7}>
-								<Card
-									style={{
-										padding: 20,
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderRadius: 12,
-										borderWidth: 2,
-										borderColor: isDark
-											? Colors.dark.border
-											: Colors.light.border,
-									}}>
-									<HStack
-										space='md'
-										style={{ alignItems: "center" }}>
-										<Box
-											style={{
-												width: 48,
-												height: 48,
-												borderRadius: 24,
-												backgroundColor: isDark
-													? Colors.dark.warning20
-													: Colors.light.warning20,
-												justifyContent: "center",
-												alignItems: "center",
-											}}>
-											<Icon
-												as={IdCard}
-												size='xl'
-												style={{
-													color: isDark
-														? Colors.dark.warning
-														: Colors.light.warning,
-												}}
-											/>
-										</Box>
-										<VStack style={{ flex: 1 }} space='xs'>
-											<Text
-												size='lg'
-												style={{
-													fontWeight: "600",
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Titre de séjour
-											</Text>
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-												}}>
-												Recto et verso requis
-											</Text>
-										</VStack>
-									</HStack>
-								</Card>
-							</TouchableOpacity>
-						</VStack>
-					)}
-
-					{documentType && (
-						<VStack space='xl'>
-							{/* Document Type Header */}
-							<Card
-								style={{
-									padding: 16,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.background,
-									borderRadius: 12,
-								}}>
-								<HStack
-									style={{
-										justifyContent: "space-between",
-										alignItems: "center",
-									}}>
-									<HStack
-										space='sm'
-										style={{ alignItems: "center" }}>
-										<Icon
-											as={
-												documentType === "passport"
-													? CreditCard
-													: IdCard
-											}
-											size='lg'
-											style={{
-												color: isDark
-													? Colors.dark.tint
-													: Colors.light.tint,
-											}}
-										/>
-										<Text
-											size='lg'
-											style={{
-												fontWeight: "600",
-												color: isDark
-													? Colors.dark.tint
-													: Colors.light.tint,
-											}}>
+						{/* === Formulaire === */}
+						{documentType && (
+							<>
+								{/* Type : contrôle segmenté (même effet que la liste de choix) */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}
+									style={{ gap: 8 }}>
+									<SegmentedControl
+										palette={palette}
+										value={documentType}
+										onChange={(key) => selectType[key]()}
+										options={[
+											{
+												key: "passport",
+												label: "Passeport",
+											},
+											{
+												key: "national_id",
+												label: "Carte d'identité",
+											},
+											{
+												key: "residence_permit",
+												label: "Titre de séjour",
+											},
+										]}
+									/>
+									<View style={{ marginHorizontal: 4 }}>
+										<FieldNote palette={palette}>
 											{documentType === "passport"
-												? "Passeport"
-												: documentType ===
-													  "residence_permit"
-													? "Titre de séjour"
-													: "Carte d'identité"}
-										</Text>
-									</HStack>
-									<Button
-										variant='outline'
-										size='sm'
-										onPress={() => {
-										documentTypeRef.current = null;
-										setDocumentType(null);
-									}}>
-										<ButtonIcon as={X} />
-										<ButtonText>Changer</ButtonText>
-									</Button>
-								</HStack>
-							</Card>
+												? "Photographiez la page avec votre photo."
+												: "Photographiez les deux faces de la carte."}
+										</FieldNote>
+									</View>
+								</Animated.View>
 
-							{/* Nationalité — uniquement pour titre de séjour */}
-							{documentType === "residence_permit" && (
-								<Card
-									style={{
-										padding: 20,
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderRadius: 12,
-										shadowColor: "#000",
-										shadowOffset: { width: 0, height: 2 },
-										shadowOpacity: 0.05,
-										shadowRadius: 8,
-										elevation: 2,
-									}}>
-									<VStack space='md'>
-										<HStack
-											space='sm'
-											style={{ alignItems: "center" }}>
-											<Icon
-												as={Globe}
-												size='md'
-												style={{
-													color: isDark
-														? Colors.dark.tint
-														: Colors.light.tint,
-												}}
-											/>
-											<Text
-												size='md'
-												style={{
-													fontWeight: "600",
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Nationalité
-											</Text>
-										</HStack>
-
-										{selectedNationality ? (
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-													padding: 12,
-													backgroundColor: isDark
-														? Colors.dark.elevated
-														: Colors.light.elevated,
-													borderRadius: 8,
-													borderWidth: 1,
-													borderColor: isDark
-														? isDark
-															? Colors.dark
-																	.success
-															: Colors.light
-																	.success
-														: Colors.light
-																.success20,
-												}}>
-												<Text style={{ fontSize: 22 }}>
-													{selectedNationality.flag}
-												</Text>
-												<Text
+								{/* Nationalité — uniquement pour titre de séjour */}
+								{documentType === "residence_permit" && (
+									<Animated.View
+										entering={FadeIn.duration(220)}
+										exiting={FadeOut.duration(150)}
+										layout={LinearTransition.duration(250)}>
+										<StepSection
+											palette={palette}
+											step={1}
+											title='Nationalité'
+											done={!!selectedNationality}
+											footer={
+												loadingNationalities ? (
+													<FieldNote
+														palette={palette}>
+														Recherche en cours…
+													</FieldNote>
+												) : nationalityQuery.trim()
+														.length >= 2 &&
+												  nationalitySuggestions.length ===
+														0 &&
+												  !selectedNationality ? (
+													<FieldNote
+														palette={palette}>
+														Aucun pays trouvé.
+													</FieldNote>
+												) : null
+											}>
+											{selectedNationality ? (
+												<View
 													style={{
-														flex: 1,
-														fontWeight: "600",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
+														flexDirection: "row",
+														alignItems: "center",
+														gap: 12,
+														minHeight: 52,
+														paddingHorizontal: 16,
 													}}>
-													{selectedNationality.name}
-												</Text>
-												<Text
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted,
-														marginRight: 8,
-													}}>
-													{selectedNationality.code}
-												</Text>
-												<TouchableOpacity
-													onPress={() => {
-														setSelectedNationality(
-															null,
-														);
-														setNationalityQuery("");
-													}}>
-													<Icon
-														as={X}
-														size='sm'
+													<Text
 														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
+															fontSize: 22,
+														}}>
+														{
+															selectedNationality.flag
+														}
+													</Text>
+													<Text
+														style={{
+															flex: 1,
+															fontSize: 16,
+															fontFamily:
+																"Inter_500Medium",
+															color: palette.text,
+														}}>
+														{
+															selectedNationality.name
+														}
+													</Text>
+													<Text
+														style={{
+															fontSize: 13,
+															color: palette.muted,
+														}}>
+														{
+															selectedNationality.code
+														}
+													</Text>
+													<Pressable
+														onPress={() => {
+															setSelectedNationality(
+																null,
+															);
+															setNationalityQuery(
+																"",
+															);
 														}}
-													/>
-												</TouchableOpacity>
-											</HStack>
-										) : (
-											<Input
-												variant='outline'
-												size='md'
-												style={{
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
-													borderColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-												}}>
-												<InputField
-													placeholder='Tapez 3 lettres pour rechercher...'
-													value={nationalityQuery}
-													onChangeText={
-														handleNationalityChange
-													}
+														hitSlop={10}
+														accessibilityRole='button'
+														accessibilityLabel='Changer de nationalité'
+														style={({
+															pressed,
+														}) => ({
+															width: 24,
+															height: 24,
+															borderRadius: 12,
+															alignItems:
+																"center",
+															justifyContent:
+																"center",
+															backgroundColor:
+																palette.muted20,
+															opacity: pressed
+																? 0.5
+																: 1,
+														})}>
+														<X
+															size={14}
+															color={
+																palette.muted
+															}
+														/>
+													</Pressable>
+												</View>
+											) : (
+												<View
 													style={{
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}
-												/>
-											</Input>
-										)}
-
-										{loadingNationalities && (
-											<Text
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													textAlign: "center",
-												}}>
-												Recherche en cours...
-											</Text>
-										)}
-
-										{nationalitySuggestions.length > 0 && (
-											<VStack
-												style={{
-													borderRadius: 8,
-													borderWidth: 1,
-													borderColor: isDark
-														? Colors.dark.border
-														: Colors.light.border,
-													overflow: "hidden",
-												}}>
-												{nationalitySuggestions.map(
-													(country, i) => (
-														<TouchableOpacity
-															key={country.code}
+														flexDirection: "row",
+														alignItems: "center",
+														gap: 10,
+														paddingHorizontal: 16,
+													}}>
+													<Search
+														size={18}
+														color={palette.muted}
+													/>
+													<RowInput
+														palette={palette}
+														placeholder='Pays ou code (ex. DZ)'
+														value={nationalityQuery}
+														onChangeText={
+															handleNationalityChange
+														}
+														autoCorrect={false}
+													/>
+												</View>
+											)}
+											{nationalitySuggestions.map(
+												(country) => (
+													<View key={country.code}>
+														<Hairline
+															palette={palette}
+														/>
+														<Pressable
 															onPress={() =>
 																handleSelectNationality(
 																	country,
 																)
 															}
-															activeOpacity={0.7}>
-															<HStack
-																space='sm'
+															accessibilityRole='button'
+															style={({
+																pressed,
+															}) => ({
+																flexDirection:
+																	"row",
+																alignItems:
+																	"center",
+																gap: 12,
+																minHeight: 48,
+																paddingHorizontal: 16,
+																backgroundColor:
+																	pressed
+																		? palette.muted20
+																		: "transparent",
+															})}>
+															<Text
 																style={{
-																	padding: 12,
-																	alignItems:
-																		"center",
-																	backgroundColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.cardBackground
-																			: Colors
-																					.light
-																					.cardBackground,
-																	borderBottomWidth:
-																		i <
-																		nationalitySuggestions.length -
-																			1
-																			? 1
-																			: 0,
-																	borderBottomColor:
-																		isDark
-																			? Colors
-																					.dark
-																					.elevated
-																			: Colors
-																					.light
-																					.elevated,
+																	fontSize: 20,
+																	width: 28,
 																}}>
-																<Text
-																	style={{
-																		fontSize: 20,
-																		width: 32,
-																	}}>
-																	{
-																		country.flag
-																	}
-																</Text>
-																<Text
-																	style={{
-																		flex: 1,
-																		color: isDark
-																			? Colors
-																					.dark
-																					.text
-																			: Colors
-																					.light
-																					.text,
-																	}}>
-																	{
-																		country.name
-																	}
-																</Text>
-																<Text
-																	size='xs'
-																	style={{
-																		color: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																		fontWeight:
-																			"600",
-																	}}>
-																	{
-																		country.code
-																	}
-																</Text>
-															</HStack>
-														</TouchableOpacity>
-													),
-												)}
-											</VStack>
-										)}
-
-										{nationalityQuery.length >= 3 &&
-											nationalitySuggestions.length ===
-												0 &&
-											!loadingNationalities &&
-											!selectedNationality && (
-												<Text
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted,
-														textAlign: "center",
-													}}>
-													Aucun pays trouvé
-												</Text>
+																{country.flag}
+															</Text>
+															<Text
+																style={{
+																	flex: 1,
+																	fontSize: 16,
+																	color: palette.text,
+																}}>
+																{country.name}
+															</Text>
+															<Text
+																style={{
+																	fontSize: 13,
+																	fontFamily:
+																		"Inter_600SemiBold",
+																	color: palette.muted,
+																}}>
+																{country.code}
+															</Text>
+														</Pressable>
+													</View>
+												),
 											)}
-									</VStack>
-								</Card>
-							)}
-
-							{/* Upload Blocks */}
-							<VStack space='md'>
-								<UploadBlock
-									label={
-										documentType === "passport"
-											? "Photo du document"
-											: "Recto de la carte"
-									}
-									image={frontImage}
-									onPick={() => pickImage("front")}
-									onCamera={() => {
-										setCameraTarget("front");
-										setShowCameraSheet(true);
-									}}
-									onRemove={() => setFrontImage(null)}
-									isDark={isDark}
-								/>
-								{(documentType === "national_id" ||
-									documentType === "residence_permit") && (
-									<UploadBlock
-										label='Verso de la carte'
-										image={backImage}
-										onPick={() => pickImage("back")}
-										onCamera={() => {
-											setCameraTarget("back");
-											setShowCameraSheet(true);
-										}}
-										onRemove={() => setBackImage(null)}
-										isDark={isDark}
-									/>
+										</StepSection>
+									</Animated.View>
 								)}
-							</VStack>
 
-							{/* Date Picker */}
-							<Card
-								style={{
-									padding: 20,
-									backgroundColor: isDark
-										? Colors.dark.cardBackground
-										: Colors.light.cardBackground,
-									borderRadius: 12,
-								}}>
-								<VStack space='md'>
-									<Text
-										size='md'
-										style={{
-											fontWeight: "600",
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}>
-										Date d'expiration
-									</Text>
-									<TouchableOpacity
-										activeOpacity={0.7}
-										onPress={() =>
-											setDatePickerVisibility(true)
+								{/* Photos */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}>
+									<StepSection
+										palette={palette}
+										step={steps.front}
+										title={
+											documentType === "passport"
+												? "Page avec photo"
+												: "Recto de la carte"
+										}
+										done={!!frontImage}
+										footer={
+											<FieldNote palette={palette}>
+												Photo nette, sans reflet, les
+												quatre coins visibles.
+											</FieldNote>
 										}>
-										<Box
-											style={{
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-												borderRadius: 8,
-												backgroundColor: isDark
-													? Colors.dark.background
-													: Colors.light.background,
-												paddingHorizontal: 16,
-												paddingVertical: 12,
-												flexDirection: "row",
-												alignItems: "center",
-											}}>
-											<Icon
-												as={Calendar}
-												size='md'
-												style={{
-													color: isDark
-														? Colors.dark.muted
-														: Colors.light.muted,
-													marginRight: 12,
+										<DocumentSlot
+											palette={palette}
+											label={
+												documentType === "passport"
+													? "Page avec photo du passeport"
+													: "Recto de la carte"
+											}
+											image={frontImage}
+											placeholder={
+												<DocIllustration
+													palette={palette}
+													variant={
+														documentType ===
+														"passport"
+															? "passport"
+															: "id_front"
+													}
+													caption={
+														documentType ===
+														"passport"
+															? "Page d'identité, avec votre photo"
+															: "Face avec votre photo"
+													}
+												/>
+											}
+											onPick={() => pickImage("front")}
+											onCamera={() => {
+												setCameraTarget("front");
+												setShowCameraSheet(true);
+											}}
+											onRemove={() => setFrontImage(null)}
+										/>
+									</StepSection>
+								</Animated.View>
+								{needsBack && (
+									<Animated.View
+										entering={FadeIn.duration(220)}
+										exiting={FadeOut.duration(150)}
+										layout={LinearTransition.duration(250)}>
+										<StepSection
+											palette={palette}
+											step={steps.back}
+											title='Verso de la carte'
+											done={!!backImage}>
+											<DocumentSlot
+												palette={palette}
+												label='Verso de la carte'
+												image={backImage}
+												placeholder={
+													<DocIllustration
+														palette={palette}
+														variant='id_back'
+														caption='Face avec les lignes de code en bas'
+													/>
+												}
+												onPick={() => pickImage("back")}
+												onCamera={() => {
+													setCameraTarget("back");
+													setShowCameraSheet(true);
 												}}
+												onRemove={() =>
+													setBackImage(null)
+												}
 											/>
-											<Text
-												style={{
-													color: date
-														? isDark
-															? Colors.dark.text
-															: Colors.light.text
-														: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted,
-													fontSize: 16,
-												}}>
-												{date
+										</StepSection>
+									</Animated.View>
+								)}
+
+								{/* Validité */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}>
+									<StepSection
+										palette={palette}
+										step={steps.date}
+										title='Validité'
+										done={!!date}
+										footer={
+											<FieldNote palette={palette}>
+												Le document doit être en cours
+												de validité.
+											</FieldNote>
+										}>
+										<PickerRow
+											palette={palette}
+											label='Expire le'
+											value={
+												date
 													? new Date(
 															date,
 														).toLocaleDateString(
 															"fr-FR",
 														)
-													: "Sélectionner une date"}
-											</Text>
-										</Box>
-									</TouchableOpacity>
-									<Actionsheet
-										isOpen={isDatePickerVisible}
-										onClose={() =>
-											setDatePickerVisibility(false)
-										}>
-										<ActionsheetBackdrop />
-										<ActionsheetContent
-											style={{
-												paddingBottom: 32,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-											}}>
-											<ActionsheetDragIndicatorWrapper>
-												<ActionsheetDragIndicator />
-											</ActionsheetDragIndicatorWrapper>
-											<VStack
-												space='md'
-												style={{
-													width: "100%",
-													alignItems: "center",
-													paddingTop: 8,
-												}}>
-												<Text
-													style={{
-														fontWeight: "600",
-														fontSize: 16,
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Date d'expiration
-												</Text>
-												<DateTimePicker
-													value={
-														date
-															? new Date(date)
-															: new Date()
-													}
-													mode='date'
-													display='spinner'
-													onChange={handleConfirmDate}
-													minimumDate={new Date()}
-													style={{ width: "100%" }}
-													textColor={
-														isDark
-															? Colors.dark.text
-															: Colors.light.text
-													}
-												/>
-												<Button
-													size='md'
-													onPress={() =>
-														setDatePickerVisibility(
-															false,
-														)
-													}
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-														width: "100%",
-														marginTop: 8,
-													}}>
-													<ButtonText
-														style={{
-															color: Colors.dark
-																.text,
-														}}>
-														Confirmer
-													</ButtonText>
-												</Button>
-											</VStack>
-										</ActionsheetContent>
-									</Actionsheet>
-								</VStack>
-							</Card>
-
-							{/* Submit Button */}
-							<Button
-								size='lg'
-								isDisabled={!canSubmit || !date || isSubmitting}
-								onPress={handleSubmitDocuments}
-								style={{
-									borderRadius: 12,
-									backgroundColor:
-										canSubmit && date && !isSubmitting
-											? isDark
-												? Colors.dark.tint
-												: Colors.light.tint
-											: isDark
-												? Colors.dark.border
-												: Colors.light.border,
-								}}>
-								<ButtonIcon as={Upload} />
-								<ButtonText
-									style={{ fontSize: 16, fontWeight: "600" }}>
-									{isSubmitting
-										? "Envoi en cours..."
-										: "Soumettre les documents"}
-								</ButtonText>
-							</Button>
-
-							{(!canSubmit || !date) && (
-								<Text
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-										textAlign: "center",
-									}}>
-									{!date
-										? "Veuillez sélectionner une date d'expiration"
-										: documentType === "passport"
-											? "Veuillez ajouter une photo du passeport"
-											: "Veuillez ajouter le recto et le verso"}
-								</Text>
-							)}
-						</VStack>
-					)}
-				</VStack>
-			</Box>
-		</ScrollView>
-		{/* Camera Modal */}
-		<Modal
-			visible={showCameraSheet}
-			animationType="slide"
-			presentationStyle="fullScreen"
-			onRequestClose={() => setShowCameraSheet(false)}>
-			<Box style={StyleSheet.absoluteFill}>
-				{rawPhoto ? (
-					<CropPreview
-						uri={rawPhoto.uri}
-						naturalWidth={rawPhoto.width}
-						naturalHeight={rawPhoto.height}
-						screenWidth={screenWidth}
-						tint={isDark ? Colors.dark.tint : Colors.light.tint}
-						onConfirm={(result) => {
-							if (cameraTarget === "front") setFrontImage(result);
-							if (cameraTarget === "back") setBackImage(result);
-							setRawPhoto(null);
-							setShowCameraSheet(false);
-						}}
-						onCancel={() => {
-							setRawPhoto(null);
-							if (pickSource === "gallery") {
-								setShowCameraSheet(false);
-								const side = cameraTarget;
-								setTimeout(() => pickImage(side), 350);
-							}
-							// camera : rawPhoto=null → retour vue caméra
-						}}
-						onClose={() => {
-							setRawPhoto(null);
-							setShowCameraSheet(false);
-						}}
-					/>
-				) : cameraPermission?.granted ? (
-					<Box style={{ flex: 1, backgroundColor: "#000" }}>
-						{/* Fermer */}
-						<TouchableOpacity
-							onPress={() => setShowCameraSheet(false)}
-							style={{
-								position: "absolute",
-								top: 56,
-								right: 16,
-								zIndex: 10,
-								backgroundColor: "rgba(0,0,0,0.5)",
-								borderRadius: 20,
-								padding: 8,
-							}}>
-							<Icon as={X} size="xl" style={{ color: "#fff" }} />
-						</TouchableOpacity>
-						<CameraView
-							ref={cameraRef}
-							style={{ flex: 1 }}
-							facing={facing}
-						/>
-						{/* Cadre guide 4:3 paysage */}
-						{(() => {
-							const fw = screenWidth * 0.92;
-							const fh = fw * 0.75;
-							return (
-								<View
-									style={{ ...StyleSheet.absoluteFillObject, zIndex: 5 }}
-									pointerEvents="none">
-									<View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.58)" }} />
-									<View style={{ flexDirection: "row", height: fh }}>
-										<View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.58)" }} />
-										<View
-											style={{
-												width: fw,
-												height: fh,
-												borderWidth: 2,
-												borderColor: "rgba(255,255,255,0.9)",
-												borderRadius: 10,
-											}}
+													: null
+											}
+											placeholder='Choisir une date'
+											onPress={() =>
+												setDatePickerVisibility(true)
+											}
+											last
 										/>
-										<View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.58)" }} />
-									</View>
-									<View
-										style={{
-											alignItems: "center",
-											paddingVertical: 10,
-											backgroundColor: "rgba(0,0,0,0.58)",
-										}}>
-										<Text style={{ color: "rgba(255,255,255,0.75)", fontSize: 12, textAlign: "center" }}>
-											Placez le document horizontalement dans le cadre
-										</Text>
-									</View>
-									<View style={{ flex: 2, backgroundColor: "rgba(0,0,0,0.58)" }} />
-								</View>
-							);
-						})()}
-						<Box
-							style={{
-								padding: 20,
-								paddingBottom: 40,
-								backgroundColor: "#000",
-								zIndex: 10,
-							}}>
-							<Button
-								onPress={captureDocument}
-								style={{
-									backgroundColor: isDark ? Colors.dark.tint : Colors.light.tint,
-									borderRadius: 12,
-									height: 52,
-								}}>
-								<ButtonIcon as={Camera} style={{ color: "#ffffff" }} />
-								<ButtonText
-									style={{
-										color: "#ffffff",
-										fontWeight: "700",
-										fontSize: 16,
-									}}>
-										Prendre une photo
-									</ButtonText>
-								</Button>
-							</Box>
-					</Box>
-				) : (
-					<Box
-						style={{
-							flex: 1,
-							backgroundColor: "#000",
-							justifyContent: "center",
-							alignItems: "center",
-							padding: 24,
-						}}>
-						<Text
-							style={{
-								color: "#ffffff",
-								textAlign: "center",
-								fontSize: 15,
-								marginBottom: 20,
-							}}>
-							L'accès à la caméra est requis pour prendre une photo.
-						</Text>
-						<Button
-							onPress={requestCameraPermission}
-							style={{
-								backgroundColor: isDark ? Colors.dark.tint : Colors.light.tint,
-								borderRadius: 10,
-							}}>
-							<ButtonText>Autoriser la caméra</ButtonText>
-						</Button>
-					</Box>
+									</StepSection>
+								</Animated.View>
+							</>
+						)}
+					</Animated.View>
+				</ScrollView>
+
+				{documentType && (
+					<BottomActionBar
+						palette={palette}
+						note={submitHint}
+						label={
+							isSubmitting
+								? "Envoi en cours…"
+								: "Envoyer les documents"
+						}
+						loading={isSubmitting}
+						disabled={!canSubmit || !date}
+						onPress={handleSubmitDocuments}
+					/>
 				)}
-			</Box>
-		</Modal>
-		</>
-	);
-}
+			</View>
 
-/* ------------------ */
-/* Upload block       */
-/* ------------------ */
-
-function UploadBlock({ label, image, onPick, onCamera, onRemove, isDark }) {
-	return (
-		<Card
-			style={{
-				padding: 20,
-				backgroundColor: isDark
-					? Colors.dark.cardBackground
-					: Colors.light.cardBackground,
-				borderRadius: 12,
-				borderWidth: 2,
-				borderColor: image
-					? isDark
-						? Colors.dark.success
-						: Colors.light.success
-					: isDark
-						? Colors.dark.border
-						: Colors.light.border,
-				borderStyle: image ? "solid" : "dashed",
-			}}>
-			<VStack space='md'>
-				<HStack
+			{/* Date d'expiration */}
+			<Actionsheet
+				isOpen={isDatePickerVisible}
+				onClose={() => setDatePickerVisibility(false)}>
+				<ActionsheetBackdrop />
+				<ActionsheetContent
 					style={{
-						justifyContent: "space-between",
-						alignItems: "center",
+						padding: 0,
+						borderWidth: 0,
+						backgroundColor: palette.cardBackground,
 					}}>
-					<Text
-						size='md'
-						style={{
-							fontWeight: "600",
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						{label}
-					</Text>
-					{image && (
-						<TouchableOpacity onPress={onRemove}>
-							<Box
-								style={{
-									width: 32,
-									height: 32,
-									borderRadius: 16,
-									backgroundColor: isDark
-										? Colors.dark.danger20
-										: Colors.light.danger20,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Icon
-									as={X}
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-									}}
-								/>
-							</Box>
-						</TouchableOpacity>
-					)}
-				</HStack>
-
-				{image ? (
-					<Box
-						style={{
-							borderRadius: 8,
-							overflow: "hidden",
-							backgroundColor: isDark
-								? Colors.dark.elevated
-								: Colors.light.elevated,
-						}}>
-						<Image
-							source={{ uri: image.uri }}
-							alt={label}
-							style={{
-								width: "100%",
-								height: 200,
-								borderRadius: 8,
-							}}
-							resizeMode='cover'
+					<ActionsheetDragIndicatorWrapper>
+						<ActionsheetDragIndicator
+							style={{ backgroundColor: palette.border }}
 						/>
-					</Box>
-				) : (
-					<Box
+					</ActionsheetDragIndicatorWrapper>
+					<View
 						style={{
-							height: 140,
-							borderRadius: 8,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.background,
-							justifyContent: "center",
-							alignItems: "center",
+							width: "100%",
+							paddingHorizontal: 20,
+							paddingTop: 4,
+							paddingBottom: Math.max(insets.bottom, 16) + 8,
+							gap: 8,
 						}}>
-						<Icon
-							as={ImageIcon}
-							size='xl'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}
-						/>
 						<Text
-							size='sm'
+							accessibilityRole='header'
 							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								marginTop: 8,
+								fontSize: 22,
+								lineHeight: 28,
+								letterSpacing: -0.3,
+								fontFamily: "Inter_700Bold",
+								color: palette.text,
 							}}>
-							Aucun fichier sélectionné
+							Date d'expiration
 						</Text>
-					</Box>
-				)}
+						<DateTimePicker
+							value={date ? new Date(date) : new Date()}
+							mode='date'
+							display='spinner'
+							onChange={handleConfirmDate}
+							minimumDate={new Date()}
+							locale='fr-FR'
+							style={{ width: "100%" }}
+							textColor={palette.text}
+						/>
+						<PrimaryButton
+							palette={palette}
+							label='Valider'
+							onPress={() => setDatePickerVisibility(false)}
+						/>
+					</View>
+				</ActionsheetContent>
+			</Actionsheet>
 
-				<HStack space='sm'>
-					<Button
-						variant='outline'
-						style={{ flex: 1, borderRadius: 8 }}
-						onPress={onPick}>
-						<ButtonIcon as={ImageIcon} />
-						<ButtonText>Galerie</ButtonText>
-					</Button>
-					<Button
-						style={{
-							flex: 1,
-							borderRadius: 8,
-							backgroundColor: isDark
-								? Colors.dark.tint
-								: Colors.light.tint,
-						}}
-						onPress={onCamera}>
-						<ButtonIcon as={Camera} />
-						<ButtonText>Caméra</ButtonText>
-					</Button>
-				</HStack>
-			</VStack>
-		</Card>
+			{/* Caméra / recadrage */}
+			<Modal
+				visible={showCameraSheet}
+				animationType='slide'
+				presentationStyle='fullScreen'
+				onRequestClose={() => setShowCameraSheet(false)}>
+				<View style={StyleSheet.absoluteFill}>
+					{rawPhoto ? (
+						<CropPreview
+							uri={rawPhoto.uri}
+							naturalWidth={rawPhoto.width}
+							naturalHeight={rawPhoto.height}
+							screenWidth={screenWidth}
+							tint={palette.tint}
+							onConfirm={(result) => {
+								if (cameraTarget === "front")
+									setFrontImage(result);
+								if (cameraTarget === "back")
+									setBackImage(result);
+								setRawPhoto(null);
+								setShowCameraSheet(false);
+							}}
+							onCancel={() => {
+								setRawPhoto(null);
+								if (pickSource === "gallery") {
+									setShowCameraSheet(false);
+									const side = cameraTarget;
+									setTimeout(() => pickImage(side), 350);
+								}
+								// camera : rawPhoto=null → retour vue caméra
+							}}
+							onClose={() => {
+								setRawPhoto(null);
+								setShowCameraSheet(false);
+							}}
+						/>
+					) : cameraPermission?.granted ? (
+						<DocumentCameraView
+							cameraRef={cameraRef}
+							facing={facing}
+							frameRatio={4 / 3}
+							hint='Placez le document à plat, dans le cadre'
+							onCapture={captureDocument}
+							onClose={() => setShowCameraSheet(false)}
+						/>
+					) : (
+						<CameraPermissionView
+							palette={palette}
+							message="L'accès à la caméra est nécessaire pour photographier votre document."
+							onRequest={requestCameraPermission}
+							onClose={() => setShowCameraSheet(false)}
+						/>
+					)}
+				</View>
+			</Modal>
+		</>
 	);
 }

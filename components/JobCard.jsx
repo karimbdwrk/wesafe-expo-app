@@ -1,55 +1,37 @@
 import React, { useState, useEffect } from "react";
-import { TouchableOpacity } from "react-native";
-import { useRouter } from "expo-router";
-import { useIsFocused } from "@react-navigation/native";
+import { Pressable, View } from "react-native";
+import Animated, {
+	useAnimatedStyle,
+	useReducedMotion,
+	useSharedValue,
+	withSequence,
+	withSpring,
+} from "react-native-reanimated";
+import PressableScale from "@/components/PressableScale";
+import { useRouter, useIsFocused } from "expo-router";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { toast } from "sonner-native";
 
-import {
-	Popover,
-	PopoverBackdrop,
-	PopoverArrow,
-	PopoverBody,
-	PopoverContent,
-} from "@/components/ui/popover";
-import { Pressable } from "@/components/ui/pressable";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
 import {
 	Avatar,
 	AvatarImage,
 	AvatarFallbackText,
 } from "@/components/ui/avatar";
 import { Text } from "@/components/ui/text";
-import { Badge, BadgeIcon, BadgeText } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Divider } from "@/components/ui/divider";
 
 import {
 	MapPin,
-	Timer,
-	IdCard,
 	Bookmark,
 	BookmarkCheck,
-	Check,
-	Building2,
-	FileText,
-	Clock,
-	Banknote,
-	BadgeEuro,
-	ChevronRight,
+	Calendar,
 	Zap,
 	Sparkles,
-	Calendar,
-	ShieldCheck,
 } from "lucide-react-native";
-import { width } from "dom-helpers";
-import { getCategoryLabel } from "@/constants/categories";
+import { CATEGORY, getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
 
 const JobCard = ({
@@ -114,13 +96,11 @@ const JobCard = ({
 			month: "short",
 		});
 	};
-	const [isOpen, setIsOpen] = React.useState(false);
-	const handleOpen = () => {
-		setIsOpen(true);
-	};
-	const handleClose = () => {
-		setIsOpen(false);
-	};
+	const reduceMotion = useReducedMotion();
+	const bookmarkScale = useSharedValue(1);
+	const bookmarkStyle = useAnimatedStyle(() => ({
+		transform: [{ scale: bookmarkScale.value }],
+	}));
 
 	useEffect(() => {
 		const checkWishlist = async () => {
@@ -132,381 +112,321 @@ const JobCard = ({
 		checkWishlist();
 	}, [id, user?.id, isFocused]);
 
+	// Favori : retour immédiat (optimiste) + petit rebond de l'icône, puis synchro serveur
 	const handleToggleWishlist = async (e) => {
-		e.stopPropagation();
-		const isNowInWishlist = await toggleWishlistJob(id, user.id);
-		setIsInWishlist(isNowInWishlist);
-		toast.success(
-			isNowInWishlist ? "Ajouté aux favoris" : "Retiré des favoris",
-			{
-				description: isNowInWishlist
-					? "Cette offre a été ajoutée à votre liste de favoris"
-					: "Cette offre a été retirée de votre liste de favoris",
-				duration: 2000,
-				icon: <Check />,
-			},
-		);
+		e?.stopPropagation?.();
+		const optimistic = !isInWishlist;
+		setIsInWishlist(optimistic);
+		if (!reduceMotion) {
+			bookmarkScale.value = withSequence(
+				withSpring(1.25, { duration: 160, dampingRatio: 1 }),
+				withSpring(1, { duration: 300, dampingRatio: 0.7 }),
+			);
+		}
+		try {
+			const isNowInWishlist = await toggleWishlistJob(id, user.id);
+			setIsInWishlist(isNowInWishlist);
+			toast.success(
+				isNowInWishlist ? "Ajouté aux favoris" : "Retiré des favoris",
+				{
+					description: isNowInWishlist
+						? "Cette offre a été ajoutée à votre liste de favoris"
+						: "Cette offre a été retirée de votre liste de favoris",
+					duration: 2000,
+				},
+			);
+		} catch (err) {
+			console.error("Erreur favori :", err);
+			setIsInWishlist(!optimistic);
+		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const categoryShort =
+		CATEGORY.find(
+			(c) =>
+				c.id === category || c.acronym === category || c.name === category,
+		)?.acronym ?? getCategoryLabel(category);
+	const isSponsored =
+		!!sponsorship_date && new Date(sponsorship_date) >= new Date();
+	const salaryLabel =
+		salary_type || salary_hourly
+			? formatSalary({
+					salary_type: salary_type || "hourly",
+					salary_hourly,
+					salary_monthly_fixed,
+					salary_annual_fixed,
+					salary_monthly_min,
+					salary_monthly_max,
+					salary_annual_min,
+					salary_annual_max,
+				})
+			: null;
+	const hasSalary = !!salaryLabel && salaryLabel !== "Non spécifié";
+
+	// Date affichée en pied de carte (mêmes règles qu'avant)
+	let dateLabel = null;
+	let extraDates = 0;
+	if (parsedVacations.length > 0) {
+		const first = parsedVacations[0];
+		dateLabel =
+			formatVacDate(first.date) +
+			(first.start_time && first.end_time
+				? ` · ${first.start_time}–${first.end_time}`
+				: "");
+		extraDates = parsedVacations.length - 1;
+	} else if (
+		contract_type?.toLowerCase() === "cdi" ||
+		contract_type?.toLowerCase() === "cdd"
+	) {
+		if (start_date_asap) dateLabel = "Dès que possible";
+		else if (start_date)
+			dateLabel =
+				formatVacDate(start_date) +
+				(contract_type?.toLowerCase() === "cdd" && end_date
+					? ` → ${formatVacDate(end_date)}`
+					: "");
+	}
+
+	// « cdi » → « CDI », « interim » → « Interim » (affichage uniquement)
+	const contractLabel = contract_type
+		? contract_type.length <= 4
+			? contract_type.toUpperCase()
+			: contract_type.charAt(0).toUpperCase() + contract_type.slice(1)
+		: null;
+
+	const metaTags = [
+		categoryShort,
+		contractLabel,
+		working_time
+			? working_time.toLowerCase().includes("part")
+				? "Temps partiel"
+				: "Temps plein"
+			: null,
+	].filter(Boolean);
+
+	const statusChips = [
+		isLastMinute && { key: "lm", label: "Last Minute", icon: Zap, accent: "warning" },
+		isSponsored && { key: "sp", label: "Sponsorisée", icon: Sparkles, accent: "tint" },
+		isArchived && { key: "ar", label: "Archivée", icon: null, accent: "danger" },
+	].filter(Boolean);
+
+	const showFooter = hasSalary || salaryLabel || dateLabel;
+
 	return (
-		<TouchableOpacity
+		<PressableScale
 			onPress={() =>
 				router.push({
 					pathname: "/job",
 					params: { id, title, company_id, category },
 				})
 			}
-			activeOpacity={0.7}>
-			<Card
-				style={{
-					backgroundColor: isDark
-						? Colors.dark.cardBackground
-						: Colors.light.cardBackground,
-					borderRadius: 8,
-					padding: 16,
-					paddingBottom: 20,
-					marginBottom: 5,
-					borderWidth: 1,
-					borderColor: isDark
-						? Colors.dark.border
-						: Colors.light.border,
-					flexDirection: "row",
-					justifyContent: "space-between",
-				}}>
+			pressedScale={0.98}
+			accessibilityRole='button'
+			accessibilityLabel={[
+				title,
+				company_name,
+				city,
+				isLastMinute ? "Last Minute" : null,
+				hasSalary ? salaryLabel : null,
+				dateLabel,
+			]
+				.filter(Boolean)
+				.join(", ")}
+			style={{
+				backgroundColor: palette.cardBackground,
+				borderRadius: 16,
+				borderWidth: 1,
+				borderColor: palette.border,
+				padding: 16,
+				marginBottom: 5,
+				gap: 12,
+			}}>
+			{/* Titre + favori */}
+			<View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+				<Text
+					numberOfLines={2}
+					style={{
+						flex: 1,
+						fontSize: 17,
+						lineHeight: 22,
+						letterSpacing: -0.2,
+						fontFamily: "Inter_600SemiBold",
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
 				{role !== "pro" && (
-					<TouchableOpacity
+					<Pressable
 						onPress={handleToggleWishlist}
-						style={{
-							position: "absolute",
-							right: 16,
-							top: 16,
-							zIndex: 10,
-						}}
-						activeOpacity={0.7}>
-						<Icon
-							as={isInWishlist ? BookmarkCheck : Bookmark}
-							size='xl'
-							style={{
-								color: isInWishlist
-									? Colors.light.tint
-									: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
-							}}
-						/>
-					</TouchableOpacity>
-				)}
-				<VStack space='md' style={{ width: "90%" }}>
-					<HStack alignItems='center' space='sm'>
-						{isLastMinute && (
-							<VStack
-								style={{
-									justifyContent: "flex-start",
-									height: "100%",
-									paddingTop: 5,
-								}}>
-								<Popover
-									isOpen={isOpen}
-									onClose={handleClose}
-									onOpen={handleOpen}
-									placement='top left'
-									size='xs'
-									trigger={(triggerProps) => {
-										return (
-											<Pressable {...triggerProps}>
-												{({ pressed }) => (
-													<Zap
-														size={16}
-														color={
-															pressed
-																? "#E67700"
-																: "#FFA94D"
-														}
-													/>
-												)}
-											</Pressable>
-										);
-									}}>
-									<PopoverBackdrop />
-									<PopoverContent>
-										<PopoverArrow />
-										<PopoverBody>
-											<HStack
-												alignItems='center'
-												space='sm'>
-												<Zap
-													size={16}
-													color='#FFA94D'
-												/>
-												<Text className='text-typography-600'>
-													Offre LastMinute
-												</Text>
-											</HStack>
-										</PopoverBody>
-									</PopoverContent>
-								</Popover>
-							</VStack>
-						)}
-						<VStack>
-							<Heading
-								size='lg'
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-									lineHeight: 24,
-								}}>
-								{title}
-							</Heading>
-							{sponsorship_date &&
-								new Date(sponsorship_date) >= new Date() && (
-									<HStack
-										space='xs'
-										style={{
-											alignItems: "center",
-											marginTop: 2,
-										}}>
-										<Sparkles
-											size={11}
-											color={
-												isDark
-													? Colors.dark.warning
-													: Colors.light.warning
-											}
-										/>
-										<Text
-											size='xs'
-											style={{
-												color: isDark
-													? Colors.dark.warning
-													: Colors.light.warning,
-												fontWeight: "500",
-											}}>
-											Annonce sponsorisée
-										</Text>
-									</HStack>
-								)}
-						</VStack>
-					</HStack>
-					<HStack space='md' style={{ alignItems: "center" }}>
-						<Avatar size='md'>
-							<AvatarFallbackText>
-								{company_name || "Company"}
-							</AvatarFallbackText>
-							{logo && <AvatarImage source={{ uri: logo }} />}
-						</Avatar>
-						<VStack style={{ flex: 1 }}>
-							<HStack
-								space='xs'
-								style={{
-									alignItems: "center",
-									marginTop: 2,
-								}}>
-								{/* <Building2
-									size={14}
-									color={isDark ? Colors.dark.text : Colors.light.text}
-								/> */}
-								<Text
-									size='md'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-										fontWeight: "500",
-									}}>
-									{company_name || "Entreprise"}
-								</Text>
-								{(subscription_plan === "standard_plus" ||
-									subscription_plan === "premium") && (
-									<ShieldCheck size={14} color='#22c55e' />
-								)}
-							</HStack>
-							{city && (
-								<HStack
-									space='xs'
-									style={{
-										alignItems: "center",
-										marginTop: 2,
-									}}>
-									<MapPin
-										size={12}
-										color={
-											isDark
-												? Colors.dark.muted
-												: Colors.light.muted
-										}
-									/>
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										{city + " (" + postcode + ")"}
-									</Text>
-								</HStack>
+						hitSlop={12}
+						accessibilityRole='button'
+						accessibilityState={{ selected: isInWishlist }}
+						accessibilityLabel={
+							isInWishlist ? "Retirer des favoris" : "Ajouter aux favoris"
+						}
+						style={{ marginTop: -2, marginRight: -4, padding: 4 }}>
+						<Animated.View style={bookmarkStyle}>
+							{isInWishlist ? (
+								<BookmarkCheck
+									size={22}
+									color={palette.tint}
+									fill={palette.tint20}
+								/>
+							) : (
+								<Bookmark size={22} color={palette.muted} />
 							)}
-						</VStack>
-					</HStack>
-					<HStack style={{ marginTop: 8 }}>
-						<Badge size='sm' variant='solid' action='info'>
-							<BadgeIcon as={IdCard} className='mr-2' />
-							<BadgeText>{getCategoryLabel(category)}</BadgeText>
-						</Badge>
-					</HStack>
-					<HStack
-						space='sm'
-						style={{
-							alignItems: "center",
-							flexWrap: "wrap",
-						}}>
-						{contract_type && (
-							<Badge size='sm' variant='solid' action='success'>
-								<BadgeIcon as={FileText} className='mr-2' />
-								<BadgeText>{contract_type}</BadgeText>
-							</Badge>
-						)}
-						{working_time && (
-							<Badge size='sm' variant='solid' action='muted'>
-								<BadgeIcon as={Clock} className='mr-2' />
-								<BadgeText>
-									{working_time.toLowerCase().includes("part")
-										? "Temps partiel"
-										: "Temps plein"}
-								</BadgeText>
-							</Badge>
-						)}
-						{(salary_type || salary_hourly) && (
-							<Badge size='sm' variant='solid' action='warning'>
-								<BadgeIcon as={BadgeEuro} className='mr-2' />
-								<BadgeText>
-									{formatSalary({
-										salary_type: salary_type || "hourly",
-										salary_hourly,
-										salary_monthly_fixed,
-										salary_annual_fixed,
-										salary_monthly_min,
-										salary_monthly_max,
-										salary_annual_min,
-										salary_annual_max,
-									})}
-								</BadgeText>
-							</Badge>
-						)}
-						{isArchived && (
-							<Badge size='sm' variant='solid' action='error'>
-								<BadgeText>Archivé</BadgeText>
-							</Badge>
-						)}
-					</HStack>
-					<Divider className='mt-2' />
-					{parsedVacations.length > 0 && (
-						<HStack
-							space='sm'
+						</Animated.View>
+					</Pressable>
+				)}
+			</View>
+
+			{/* Entreprise + lieu */}
+			<View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+				<Avatar size='sm'>
+					<AvatarFallbackText>{company_name || "Entreprise"}</AvatarFallbackText>
+					{logo && <AvatarImage source={{ uri: logo }} />}
+				</Avatar>
+				<View style={{ flex: 1 }}>
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+						<Text
+							numberOfLines={1}
 							style={{
-								alignItems: "center",
-								flexWrap: "wrap",
-								marginTop: 4,
+								flexShrink: 1,
+								fontSize: 15,
+								lineHeight: 20,
+								fontFamily: "Inter_500Medium",
+								color: palette.text,
 							}}>
-							<Calendar
-								size={13}
-								color={
-									isDark
-										? Colors.dark.muted
-										: Colors.light.muted
-								}
-							/>
+							{company_name || "Entreprise"}
+						</Text>
+						<VerifiedBadge palette={palette} plan={subscription_plan} />
+					</View>
+					{city && (
+						<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+							<MapPin size={12} color={palette.muted} />
 							<Text
-								size='sm'
+								numberOfLines={1}
+								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								{city}
+								{postcode ? ` (${postcode})` : ""}
+							</Text>
+						</View>
+					)}
+				</View>
+			</View>
+
+			{/* Statuts (Last Minute, sponsorisée, archivée) */}
+			{statusChips.length > 0 && (
+				<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+					{statusChips.map((chip) => {
+						const ChipIcon = chip.icon;
+						return (
+							<View
+								key={chip.key}
 								style={{
-									color: isDark
-										? Colors.dark.muted
-										: Colors.light.muted,
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 4,
+									paddingHorizontal: 8,
+									paddingVertical: 3,
+									borderRadius: 999,
+									backgroundColor: palette[`${chip.accent}20`],
 								}}>
-								{formatVacDate(parsedVacations[0].date)}
-								{parsedVacations[0].start_time &&
-								parsedVacations[0].end_time
-									? ` · ${parsedVacations[0].start_time} - ${parsedVacations[0].end_time}`
+								{ChipIcon && (
+									<ChipIcon size={12} color={palette[chip.accent]} />
+								)}
+								<Text
+									style={{
+										fontSize: 12,
+										lineHeight: 16,
+										letterSpacing: 0.1,
+										fontFamily: "Inter_600SemiBold",
+										color: palette[chip.accent],
+									}}>
+									{chip.label}
+								</Text>
+							</View>
+						);
+					})}
+				</View>
+			)}
+
+			{/* Infos du poste : un seul style neutre */}
+			{metaTags.length > 0 && (
+				<View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+					{metaTags.map((tag) => (
+						<View
+							key={tag}
+							style={{
+								paddingHorizontal: 8,
+								paddingVertical: 4,
+								borderRadius: 6,
+								backgroundColor: palette.muted20,
+							}}>
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 16,
+									fontFamily: "Inter_500Medium",
+									color: palette.text,
+								}}>
+								{tag}
+							</Text>
+						</View>
+					))}
+				</View>
+			)}
+
+			{/* Pied : salaire + date */}
+			{showFooter && (
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						justifyContent: "space-between",
+						gap: 12,
+						paddingTop: 12,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					{salaryLabel ? (
+						<Text
+							numberOfLines={1}
+							style={{
+								flexShrink: 1,
+								fontSize: hasSalary ? 16 : 14,
+								lineHeight: 20,
+								fontFamily: hasSalary ? "Inter_700Bold" : "Inter_400Regular",
+								color: hasSalary ? palette.text : palette.muted,
+							}}>
+							{hasSalary ? salaryLabel : "Salaire non précisé"}
+						</Text>
+					) : (
+						<View />
+					)}
+					{dateLabel && (
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								gap: 4,
+								flexShrink: 1,
+							}}>
+							<Calendar size={13} color={palette.muted} />
+							<Text
+								numberOfLines={1}
+								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								{dateLabel}
+								{extraDates > 0
+									? `  +${extraDates} date${extraDates > 1 ? "s" : ""}`
 									: ""}
 							</Text>
-							{parsedVacations.length > 1 && (
-								<Badge
-									size='sm'
-									// variant='outline'
-									action='muted'>
-									<BadgeText>
-										+{parsedVacations.length - 1} date
-										{parsedVacations.length > 2 ? "s" : ""}
-									</BadgeText>
-								</Badge>
-							)}
-						</HStack>
+						</View>
 					)}
-					{parsedVacations.length === 0 &&
-						(contract_type?.toLowerCase() === "cdi" ||
-							contract_type?.toLowerCase() === "cdd") && (
-							<HStack
-								space='xs'
-								style={{
-									alignItems: "center",
-									marginTop: 4,
-								}}>
-								<Calendar
-									size={13}
-									color={
-										isDark
-											? Colors.dark.muted
-											: Colors.light.muted
-									}
-								/>
-								{start_date_asap ? (
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										Dès que possible
-									</Text>
-								) : start_date ? (
-									<Text
-										size='sm'
-										style={{
-											color: isDark
-												? Colors.dark.muted
-												: Colors.light.muted,
-										}}>
-										{formatVacDate(start_date)}
-										{contract_type?.toLowerCase() ===
-											"cdd" && end_date
-											? ` → ${formatVacDate(end_date)}`
-											: ""}
-									</Text>
-								) : null}
-							</HStack>
-						)}
-				</VStack>
-				<HStack
-					space='sm'
-					style={{
-						alignItems: role === "pro" ? "center" : "flex-end",
-						justifyContent: "flex-end",
-						width: "10%",
-					}}>
-					<Icon
-						as={ChevronRight}
-						size='lg'
-						style={{
-							color: isDark
-								? Colors.dark.muted
-								: Colors.light.muted,
-						}}
-					/>
-				</HStack>
-			</Card>
-		</TouchableOpacity>
+				</View>
+			)}
+		</PressableScale>
 	);
 };
 

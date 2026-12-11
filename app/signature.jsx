@@ -1,19 +1,13 @@
 import React, { useState, useEffect, useCallback } from "react";
 import Constants from "expo-constants";
 import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { ScrollView, Image as RNImage } from "react-native";
+import { ScrollView, View, Image as RNImage } from "react-native";
 import axios from "axios";
 import { decode } from "base64-arraybuffer";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { Image } from "@/components/ui/image";
-import { Box } from "@/components/ui/box";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Icon } from "@/components/ui/icon";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
 import {
 	Actionsheet,
 	ActionsheetBackdrop,
@@ -23,16 +17,15 @@ import {
 } from "@/components/ui/actionsheet";
 import {
 	PenTool,
-	FileSignature,
-	Edit3,
 	X,
 	Clock,
-	CheckCircle,
-	XCircle,
 	ShieldCheck,
+	AlertCircle,
 	Lightbulb,
+	Lock,
 } from "lucide-react-native";
-import { TouchableOpacity } from "react-native";
+import PressableScale from "@/components/PressableScale";
+import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import SignatureCapture from "@/components/SignatureCapture";
 
 import { useAuth } from "@/context/AuthContext";
@@ -44,6 +37,78 @@ import Colors from "@/constants/Colors";
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "signatures";
 const STORAGE_URL = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}`;
+
+/** Présentation de chaque statut de validation de la signature. */
+const STATUS_CONFIG = {
+	verified: {
+		tone: "success",
+		icon: ShieldCheck,
+		title: "Signature validée",
+		description:
+			"Elle est utilisée pour signer vos contrats et ne peut plus être modifiée.",
+	},
+	pending: {
+		tone: "warning",
+		icon: Clock,
+		title: "Validation en cours",
+		description:
+			"Notre équipe vérifie votre signature. Vous serez notifié dès qu'elle sera validée.",
+	},
+	rejected: {
+		tone: "danger",
+		icon: AlertCircle,
+		title: "Signature refusée",
+		description:
+			"Votre signature n'a pas pu être validée. Dessinez-en une nouvelle.",
+	},
+};
+
+/** Bandeau de statut : pastille colorée, titre et explication. */
+const StatusHero = ({ palette, status }) => {
+	const config = STATUS_CONFIG[status];
+	if (!config) return null;
+	const StatusIcon = config.icon;
+	return (
+		<View
+			accessible
+			accessibilityLabel={`${config.title}. ${config.description}`}
+			style={{ alignItems: "center", paddingHorizontal: 12 }}>
+			<View
+				style={{
+					width: 64,
+					height: 64,
+					borderRadius: 32,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette[`${config.tone}20`],
+				}}>
+				<StatusIcon size={30} color={palette[config.tone]} />
+			</View>
+			<Text
+				style={{
+					marginTop: 14,
+					fontSize: 22,
+					lineHeight: 28,
+					letterSpacing: -0.3,
+					fontFamily: "Inter_700Bold",
+					color: palette.text,
+					textAlign: "center",
+				}}>
+				{config.title}
+			</Text>
+			<Text
+				style={{
+					marginTop: 6,
+					fontSize: 15,
+					lineHeight: 21,
+					color: palette.muted,
+					textAlign: "center",
+				}}>
+				{config.description}
+			</Text>
+		</View>
+	);
+};
 
 const SignatureScreen = () => {
 	const { setSignature, signature } = useImage();
@@ -195,455 +260,269 @@ const SignatureScreen = () => {
 		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const footerHeight = 52 + 12 + Math.max(insets.bottom, 16);
+
 	return (
-		<ScrollView
-			style={{
-				flex: 1,
-				backgroundColor: bg,
-			}}
-			contentContainerStyle={{ padding: 20 }}>
-			<VStack space='xl'>
-				{/* Header */}
-				<VStack space='md'>
-					<Text
-						size='md'
-						style={{
-							color: muted,
-						}}>
-						Créez votre signature électronique pour valider vos
-						documents officiels
-					</Text>
-				</VStack>
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			<ScrollView
+				style={{ flex: 1 }}
+				contentContainerStyle={{
+					paddingHorizontal: 20,
+					paddingTop: 16,
+					paddingBottom: canEdit ? footerHeight + 24 : 40,
+				}}>
+				<Animated.View
+					entering={FadeIn.duration(200)}
+					style={{ gap: 28 }}>
+					{/* === Statut ou introduction === */}
+					{signatureImg && STATUS_CONFIG[signatureStatus] ? (
+						<StatusHero
+							palette={palette}
+							status={signatureStatus}
+						/>
+					) : (
+						<Text
+							style={{
+								fontSize: 15,
+								lineHeight: 21,
+								color: palette.muted,
+								marginHorizontal: 4,
+							}}>
+							Dessinez votre signature une fois : elle sera
+							apposée sur vos contrats électroniques.
+						</Text>
+					)}
 
-				{/* Preview Card */}
-				{signatureImg && (
-					<Card
-						style={{
-							backgroundColor: cardBg,
-							borderRadius: 12,
-							padding: 24,
-							borderWidth: 1,
-							borderColor: border,
-						}}>
-						<VStack space='lg'>
-							<HStack
+					{/* === Aperçu === */}
+					<FormSection
+						palette={palette}
+						title='Votre signature'
+						footer={
+							signatureImg ? (
+								<FieldNote
+									palette={palette}
+									icon={Lock}
+									tone={
+										signatureStatus === "verified"
+											? "success"
+											: "muted"
+									}>
+									{signatureStatus === "verified"
+										? "Signature validée, elle ne peut plus être modifiée."
+										: "Une fois validée, votre signature ne pourra plus être modifiée."}
+								</FieldNote>
+							) : null
+						}>
+						{signatureImg ? (
+							<View
+								accessible
+								accessibilityRole='image'
+								accessibilityLabel='Aperçu de votre signature'
 								style={{
-									alignItems: "center",
-									justifyContent: "space-between",
-								}}>
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									{/* <Icon
-										as={FileSignature}
-										size='lg'
-										style={{
-											color: isDark
-												? "#9ca3af"
-												: "#6b7280",
-										}}
-									/> */}
-									<Heading
-										size='md'
-										style={{
-											color: isDark
-												? "#f3f4f6"
-												: "#111827",
-										}}>
-										Aperçu de votre signature
-									</Heading>
-								</HStack>
-
-								{/* Badge statut */}
-								{signatureStatus === "verified" && (
-									<HStack
-										space='xs'
-										style={{
-											alignItems: "center",
-											backgroundColor: success20,
-											paddingHorizontal: 10,
-											paddingVertical: 4,
-											borderRadius: 20,
-											borderWidth: 1,
-											borderColor: success20,
-										}}>
-										<Icon
-											as={CheckCircle}
-											size='xs'
-											style={{ color: success }}
-										/>
-										<Text
-											size='xs'
-											style={{
-												color: success,
-												fontWeight: "600",
-											}}>
-											Validée
-										</Text>
-									</HStack>
-								)}
-								{signatureStatus === "pending" && (
-									<HStack
-										space='xs'
-										style={{
-											alignItems: "center",
-											backgroundColor: warning20,
-											paddingHorizontal: 10,
-											paddingVertical: 4,
-											borderRadius: 20,
-											borderWidth: 1,
-											borderColor: warning20,
-										}}>
-										<Icon
-											as={Clock}
-											size='xs'
-											style={{ color: warning }}
-										/>
-										<Text
-											size='xs'
-											style={{
-												color: warning,
-												fontWeight: "600",
-											}}>
-											En attente
-										</Text>
-									</HStack>
-								)}
-								{signatureStatus === "rejected" && (
-									<HStack
-										space='xs'
-										style={{
-											alignItems: "center",
-											backgroundColor: danger20,
-											paddingHorizontal: 10,
-											paddingVertical: 4,
-											borderRadius: 20,
-											borderWidth: 1,
-											borderColor: danger20,
-										}}>
-										<Icon
-											as={XCircle}
-											size='xs'
-											style={{ color: danger }}
-										/>
-										<Text
-											size='xs'
-											style={{
-												color: danger,
-												fontWeight: "600",
-											}}>
-											Refusée
-										</Text>
-									</HStack>
-								)}
-							</HStack>
-
-							<Box
-								style={{
-									backgroundColor: "#ffffff",
+									height: 180,
+									margin: 12,
 									borderRadius: 8,
-									borderWidth: 2,
-									borderStyle: "dashed",
-									borderColor: border,
-									padding: 8,
-									height: 200,
-									justifyContent: "center",
-									alignItems: "center",
+									padding: 12,
+									backgroundColor: "#FFFFFF",
 								}}>
 								<RNImage
 									source={{ uri: signatureImg }}
 									style={{ width: "100%", height: "100%" }}
 									resizeMode='contain'
 								/>
-							</Box>
-
-							{/* Message si vérifiée */}
-							{signatureStatus === "verified" && (
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Icon
-										as={ShieldCheck}
-										size='xs'
-										style={{ color: success }}
-									/>
-									<Text
-										size='xs'
-										style={{
-											color: success,
-										}}>
-										Votre signature est validée et ne peut
-										plus être modifiée.
-									</Text>
-								</HStack>
-							)}
-							{/* Message préventif si pas encore validée */}
-							{signatureStatus !== "verified" && (
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Icon
-										as={ShieldCheck}
-										size='xs'
-										style={{
-											color: isDark
-												? "#9ca3af"
-												: "#6b7280",
-										}}
-									/>
-									<Text
-										size='xs'
-										style={{
-											color: isDark
-												? "#9ca3af"
-												: "#6b7280",
-											flex: 1,
-										}}>
-										Une fois validée, votre signature ne
-										pourra plus être modifiée.
-									</Text>
-								</HStack>
-							)}
-							{signatureStatus === "rejected" && (
-								<HStack
-									space='sm'
-									style={{ alignItems: "center" }}>
-									<Icon
-										as={XCircle}
-										size='xs'
-										style={{ color: danger }}
-									/>
-									<Text
-										size='xs'
-										style={{
-											color: danger,
-										}}>
-										Votre signature a été refusée. Vous
-										pouvez en soumettre une nouvelle.
-									</Text>
-								</HStack>
-							)}
-						</VStack>
-					</Card>
-				)}
-
-				{/* Signature Action Card — masquée si acceptée */}
-				{canEdit && (
-					<Card
-						style={{
-							backgroundColor: cardBg,
-							borderRadius: 12,
-							padding: 24,
-							borderWidth: 1,
-							borderColor: border,
-						}}>
-						<VStack space='lg'>
-							<VStack space='sm'>
-								<Icon
-									as={PenTool}
-									size='lg'
-									style={{
-										color: muted,
-									}}
-								/>
-								<Heading
-									size='lg'
-									style={{
-										color: textPrimary,
-									}}>
-									{signatureImg
-										? "Modifier la signature"
-										: "Créer une signature"}
-								</Heading>
-								<Text
-									size='sm'
-									style={{
-										color: muted,
-									}}>
-									Ouvrez l'outil de signature pour dessiner
-									avec votre doigt
-								</Text>
-							</VStack>
-
-							<Button
-								size='lg'
-								action='primary'
+							</View>
+						) : (
+							<PressableScale
 								onPress={() => setShowActionsheet(true)}
+								accessibilityRole='button'
+								accessibilityLabel='Créer ma signature'
 								style={{
-									backgroundColor: tint,
+									height: 180,
+									margin: 12,
 									borderRadius: 8,
+									borderWidth: 1.5,
+									borderStyle: "dashed",
+									borderColor: palette.border,
+									alignItems: "center",
+									justifyContent: "center",
+									gap: 10,
 								}}>
-								<ButtonIcon
-									as={Edit3}
-									style={{ color: "#ffffff" }}
-								/>
-								<ButtonText style={{ color: "#ffffff" }}>
-									{signatureImg
-										? "Modifier"
-										: "Créer ma signature"}
-								</ButtonText>
-							</Button>
-						</VStack>
-					</Card>
-				)}
+								<View
+									style={{
+										width: 48,
+										height: 48,
+										borderRadius: 24,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.tint20,
+									}}>
+									<PenTool size={22} color={palette.tint} />
+								</View>
+								<Text
+									style={{
+										fontSize: 15,
+										fontFamily: "Inter_500Medium",
+										color: palette.muted,
+									}}>
+									Aucune signature pour le moment
+								</Text>
+							</PressableScale>
+						)}
+					</FormSection>
 
-				{/* Info Card */}
-				<Card
-					style={{
-						backgroundColor: tint20,
-						borderRadius: 12,
-						padding: 16,
-						borderWidth: 1,
-						borderColor: tint20,
-					}}>
-					<VStack space='sm'>
-						<HStack space='sm' style={{ alignItems: "center" }}>
-							<Lightbulb color={tint} size={14} />
+					{/* === À propos === */}
+					<View
+						style={{
+							flexDirection: "row",
+							gap: 10,
+							padding: 16,
+							borderRadius: 12,
+							backgroundColor: palette.tint20,
+						}}>
+						<Lightbulb
+							size={16}
+							color={palette.tint}
+							style={{ marginTop: 2 }}
+						/>
+						<View style={{ flex: 1, gap: 4 }}>
 							<Text
-								size='sm'
 								style={{
-									color: tint,
-									fontWeight: "600",
+									fontSize: 15,
+									lineHeight: 20,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
 								}}>
 								À propos de la signature
 							</Text>
-						</HStack>
-						<Text
-							size='sm'
-							style={{
-								color: tint,
-								lineHeight: 20,
-							}}>
-							Votre signature électronique sera utilisée pour
-							signer vos documents officiels et contrats. Elle a
-							la même valeur juridique qu'une signature
-							manuscrite.
-						</Text>
-					</VStack>
-				</Card>
-			</VStack>
+							<Text
+								style={{
+									fontSize: 14,
+									lineHeight: 20,
+									color: palette.muted,
+								}}>
+								Votre signature électronique sert à signer vos
+								documents officiels et vos contrats. Elle a la
+								même valeur juridique qu'une signature
+								manuscrite.
+							</Text>
+						</View>
+					</View>
+				</Animated.View>
+			</ScrollView>
 
-			{/* ActionSheet pour la signature */}
+			{/* Action principale fixe */}
+			{canEdit && (
+				<View
+					style={{
+						position: "absolute",
+						bottom: 0,
+						left: 0,
+						right: 0,
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16),
+						backgroundColor: palette.background,
+						borderTopWidth: 1,
+						borderTopColor: palette.border,
+					}}>
+					<PrimaryButton
+						palette={palette}
+						label={
+							signatureImg
+								? "Refaire ma signature"
+								: "Créer ma signature"
+						}
+						onPress={() => setShowActionsheet(true)}
+					/>
+				</View>
+			)}
+
+			{/* Feuille de dessin */}
 			<Actionsheet
 				isOpen={showActionsheet}
-				onClose={() => setShowActionsheet(false)}
-				snapPoints={[55]}>
+				onClose={() => setShowActionsheet(false)}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: bg,
+						backgroundColor: palette.background,
+						borderWidth: 0,
 						paddingHorizontal: 0,
-						paddingBottom: 0,
-						borderTopLeftRadius: 20,
-						borderTopRightRadius: 20,
+						paddingBottom: Math.max(insets.bottom, 16),
 					}}>
 					<ActionsheetDragIndicatorWrapper>
 						<ActionsheetDragIndicator
-							style={{
-								backgroundColor: border,
-							}}
+							style={{ backgroundColor: palette.border }}
 						/>
 					</ActionsheetDragIndicatorWrapper>
 
-					<VStack style={{ width: "100%", flex: 1 }}>
-						{/* Header */}
-						<HStack
+					<View
+						style={{
+							width: "100%",
+							paddingHorizontal: 20,
+							gap: 16,
+						}}>
+						{/* En-tête : titre, consigne, fermer */}
+						<View
 							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-								paddingHorizontal: 20,
-								paddingVertical: 16,
-								borderBottomWidth: 1,
-								borderBottomColor: isDark
-									? "#374151"
-									: "#e5e7eb",
+								flexDirection: "row",
+								alignItems: "flex-start",
+								gap: 12,
+								paddingTop: 4,
 							}}>
-							<HStack
-								space='md'
-								style={{ alignItems: "center", flex: 1 }}>
-								<Box
+							<View style={{ flex: 1, gap: 2 }}>
+								<Text
+									accessibilityRole='header'
 									style={{
-										width: 40,
-										height: 40,
-										borderRadius: 10,
-										backgroundColor: tint20,
-										justifyContent: "center",
-										alignItems: "center",
+										fontSize: 20,
+										lineHeight: 26,
+										letterSpacing: -0.2,
+										fontFamily: "Inter_700Bold",
+										color: palette.text,
 									}}>
-									<Icon
-										as={signatureImg ? Edit3 : PenTool}
-										size='sm'
-										style={{ color: tint }}
-									/>
-								</Box>
-								<VStack space='xs'>
-									<Heading
-										size='lg'
-										style={{
-											color: isDark
-												? "#f3f4f6"
-												: "#111827",
-										}}>
-										{signatureImg ? "Modifier" : "Créer"}{" "}
-										votre signature
-									</Heading>
-									<Text
-										size='xs'
-										style={{
-											color: isDark
-												? "#9ca3af"
-												: "#6b7280",
-										}}>
-										Dessinez avec votre doigt dans la zone
-										ci-dessous
-									</Text>
-								</VStack>
-							</HStack>
-							<TouchableOpacity
+									{signatureImg
+										? "Nouvelle signature"
+										: "Votre signature"}
+								</Text>
+								<Text
+									style={{
+										fontSize: 14,
+										lineHeight: 20,
+										color: palette.muted,
+									}}>
+									Signez sur la ligne, comme sur un document
+									papier.
+								</Text>
+							</View>
+							<PressableScale
 								onPress={() => setShowActionsheet(false)}
+								pressedScale={0.9}
+								hitSlop={8}
+								accessibilityRole='button'
+								accessibilityLabel='Fermer'
 								style={{
 									width: 32,
 									height: 32,
 									borderRadius: 16,
-									backgroundColor: isDark
-										? "#374151"
-										: "#f3f4f6",
+									backgroundColor: palette.muted20,
 									justifyContent: "center",
 									alignItems: "center",
 								}}>
-								<Icon
-									as={X}
-									size='sm'
-									style={{
-										color: muted,
-									}}
-								/>
-							</TouchableOpacity>
-						</HStack>
+								<X size={18} color={palette.text} />
+							</PressableScale>
+						</View>
 
-						{/* Canvas paysage */}
-						<Box
-							style={{
-								marginHorizontal: 16,
-								marginTop: 12,
-								marginBottom: 4,
-								borderRadius: 12,
-								borderWidth: 1,
-								borderColor: border,
-								backgroundColor: cardBg,
-								overflow: "hidden",
-							}}>
-							<SignatureCapture
-								onSave={(sig) => {
-									handleSaveSign(sig);
-									setShowActionsheet(false);
-								}}
-							/>
-						</Box>
-					</VStack>
+						<SignatureCapture
+							onSave={(sig) => {
+								handleSaveSign(sig);
+								setShowActionsheet(false);
+							}}
+						/>
+					</View>
 				</ActionsheetContent>
 			</Actionsheet>
-		</ScrollView>
+		</View>
 	);
 };
 

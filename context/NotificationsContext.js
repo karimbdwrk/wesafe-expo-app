@@ -9,6 +9,10 @@ import React, {
 import { createSupabaseClient } from "@/lib/supabase";
 import { useAuth } from "@/context/AuthContext";
 import NotificationToast from "@/components/NotificationToast";
+import {
+	getTrainingNotificationRoute,
+	isTrainingNotification,
+} from "@/utils/trainingNotifications";
 
 const NotificationsContext = createContext();
 
@@ -145,19 +149,21 @@ export const NotificationsProvider = ({ children }) => {
 
 	// ➕ MARQUER TOUTES COMME LUES
 	const markAllAsRead = useCallback(async () => {
-		if (!accessToken || notifications.length === 0) return;
+		if (!accessToken || notifications.length === 0) return true;
 
 		const supabase = createSupabaseClient(accessToken);
 		const { error } = await supabase.rpc("mark_all_notifications_as_read", {
 			recipient_id: user.id,
 		}); // ou UPDATE direct
 
-		if (!error) {
-			setUnreadCount(0);
-			setNotifications((prev) =>
-				prev.map((n) => ({ ...n, is_read: true })),
-			);
+		if (error) {
+			console.error("Erreur mark_all_notifications_as_read :", error);
+			return false;
 		}
+
+		setUnreadCount(0);
+		setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+		return true;
 	}, [accessToken, user?.id, notifications.length]);
 
 	// ➕ REFRESH MANUEL (pour useFocusEffect)
@@ -260,6 +266,8 @@ export const NotificationsProvider = ({ children }) => {
 						pathname: "/job",
 						params: { id: notification.entity_id },
 					});
+				} else if (isTrainingNotification(notification)) {
+					router.push(getTrainingNotificationRoute(notification));
 				}
 				console.log("🔵 Toast press - End");
 			} catch (error) {

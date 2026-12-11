@@ -4,25 +4,25 @@ import {
 	Platform,
 	ScrollView,
 	View,
-	TouchableOpacity,
+	Pressable,
+	TextInput,
 	ActivityIndicator,
 	useWindowDimensions,
 } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
 import DateTimePicker from "@react-native-community/datetimepicker";
 
 import {
-	User,
-	Calendar,
-	MapPin,
-	Shield,
-	Languages,
-	Car,
 	CheckCircle,
 	AlertCircle,
-	ChevronDown,
-	Ruler,
-	Weight,
+	ChevronRight,
+	MapPin,
+	Check,
+	X,
+	Search,
+	ShieldCheck,
 } from "lucide-react-native";
 
 import { useDataContext } from "@/context/DataContext";
@@ -30,37 +30,27 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Box } from "@/components/ui/box";
-import { Heading } from "@/components/ui/heading";
 import { Text } from "@/components/ui/text";
-import { Pressable } from "@/components/ui/pressable";
-import { Input, InputField, InputSlot, InputIcon } from "@/components/ui/input";
-import { Card } from "@/components/ui/card";
-import { Divider } from "@/components/ui/divider";
 import { Switch } from "@/components/ui/switch";
-import {
-	Select,
-	SelectTrigger,
-	SelectInput,
-	SelectIcon,
-	SelectPortal,
-	SelectBackdrop,
-	SelectContent,
-	SelectDragIndicatorWrapper,
-	SelectDragIndicator,
-	SelectItem,
-} from "@/components/ui/select";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
-import { Icon } from "@/components/ui/icon";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
+import PressableScale from "@/components/PressableScale";
+import {
+	groupCard,
+	Hairline,
+	FormSection,
+	FormRow,
+	RowInput,
+	PickerRow,
+	FieldNote,
+	PrimaryButton,
+	SheetHeader,
+	CheckRow,
+} from "@/components/FormKit";
+import { Skeleton } from "@/components/HomeSection";
 import {
 	Actionsheet,
 	ActionsheetContent,
-	ActionsheetItem,
-	ActionsheetItemText,
 	ActionsheetDragIndicator,
 	ActionsheetDragIndicatorWrapper,
 	ActionsheetBackdrop,
@@ -70,6 +60,20 @@ import { DRIVING_LICENSES } from "@/constants/drivinglicences";
 import { languages as LANGUAGES } from "@/constants/languages";
 import { regions } from "@/constants/regions";
 import { sendPhoneOtp, verifyPhoneOtp } from "@/services/twilioApi";
+import useAfterKeyboard from "@/utils/useAfterKeyboard";
+
+const GENDER_OPTIONS = [
+	{ label: "Homme", value: "male" },
+	{ label: "Femme", value: "female" },
+	{ label: "Autre", value: "other" },
+];
+
+const DL_GROUP_LABELS = {
+	moto: "Moto",
+	vehicule_leger: "Véhicule léger",
+	poids_lourd: "Poids lourd",
+	transport_personnes: "Transport de personnes",
+};
 
 const UpdateProfile = () => {
 	const router = useRouter();
@@ -106,10 +110,11 @@ const UpdateProfile = () => {
 	const [addrSelected, setAddrSelected] = useState(null);
 	const [addrLoading, setAddrLoading] = useState(false);
 	const [formerSoldier, setFormerSoldier] = useState(false);
+	// Débute dans la sécurité (pas de carte pro ni de diplôme)
+	const [isBeginner, setIsBeginner] = useState(false);
 	const [drivingLicenses, setDrivingLicenses] = useState([]);
 	const [languages, setLanguages] = useState([]);
-	const [showDrivingLicenseSheet, setShowDrivingLicenseSheet] =
-		useState(false);
+	const [showDrivingLicenseSheet, setShowDrivingLicenseSheet] = useState(false);
 	const [showLanguageSheet, setShowLanguageSheet] = useState(false);
 	const [height, setHeight] = useState("");
 	const [weight, setWeight] = useState("");
@@ -132,22 +137,24 @@ const UpdateProfile = () => {
 	const heightRef = useRef(null);
 	const weightRef = useRef(null);
 
-	const scrollToInput = (inputRef, offset = 120) => {
-		if (inputRef.current && scrollViewRef.current) {
-			setTimeout(() => {
-				inputRef.current.measureLayout(
-					scrollViewRef.current,
-					(x, y) => {
-						scrollViewRef.current.scrollTo({
-							y: y - offset,
-							animated: true,
-						});
-					},
-					() => {},
-				);
-			}, 100);
-		}
-	};
+	const afterKeyboard = useAfterKeyboard();
+
+	// Focus sur un champ : le placer près du haut de la zone visible, une fois
+	// le clavier ouvert (avant, la mesure tombe à côté).
+	const scrollToInput = (inputRef, offset = 120) =>
+		afterKeyboard(() => {
+			if (!inputRef.current || !scrollViewRef.current) return;
+			inputRef.current.measureLayout(
+				scrollViewRef.current,
+				(x, y) => {
+					scrollViewRef.current?.scrollTo({
+						y: Math.max(0, y - offset),
+						animated: true,
+					});
+				},
+				() => {},
+			);
+		});
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [loading, setLoading] = useState(true);
 
@@ -162,9 +169,7 @@ const UpdateProfile = () => {
 				setFirstname(profile.firstname || "");
 				setLastname(profile.lastname || "");
 				setGender(profile.gender || "");
-				setBirthday(
-					profile.birthday ? new Date(profile.birthday) : new Date(),
-				);
+				setBirthday(profile.birthday ? new Date(profile.birthday) : new Date());
 				setStreet(profile.street || "");
 				setPostcode(profile.postcode || "");
 				setCity(profile.city || "");
@@ -177,9 +182,7 @@ const UpdateProfile = () => {
 				if (profile.city || profile.street) {
 					const label = [
 						profile.street,
-						[profile.postcode, profile.city]
-							.filter(Boolean)
-							.join(" "),
+						[profile.postcode, profile.city].filter(Boolean).join(" "),
 					]
 						.filter(Boolean)
 						.join(", ");
@@ -199,6 +202,7 @@ const UpdateProfile = () => {
 					setAddrQuery(label);
 				}
 				setFormerSoldier(profile.former_soldier || false);
+				setIsBeginner(profile.is_beginner || false);
 				setDrivingLicenses(
 					(() => {
 						const raw = profile.driving_licenses || "";
@@ -306,9 +310,7 @@ const UpdateProfile = () => {
 					<CustomToast
 						id={id}
 						icon={AlertCircle}
-						color={
-							isDark ? Colors.dark.danger : Colors.light.danger
-						}
+						color={isDark ? Colors.dark.danger : Colors.light.danger}
 						title='Champs obligatoires'
 						description='Veuillez remplir votre prénom et nom.'
 					/>
@@ -334,6 +336,7 @@ const UpdateProfile = () => {
 				latitude,
 				longitude,
 				former_soldier: formerSoldier,
+				is_beginner: isBeginner,
 				driving_licenses: drivingLicenses.length
 					? JSON.stringify(drivingLicenses)
 					: null,
@@ -343,11 +346,7 @@ const UpdateProfile = () => {
 				phone: phone
 					? `+33${phone.replace(/\s/g, "").replace(/^0/, "")}`
 					: null,
-				phone_status: phone
-					? phoneVerified
-						? "verified"
-						: "pending"
-					: null,
+				phone_status: phone ? (phoneVerified ? "verified" : "pending") : null,
 			});
 
 			toast.show({
@@ -357,9 +356,7 @@ const UpdateProfile = () => {
 					<CustomToast
 						id={id}
 						icon={CheckCircle}
-						color={
-							isDark ? Colors.dark.success : Colors.light.success
-						}
+						color={isDark ? Colors.dark.success : Colors.light.success}
 						title='Profil mis à jour !'
 						description='Les informations ont été enregistrées avec succès.'
 					/>
@@ -376,9 +373,7 @@ const UpdateProfile = () => {
 					<CustomToast
 						id={id}
 						icon={AlertCircle}
-						color={
-							isDark ? Colors.dark.danger : Colors.light.danger
-						}
+						color={isDark ? Colors.dark.danger : Colors.light.danger}
 						title='Erreur'
 						description='Impossible de mettre à jour le profil.'
 					/>
@@ -403,8 +398,7 @@ const UpdateProfile = () => {
 				setOtpError(null);
 				// Démarrer le cooldown 60s
 				setResendCooldown(60);
-				if (resendTimerRef.current)
-					clearInterval(resendTimerRef.current);
+				if (resendTimerRef.current) clearInterval(resendTimerRef.current);
 				resendTimerRef.current = setInterval(() => {
 					setResendCooldown((prev) => {
 						if (prev <= 1) {
@@ -415,11 +409,7 @@ const UpdateProfile = () => {
 					});
 				}, 1000);
 			} else {
-				console.warn(
-					"[send-otp] erreur serveur :",
-					res?.error,
-					res?.detail,
-				);
+				console.warn("[send-otp] erreur serveur :", res?.error, res?.detail);
 				setOtpError("server");
 			}
 		} catch (err) {
@@ -489,13 +479,7 @@ const UpdateProfile = () => {
 			const e164 = `+33${digits.slice(1)}`;
 			const encoded = encodeURIComponent(e164);
 			setPhoneChecking(true);
-			getAll(
-				"profiles",
-				"id",
-				`&phone=eq.${encoded}&id=neq.${user.id}`,
-				1,
-				1,
-			)
+			getAll("profiles", "id", `&phone=eq.${encoded}&id=neq.${user.id}`, 1, 1)
 				.then(({ data }) => {
 					console.warn(
 						"[phone check] query pour",
@@ -509,17 +493,12 @@ const UpdateProfile = () => {
 						);
 						setPhoneStatus("taken");
 					} else {
-						console.warn(
-							`[phone check] ✅ Numéro ${e164} disponible`,
-						);
+						console.warn(`[phone check] ✅ Numéro ${e164} disponible`);
 						setPhoneStatus("available");
 					}
 				})
 				.catch((err) => {
-					console.warn(
-						"[phone check] erreur requête :",
-						err?.message || err,
-					);
+					console.warn("[phone check] erreur requête :", err?.message || err);
 				})
 				.finally(() => {
 					setPhoneChecking(false);
@@ -527,1271 +506,513 @@ const UpdateProfile = () => {
 		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const footerHeight = 52 + 12 + Math.max(insets.bottom, 16);
+
+	const phoneDigits = phone.replace(/\s/g, "");
+	const phonePrefixError =
+		!!phoneDigits && !/^0[67]/.test(phoneDigits) && phoneDigits.length >= 2;
+
+	const languageNames = languages
+		.map((code) => LANGUAGES.find((l) => l.code === code)?.name || code)
+		.join(", ");
+
+	const groupedLicenses = Object.entries(DRIVING_LICENSES).reduce(
+		(acc, [key, dl]) => {
+			if (!acc[dl.category]) acc[dl.category] = [];
+			acc[dl.category].push({ key, ...dl });
+			return acc;
+		},
+		{},
+	);
+
+	const toggleIn = (setter, value) =>
+		setter((prev) =>
+			prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value],
+		);
+
 	if (loading) {
 		return (
-			<Box
+			<View
 				style={{
 					flex: 1,
-					backgroundColor: bg,
-					justifyContent: "center",
-					alignItems: "center",
+					backgroundColor: palette.background,
+					padding: 20,
+					gap: 28,
 				}}>
-				<Text style={{ color: textPrimary }}>Chargement...</Text>
-			</Box>
+				{[3, 1, 2, 5].map((count, g) => (
+					<View key={g} style={{ gap: 8 }}>
+						<Skeleton width={100} height={12} />
+						<View style={{ ...groupCard(palette), padding: 16, gap: 22 }}>
+							{Array.from({ length: count }).map((_, i) => (
+								<View key={i} style={{ flexDirection: "row", gap: 16 }}>
+									<Skeleton width={90} height={16} />
+									<Skeleton width='45%' height={16} />
+								</View>
+							))}
+						</View>
+					</View>
+				))}
+			</View>
 		);
 	}
 
+	// Pied de la section Téléphone : statut, envoi et saisie du code SMS
+	const phoneFooter = phoneChecking ? (
+		<FieldNote palette={palette}>Vérification du numéro…</FieldNote>
+	) : phoneVerified ? (
+		<FieldNote palette={palette} tone='success' icon={CheckCircle}>
+			Numéro vérifié
+		</FieldNote>
+	) : phoneStatus === "taken" ? (
+		<FieldNote palette={palette} tone='danger' icon={AlertCircle}>
+			Ce numéro est déjà utilisé par un autre compte
+		</FieldNote>
+	) : phonePrefixError ? (
+		<FieldNote palette={palette} tone='danger' icon={AlertCircle}>
+			Le numéro doit commencer par 06 ou 07
+		</FieldNote>
+	) : phoneStatus === "available" && !otpSent ? (
+		<FieldNote palette={palette} tone='success' icon={Check}>
+			Numéro disponible, confirmez-le par SMS
+		</FieldNote>
+	) : phoneStatus === "available" && otpSent ? (
+		<View style={{ gap: 6 }}>
+			{otpError === "wrong_code" ? (
+				<FieldNote palette={palette} tone='danger' icon={AlertCircle}>
+					Code incorrect, vérifiez votre SMS
+				</FieldNote>
+			) : otpError === "expired" ? (
+				<FieldNote palette={palette} tone='warning' icon={AlertCircle}>
+					Code expiré, demandez-en un nouveau
+				</FieldNote>
+			) : otpError === "server" ? (
+				<FieldNote palette={palette} tone='danger' icon={AlertCircle}>
+					Erreur serveur, réessayez
+				</FieldNote>
+			) : (
+				<FieldNote palette={palette}>Code envoyé par SMS au {phone}</FieldNote>
+			)}
+			<Pressable
+				onPress={handleSendOtp}
+				disabled={otpSending || resendCooldown > 0}
+				hitSlop={8}
+				accessibilityRole='button'
+				style={({ pressed }) => ({
+					alignSelf: "flex-start",
+					opacity: pressed ? 0.5 : 1,
+				})}>
+				<Text
+					style={{
+						fontSize: 13,
+						fontFamily: "Inter_500Medium",
+						color: resendCooldown > 0 ? palette.muted : palette.tint,
+					}}>
+					{resendCooldown > 0
+						? `Renvoyer le code dans ${resendCooldown} s`
+						: "Renvoyer le code"}
+				</Text>
+			</Pressable>
+		</View>
+	) : otpError === "server" ? (
+		<FieldNote palette={palette} tone='danger' icon={AlertCircle}>
+			Erreur serveur, réessayez
+		</FieldNote>
+	) : (
+		<FieldNote palette={palette}>
+			Utilisé par les recruteurs pour vous contacter.
+		</FieldNote>
+	);
+
 	return (
 		<>
-			<View style={{ flex: 1, backgroundColor: bg }}>
+			<View style={{ flex: 1, backgroundColor: palette.background }}>
 				<KeyboardAvoidingView
 					behavior={Platform.OS === "ios" ? "padding" : undefined}
 					style={{ flex: 1 }}>
-				<ScrollView
-					ref={scrollViewRef}
-					style={{ flex: 1 }}
-					keyboardShouldPersistTaps='handled'
-					contentContainerStyle={{ paddingBottom: 100 }}>
-					<VStack
-						space='lg'
-						style={{
-							padding: 10,
-							paddingTop: 15,
-							paddingBottom: 30,
+					<ScrollView
+						ref={scrollViewRef}
+						style={{ flex: 1 }}
+						keyboardShouldPersistTaps='handled'
+						contentContainerStyle={{
+							paddingHorizontal: 20,
+							paddingTop: 16,
+							paddingBottom: footerHeight + 24,
 						}}>
-						{/* Header Card */}
-						{/* <Card
-					style={{
-						backgroundColor: cardBg,
-						borderRadius: 12,
-						padding: 20,
-					}}>
-					<HStack space='md' style={{ alignItems: "center" }}>
-						<Box
-							style={{
-								width: 48,
-								height: 48,
-								borderRadius: 24,
-								backgroundColor: tint,
-								justifyContent: "center",
-								alignItems: "center",
-							}}>
-							<Icon as={User} size={24} color='#ffffff' />
-						</Box>
-						<VStack style={{ flex: 1 }}>
-							<Heading
-								size='lg'
-								style={{
-									color: textPrimary,
-								}}>
-								Modifier mon profil
-							</Heading>
-							<Text
-								size='sm'
-								style={{
-									color: textSecondary,
-									marginTop: 4,
-								}}>
-								Mettez à jour vos informations personnelles
-							</Text>
-						</VStack>
-					</HStack>
-				</Card> */}
-
-						{/* Form Card */}
-						<Card
-							style={{
-								backgroundColor: cardBg,
-								borderRadius: 12,
-								padding: 20,
-							}}>
-							<VStack space='lg'>
-								{/* Prénom */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
+						<Animated.View entering={FadeIn.duration(200)} style={{ gap: 28 }}>
+							{/* === Identité === */}
+							<FormSection palette={palette} title='Identité'>
+								<FormRow
+									palette={palette}
+									label='Prénom'
+									required
+									rowRef={firstnameRef}>
+									<RowInput
+										palette={palette}
+										placeholder='Votre prénom'
+										value={firstname}
+										onChangeText={setFirstname}
+										onFocus={() => scrollToInput(firstnameRef)}
+										autoCapitalize='words'
+										textContentType='givenName'
+										returnKeyType='next'
+									/>
+								</FormRow>
+								<FormRow
+									palette={palette}
+									label='Nom'
+									required
+									rowRef={lastnameRef}>
+									<RowInput
+										palette={palette}
+										placeholder='Votre nom'
+										value={lastname}
+										onChangeText={setLastname}
+										onFocus={() => scrollToInput(lastnameRef)}
+										autoCapitalize='words'
+										textContentType='familyName'
+									/>
+								</FormRow>
+								<FormRow palette={palette} label='Genre'>
+									<View
 										style={{
-											color: textPrimary,
-											fontWeight: "600",
+											flex: 1,
+											flexDirection: "row",
+											padding: 2,
+											borderRadius: 9,
+											backgroundColor: palette.muted20,
 										}}>
-										Prénom *
-									</Text>
-									<Input
-										ref={firstnameRef}
-										style={{
-											backgroundColor: bg,
-											borderColor: cardBorder,
-										}}>
-										<InputSlot style={{ paddingLeft: 12 }}>
-											<InputIcon
-												as={User}
-												size={20}
-												color={textSecondary}
-											/>
-										</InputSlot>
-										<InputField
-											type='text'
-											placeholder='Entrez votre prénom'
-											value={firstname}
-											onChangeText={setFirstname}
-											onFocus={() => scrollToInput(firstnameRef)}
-											style={{
-												color: textPrimary,
-											}}
-										/>
-									</Input>
-								</VStack>
-
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
-
-								{/* Nom */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
-										style={{
-											color: textPrimary,
-											fontWeight: "600",
-										}}>
-										Nom *
-									</Text>
-									<Input
-										ref={lastnameRef}
-										style={{
-											backgroundColor: bg,
-											borderColor: cardBorder,
-										}}>
-										<InputSlot style={{ paddingLeft: 12 }}>
-											<InputIcon
-												as={User}
-												size={20}
-												color={textSecondary}
-											/>
-										</InputSlot>
-										<InputField
-											type='text'
-											placeholder='Entrez votre nom'
-											value={lastname}
-											onChangeText={setLastname}
-											onFocus={() => scrollToInput(lastnameRef)}
-											style={{
-												color: textPrimary,
-											}}
-										/>
-									</Input>
-								</VStack>
-
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
-
-								{/* Téléphone */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
-										style={{
-											color: textPrimary,
-											fontWeight: "600",
-										}}>
-										Téléphone
-									</Text>
-									<HStack space='sm'>
-										{/* Indicateur pays — bloqué +33 */}
-										<Box
-											style={{
-												height: 36,
-												paddingHorizontal: 14,
-												borderRadius: 8,
-												borderWidth: 1,
-												borderColor: cardBorder,
-												backgroundColor: cardBg,
-												flexDirection: "row",
-												alignItems: "center",
-												gap: 6,
-											}}>
-											<Text
-												style={{
-													color: textPrimary,
-													fontWeight: "600",
-													fontSize: 14,
-												}}>
-												+33
-											</Text>
-										</Box>
-										{/* Numéro */}
-										<Input
-											ref={phoneRef}
-											style={{
-												flex: 1,
-												backgroundColor: bg,
-												borderColor: (() => {
-													const digits =
-														phone.replace(
-															/\s/g,
-															"",
-														);
-													if (!digits)
-														return cardBorder;
-													if (phoneStatus === "taken")
-														return isDark
-															? Colors.dark.danger
-															: Colors.light
-																	.danger;
-													if (
-														phoneStatus ===
-														"available"
-													)
-														return isDark
-															? Colors.dark
-																	.success
-															: Colors.light
-																	.success;
-													const startsOk =
-														/^0[67]/.test(digits);
-													if (
-														!startsOk &&
-														digits.length >= 2
-													)
-														return isDark
-															? Colors.dark.danger
-															: Colors.light
-																	.danger;
-													return cardBorder;
-												})(),
-												borderWidth: (() => {
-													const digits =
-														phone.replace(
-															/\s/g,
-															"",
-														);
-													if (
-														phoneStatus ===
-															"taken" ||
-														phoneStatus ===
-															"available"
-													)
-														return 1.5;
-													const startsOk =
-														/^0[67]/.test(digits);
-													if (
-														!startsOk &&
-														digits.length >= 2
-													)
-														return 1.5;
-													return 1;
-												})(),
-											}}>
-											<InputField
-												keyboardType='phone-pad'
-												placeholder='06 12 34 56 78'
-												value={phone}
-												onChangeText={handlePhoneChange}
-												onFocus={() => scrollToInput(phoneRef)}
-												maxLength={14}
-												style={{ color: textPrimary }}
-											/>
-											{phoneChecking && (
-												<InputSlot
+										{GENDER_OPTIONS.map((opt) => {
+											const selected = gender === opt.value;
+											return (
+												<Pressable
+													key={opt.value}
+													onPress={() => setGender(opt.value)}
+													accessibilityRole='radio'
+													accessibilityState={{ selected }}
 													style={{
-														paddingRight: 12,
+														flex: 1,
+														height: 32,
+														borderRadius: 7,
+														alignItems: "center",
+														justifyContent: "center",
+														backgroundColor: selected
+															? palette.cardBackground
+															: "transparent",
+														borderWidth: selected ? 1 : 0,
+														borderColor: palette.border,
 													}}>
-													<ActivityIndicator
-														size='small'
-														color={textSecondary}
-													/>
-												</InputSlot>
-											)}
-										</Input>
-									</HStack>
-									{phoneChecking ? null : phoneVerified ? (
-										<HStack
-											space='xs'
-											style={{
-												alignItems: "center",
-												marginTop: 6,
-											}}>
-											<Icon
-												as={CheckCircle}
-												size='sm'
-												style={{
-													color: isDark
-														? Colors.dark.success
-														: Colors.light.success,
-												}}
-											/>
-											<Text
-												style={{
-													fontSize: 12,
-													color: isDark
-														? Colors.dark.success
-														: Colors.light.success,
-												}}>
-												Numéro vérifié
-											</Text>
-										</HStack>
-									) : phoneStatus === "available" ? (
-										<VStack
-											space='sm'
-											style={{ marginTop: 6 }}>
-											{!otpSent ? (
-												<>
 													<Text
 														style={{
-															fontSize: 12,
-															color: isDark
-																? Colors.dark
-																		.success
-																: Colors.light
-																		.success,
+															fontSize: 14,
+															fontFamily: selected
+																? "Inter_600SemiBold"
+																: "Inter_500Medium",
+															color: selected ? palette.text : palette.muted,
 														}}>
-														✓ Numéro disponible
+														{opt.label}
 													</Text>
-													<TouchableOpacity
-														onPress={handleSendOtp}
-														disabled={otpSending}
-														style={{
-															alignSelf:
-																"flex-start",
-															paddingHorizontal: 16,
-															paddingVertical: 8,
-															borderRadius: 8,
-															backgroundColor:
-																tint,
-															opacity: otpSending
-																? 0.6
-																: 1,
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															gap: 6,
-														}}>
-														{otpSending ? (
-															<ActivityIndicator
-																size='small'
-																color='#fff'
-															/>
-														) : null}
-														<Text
-															style={{
-																color: "#fff",
-																fontSize: 14,
-																fontWeight:
-																	"600",
-															}}>
-															{otpSending
-																? "Envoi en cours…"
-																: "Valider par SMS"}
-														</Text>
-													</TouchableOpacity>
-												</>
-											) : (
-												<>
-													<Text
-														style={{
-															fontSize: 12,
-															color: textSecondary,
-														}}>
-														Code envoyé par SMS —
-														saisissez-le ci-dessous
-													</Text>
-													<HStack
-														space='sm'
-														style={{
-															alignItems:
-																"center",
-														}}>
-														<Input
-															style={{
-																flex: 1,
-																backgroundColor:
-																	bg,
-																borderColor:
-																	cardBorder,
-															}}>
-															<InputField
-																keyboardType='number-pad'
-																placeholder='Code OTP'
-																value={otpInput}
-																onChangeText={(
-																	v,
-																) => {
-																	setOtpInput(
-																		v,
-																	);
-																	setOtpError(
-																		null,
-																	);
-																}}
-																maxLength={6}
-																style={{
-																	color: textPrimary,
-																	letterSpacing: 4,
-																}}
-															/>
-														</Input>
-														<TouchableOpacity
-															onPress={
-																handleVerifyOtp
-															}
-															disabled={
-																otpVerifying ||
-																otpInput.length <
-																	4
-															}
-															style={{
-																paddingHorizontal: 16,
-																paddingVertical: 10,
-																borderRadius: 8,
-																backgroundColor:
-																	tint,
-																opacity:
-																	otpVerifying ||
-																	otpInput.length <
-																		4
-																		? 0.5
-																		: 1,
-																flexDirection:
-																	"row",
-																alignItems:
-																	"center",
-																gap: 6,
-															}}>
-															{otpVerifying ? (
-																<ActivityIndicator
-																	size='small'
-																	color='#fff'
-																/>
-															) : null}
-															<Text
-																style={{
-																	color: "#fff",
-																	fontSize: 14,
-																	fontWeight:
-																		"600",
-																}}>
-																Vérifier
-															</Text>
-														</TouchableOpacity>
-													</HStack>
-													{otpError ===
-														"wrong_code" && (
-														<Text
-															style={{
-																fontSize: 12,
-																color: isDark
-																	? Colors
-																			.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger,
-																marginTop: 4,
-															}}>
-															Code incorrect,
-															vérifiez votre SMS
-														</Text>
-													)}
-													{otpError === "expired" && (
-														<Text
-															style={{
-																fontSize: 12,
-																color: isDark
-																	? Colors
-																			.dark
-																			.warning
-																	: Colors
-																			.light
-																			.warning,
-																marginTop: 4,
-															}}>
-															Code expiré —
-															cliquez sur
-															"Renvoyer le code"
-														</Text>
-													)}
-													{otpError === "server" && (
-														<Text
-															style={{
-																fontSize: 12,
-																color: isDark
-																	? Colors
-																			.dark
-																			.danger
-																	: Colors
-																			.light
-																			.danger,
-																marginTop: 4,
-															}}>
-															Erreur serveur,
-															réessayez
-														</Text>
-													)}
-													<TouchableOpacity
-														onPress={handleSendOtp}
-														disabled={
-															otpSending ||
-															resendCooldown > 0
-														}>
-														<Text
-															style={{
-																fontSize: 11,
-																color: textSecondary,
-																marginTop: 2,
-															}}>
-															{resendCooldown > 0
-																? `Renvoyer dans ${resendCooldown}s`
-																: "Renvoyer le code"}
-														</Text>
-													</TouchableOpacity>
-												</>
-											)}
-										</VStack>
-									) : phoneStatus === "taken" ? (
-										<Text
-											style={{
-												fontSize: 12,
-												color: isDark
-													? Colors.dark.danger
-													: Colors.light.danger,
-												marginTop: 4,
-											}}>
-											✕ Ce numéro est déjà utilisé
-										</Text>
-									) : (
-										(() => {
-											const digits = phone.replace(
-												/\s/g,
-												"",
+												</Pressable>
 											);
-											if (!digits) return null;
-											if (/^0[67]/.test(digits))
-												return null;
-											if (digits.length >= 2) {
-												return (
-													<Text
-														style={{
-															fontSize: 12,
-															color: isDark
-																? Colors.dark
-																		.danger
-																: Colors.light
-																		.danger,
-															marginTop: 4,
-														}}>
-														Le numéro doit commencer
-														par 06 ou 07
-													</Text>
-												);
-											}
-											return null;
-										})()
-									)}
-								</VStack>
-
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
+										})}
+									</View>
+								</FormRow>
+								<PickerRow
+									palette={palette}
+									label='Naissance'
+									value={birthday.toLocaleDateString("fr-FR", {
+										day: "numeric",
+										month: "long",
+										year: "numeric",
+									})}
+									onPress={() => setShowDatePicker(true)}
+									last
 								/>
+							</FormSection>
 
-								{/* Genre */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
-										style={{
-											color: textPrimary,
-											fontWeight: "600",
-										}}>
-										Genre
+							{/* === Téléphone === */}
+							<FormSection
+								palette={palette}
+								title='Téléphone'
+								footer={phoneFooter}>
+								<FormRow
+									palette={palette}
+									label='Mobile'
+									rowRef={phoneRef}
+									last={!(phoneStatus === "available" && !phoneVerified)}>
+									<Text style={{ fontSize: 16, color: palette.muted }}>
+										+33
 									</Text>
-									<Select
-										selectedValue={gender}
-										onValueChange={setGender}>
-										<SelectTrigger
-											variant='outline'
-											size='md'
-											style={{
-												backgroundColor: bg,
-												borderColor: cardBorder,
-											}}>
-											<SelectInput
-												placeholder='Sélectionnez votre genre'
-												value={
-													gender === "male"
-														? "Homme"
-														: gender === "female"
-															? "Femme"
-															: gender === "other"
-																? "Autre"
-																: ""
+									<RowInput
+										palette={palette}
+										keyboardType='phone-pad'
+										textContentType='telephoneNumber'
+										placeholder='06 12 34 56 78'
+										value={phone}
+										onChangeText={handlePhoneChange}
+										onFocus={() => scrollToInput(phoneRef)}
+										maxLength={14}
+										style={{
+											color:
+												phoneStatus === "taken" || phonePrefixError
+													? palette.danger
+													: palette.text,
+										}}
+									/>
+									{phoneChecking ? (
+										<ActivityIndicator size='small' color={palette.muted} />
+									) : phoneVerified ? (
+										<ShieldCheck size={20} color={palette.success} />
+									) : phoneStatus === "taken" || phonePrefixError ? (
+										<AlertCircle size={20} color={palette.danger} />
+									) : null}
+								</FormRow>
+
+								{/* Vérification par SMS */}
+								{phoneStatus === "available" && !phoneVerified && (
+									<Animated.View
+										entering={FadeIn.duration(200)}
+										style={{ padding: 12 }}>
+										{!otpSent ? (
+											<PrimaryButton
+												palette={palette}
+												label={
+													otpSending
+														? "Envoi en cours…"
+														: "Recevoir un code par SMS"
 												}
-												style={{
-													color: textPrimary,
-												}}
+												loading={otpSending}
+												onPress={handleSendOtp}
+												height={44}
 											/>
-											<SelectIcon as={ChevronDown} />
-										</SelectTrigger>
-										<SelectPortal>
-											<SelectBackdrop />
-											<SelectContent>
-												<SelectDragIndicatorWrapper>
-													<SelectDragIndicator />
-												</SelectDragIndicatorWrapper>
-												<SelectItem
-													label='Homme'
-													value='male'
-												/>
-												<SelectItem
-													label='Femme'
-													value='female'
-												/>
-												<SelectItem
-													label='Autre'
-													value='other'
-												/>
-											</SelectContent>
-										</SelectPortal>
-									</Select>
-								</VStack>
-
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
-
-								{/* Date de naissance */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
-										style={{
-											color: textPrimary,
-											fontWeight: "600",
-										}}>
-										Date de naissance
-									</Text>
-									<TouchableOpacity
-										onPress={() => setShowDatePicker(true)}
-										activeOpacity={0.7}>
-										<Input
-											isReadOnly
-											pointerEvents='none'
-											style={{
-												backgroundColor: bg,
-												borderColor: cardBorder,
-											}}>
-											<InputSlot
-												style={{ paddingLeft: 12 }}>
-												<InputIcon
-													as={Calendar}
-													size={20}
-													color={textSecondary}
-												/>
-											</InputSlot>
-											<InputField
-												value={birthday.toLocaleDateString(
-													"fr-FR",
-												)}
-												editable={false}
-												style={{
-													color: textPrimary,
-												}}
-											/>
-										</Input>
-									</TouchableOpacity>
-
-									{/* iOS : Actionsheet */}
-									{Platform.OS === "ios" && (
-										<Actionsheet
-											isOpen={showDatePicker}
-											onClose={() =>
-												setShowDatePicker(false)
-											}>
-											<ActionsheetBackdrop />
-											<ActionsheetContent
-												style={{
-													paddingBottom: 32,
-													backgroundColor: isDark
-														? Colors.dark.background
-														: Colors.light.cardBackground,
-												}}>
-												<ActionsheetDragIndicatorWrapper>
-													<ActionsheetDragIndicator />
-												</ActionsheetDragIndicatorWrapper>
-												<DateTimePicker
-													value={birthday}
-													mode='date'
-													display='spinner'
-													locale='fr-FR'
-													maximumDate={new Date()}
-													minimumDate={new Date(1920, 0, 1)}
-													onChange={(_, d) => {
-														if (d) setBirthday(d);
+										) : (
+											<View style={{ flexDirection: "row", gap: 8 }}>
+												<TextInput
+													keyboardType='number-pad'
+													textContentType='oneTimeCode'
+													autoComplete='sms-otp'
+													placeholder='Code reçu'
+													placeholderTextColor={palette.muted}
+													value={otpInput}
+													onFocus={() => scrollToInput(phoneRef)}
+													onChangeText={(v) => {
+														setOtpInput(v);
+														setOtpError(null);
 													}}
-													style={{ width: "100%" }}
-													textColor={textPrimary}
-												/>
-												<Button
-													onPress={() =>
-														setShowDatePicker(false)
-													}
+													maxLength={6}
 													style={{
-														backgroundColor: tint,
-														borderRadius: 12,
-														height: 52,
-														marginHorizontal: 16,
-														marginTop: 8,
-														width: "100%",
-													}}>
-													<ButtonText
-														style={{
-															color: "#ffffff",
-															fontWeight: "700",
-															fontSize: 16,
-														}}>
-														Valider
-													</ButtonText>
-												</Button>
-											</ActionsheetContent>
-										</Actionsheet>
-									)}
-
-									{/* Android : picker natif */}
-									{Platform.OS === "android" &&
-										showDatePicker && (
-											<DateTimePicker
-												value={birthday}
-												mode='date'
-												display='calendar'
-												maximumDate={new Date()}
-												minimumDate={new Date(1920, 0, 1)}
-												onChange={(_, d) => {
-													setShowDatePicker(false);
-													if (d) setBirthday(d);
-												}}
-											/>
+														flex: 1,
+														height: 44,
+														paddingHorizontal: 14,
+														borderRadius: 10,
+														backgroundColor: palette.muted20,
+														fontSize: 18,
+														letterSpacing: 6,
+														fontFamily: "Inter_600SemiBold",
+														color: palette.text,
+														borderWidth: otpError === "wrong_code" ? 1 : 0,
+														borderColor: palette.danger,
+													}}
+												/>
+												<PrimaryButton
+													palette={palette}
+													label='Vérifier'
+													loading={otpVerifying}
+													disabled={otpInput.length < 4}
+													onPress={handleVerifyOtp}
+													height={44}
+												/>
+											</View>
 										)}
-								</VStack>
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
+									</Animated.View>
+								)}
+							</FormSection>
 
-								{/* Adresse */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
+							{/* === Adresse === */}
+							<FormSection
+								palette={palette}
+								title='Adresse'
+								footer={
+									addrSelected &&
+									(addrSelected.department || addrSelected.region) ? (
+										<FieldNote palette={palette} icon={MapPin}>
+											{[addrSelected.department, addrSelected.region]
+												.filter(Boolean)
+												.join(" · ")}
+										</FieldNote>
+									) : (
+										<FieldNote palette={palette}>
+											Sert à vous proposer des offres près de chez vous.
+										</FieldNote>
+									)
+								}>
+								<View ref={addrRef}>
+									<View
 										style={{
-											color: textPrimary,
-											fontWeight: "600",
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 10,
+											paddingHorizontal: 16,
 										}}>
-										Adresse
-									</Text>
-									<Input
-										ref={addrRef}
-										style={{
-											backgroundColor: bg,
-											borderColor: cardBorder,
-										}}>
-										<InputSlot style={{ paddingLeft: 12 }}>
-											<InputIcon
-												as={MapPin}
-												size={20}
-												color={textSecondary}
-											/>
-										</InputSlot>
-										<InputField
-											type='text'
-											placeholder='8 rue de la Paix, Paris...'
+										{addrSelected ? (
+											<CheckCircle size={18} color={palette.success} />
+										) : (
+											<Search size={18} color={palette.muted} />
+										)}
+										<RowInput
+											palette={palette}
+											placeholder='Numéro et rue, ville…'
 											value={addrQuery}
 											onChangeText={(v) => {
 												setAddrQuery(v);
 												setAddrSelected(null);
 												searchAddress(v);
 											}}
-											onFocus={() =>
-												scrollToInput(addrRef)
-											}
-											style={{ color: textPrimary }}
+											onFocus={() => scrollToInput(addrRef)}
+											textContentType='fullStreetAddress'
 										/>
-									</Input>
-
-									{addrLoading && (
-										<ActivityIndicator
-											size='small'
-											color={tint}
-										/>
-									)}
-
-									{addrResults.length > 0 && !addrSelected && (
-										<VStack space='xs'>
-											{addrResults.map((item, i) => (
-												<TouchableOpacity
-													key={i}
-													activeOpacity={0.7}
-													onPress={() =>
-														handleAddrSelect(item)
-													}>
-													<Box
-														style={{
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																cardBorder,
-															backgroundColor:
-																cardBg,
-														}}>
-														<HStack
-															space='sm'
+										{addrLoading ? (
+											<ActivityIndicator size='small' color={palette.muted} />
+										) : addrQuery ? (
+											<Pressable
+												onPress={() => {
+													setAddrQuery("");
+													setAddrSelected(null);
+													setAddrResults([]);
+												}}
+												hitSlop={10}
+												accessibilityRole='button'
+												accessibilityLabel="Effacer l'adresse">
+												<X size={16} color={palette.muted} />
+											</Pressable>
+										) : null}
+									</View>
+								</View>
+								{addrResults.length > 0 && !addrSelected && (
+									<View>
+										{addrResults.map((item, i) => (
+											<Pressable
+												key={i}
+												onPress={() => handleAddrSelect(item)}
+												accessibilityRole='button'
+												style={({ pressed }) => ({
+													backgroundColor: pressed
+														? palette.muted20
+														: "transparent",
+												})}>
+												<Hairline palette={palette} inset={i === 0 ? 0 : 44} />
+												<View
+													style={{
+														flexDirection: "row",
+														alignItems: "center",
+														gap: 10,
+														paddingHorizontal: 16,
+														paddingVertical: 12,
+													}}>
+													<MapPin size={18} color={palette.muted} />
+													<View style={{ flex: 1, gap: 1 }}>
+														<Text
 															style={{
-																alignItems:
-																	"center",
+																fontSize: 15,
+																lineHeight: 20,
+																fontFamily: "Inter_500Medium",
+																color: palette.text,
 															}}>
-															<MapPin
-																size={16}
-																color={
-																	textSecondary
-																}
-															/>
-															<VStack
-																style={{
-																	flex: 1,
-																}}>
-																<Text
-																	style={{
-																		fontWeight:
-																			"600",
-																		color: textPrimary,
-																		fontSize: 14,
-																	}}>
-																	{item.street}
-																</Text>
-																<Text
-																	style={{
-																		color: textSecondary,
-																		fontSize: 12,
-																	}}>
-																	{
-																		item.postcode
-																	}{" "}
-																	{item.city}
-																</Text>
-															</VStack>
-														</HStack>
-													</Box>
-												</TouchableOpacity>
-											))}
-										</VStack>
-									)}
+															{item.street}
+														</Text>
+														<Text
+															style={{
+																fontSize: 13,
+																lineHeight: 18,
+																color: palette.muted,
+															}}>
+															{item.postcode} {item.city}
+														</Text>
+													</View>
+												</View>
+											</Pressable>
+										))}
+									</View>
+								)}
+							</FormSection>
 
-									{addrSelected && (
-										<HStack
-											space='sm'
-											style={{
-												alignItems: "center",
-												padding: 12,
-												borderRadius: 10,
-												borderWidth: 2,
-												borderColor: tint,
-												backgroundColor: isDark
-													? Colors.dark.tint20
-													: Colors.light.tint20,
-											}}>
-											<MapPin size={16} color={tint} />
-											<VStack style={{ flex: 1 }}>
-												<Text
-													style={{
-														fontWeight: "700",
-														color: textPrimary,
-														fontSize: 14,
-													}}>
-													{addrSelected.label}
-												</Text>
-												<Text
-													style={{
-														color: textSecondary,
-														fontSize: 12,
-													}}>
-													{addrSelected.department} —{" "}
-													{addrSelected.region}
-												</Text>
-											</VStack>
-										</HStack>
-									)}
-								</VStack>
+							{/* === Profil === */}
+							<FormSection
+								palette={palette}
+								title='Expérience'
+								footer="Vous n'avez pas encore de carte professionnelle ni de diplôme de sécurité ? Activez cette option : vous pourrez réserver une formation pour démarrer, puis postuler aux offres une fois votre carte pro ajoutée.">
+								<FormRow
+									palette={palette}
+									label='Je débute'
+									minHeight={56}
+									last>
+									<View style={{ flex: 1 }} />
+									<Switch
+										value={isBeginner}
+										onValueChange={setIsBeginner}
+									/>
+								</FormRow>
+							</FormSection>
 
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
-
-								{/* Ancien militaire */}
-								<HStack
-									space='md'
-									style={{
-										alignItems: "center",
-										justifyContent: "space-between",
-									}}>
-									<HStack
-										space='sm'
-										style={{ alignItems: "center" }}>
-										<Icon
-											as={Shield}
-											size={20}
-											color={textSecondary}
-										/>
-										<Text
-											size='sm'
-											style={{
-												color: textPrimary,
-												fontWeight: "600",
-											}}>
-											Ancien militaire
-										</Text>
-									</HStack>
+							<FormSection palette={palette} title='Profil'>
+								<FormRow
+									palette={palette}
+									label='Ancien militaire'
+									minHeight={56}>
+									<View style={{ flex: 1 }} />
 									<Switch
 										value={formerSoldier}
 										onValueChange={setFormerSoldier}
 									/>
-								</HStack>
-
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
+								</FormRow>
+								<PickerRow
+									palette={palette}
+									label='Permis'
+									value={drivingLicenses.join(", ")}
+									placeholder='Aucun'
+									onPress={() => setShowDrivingLicenseSheet(true)}
 								/>
-
-								{/* Permis de conduire */}
-								<VStack space='sm'>
-									<HStack
-										space='sm'
-										style={{ alignItems: "center" }}>
-										<Icon
-											as={Car}
-											size='md'
-											style={{ color: tint }}
-										/>
-										<Text
-											size='sm'
-											style={{
-												fontWeight: "600",
-												color: textPrimary,
-											}}>
-											Permis de conduire
-										</Text>
-									</HStack>
-									<TouchableOpacity
-										activeOpacity={0.7}
-										onPress={() =>
-											setShowDrivingLicenseSheet(true)
-										}>
-										<Box
-											style={{
-												flexDirection: "row",
-												alignItems: "center",
-												justifyContent: "space-between",
-												padding: 12,
-												borderRadius: 8,
-												borderWidth: 1,
-												borderColor:
-													drivingLicenses.length > 0
-														? tint
-														: cardBorder,
-												backgroundColor: cardBg,
-											}}>
-											<Text
-												style={{
-													flex: 1,
-													color:
-														drivingLicenses.length >
-														0
-															? tint
-															: textSecondary,
-													fontWeight:
-														drivingLicenses.length >
-														0
-															? "600"
-															: "400",
-												}}>
-												{drivingLicenses.length > 0
-													? `${drivingLicenses.length} permis sélectionné${
-															drivingLicenses.length >
-															1
-																? "s"
-																: ""
-														}`
-													: "Sélectionnez vos permis"}
-											</Text>
-											<Icon
-												as={ChevronDown}
-												size='sm'
-												style={{
-													color:
-														drivingLicenses.length >
-														0
-															? Colors.light.tint
-															: textSecondary,
-												}}
-											/>
-										</Box>
-									</TouchableOpacity>
-									{drivingLicenses.length > 0 && (
-										<HStack
-											space='xs'
-											style={{
-												flexWrap: "wrap",
-												marginTop: 6,
-											}}>
-											{drivingLicenses.map((acronym) => (
-												<Box
-													key={acronym}
-													style={{
-														paddingHorizontal: 8,
-														paddingVertical: 3,
-														borderRadius: 6,
-														borderWidth: 1,
-														borderColor: cardBorder,
-														backgroundColor: cardBg,
-														marginBottom: 4,
-													}}>
-													<Text
-														style={{
-															fontSize: 11,
-															fontWeight: "700",
-															color: textPrimary,
-														}}>
-														{acronym}
-													</Text>
-												</Box>
-											))}
-										</HStack>
-									)}
-								</VStack>
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
+								<PickerRow
+									palette={palette}
+									label='Langues'
+									value={languageNames}
+									placeholder='Aucune'
+									onPress={() => setShowLanguageSheet(true)}
 								/>
-
-								{/* Langues */}
-								<VStack space='sm'>
-									<HStack
-										space='sm'
-										style={{ alignItems: "center" }}>
-										<Icon
-											as={Languages}
-											size='md'
-											style={{ color: tint }}
-										/>
-										<Text
-											size='sm'
-											style={{
-												fontWeight: "600",
-												color: textPrimary,
-											}}>
-											Langues parlées
-										</Text>
-									</HStack>
-									<TouchableOpacity
-										activeOpacity={0.7}
-										onPress={() =>
-											setShowLanguageSheet(true)
-										}>
-										<Box
-											style={{
-												flexDirection: "row",
-												alignItems: "center",
-												justifyContent: "space-between",
-												padding: 12,
-												borderRadius: 8,
-												borderWidth: 1,
-												borderColor:
-													languages.length > 0
-														? tint
-														: cardBorder,
-												backgroundColor: cardBg,
-											}}>
-											<Text
-												style={{
-													flex: 1,
-													color:
-														languages.length > 0
-															? tint
-															: textSecondary,
-													fontWeight:
-														languages.length > 0
-															? "600"
-															: "400",
-												}}>
-												{languages.length > 0
-													? `${languages.length} langue${
-															languages.length > 1
-																? "s"
-																: ""
-														} sélectionnée${
-															languages.length > 1
-																? "s"
-																: ""
-														}`
-													: "Sélectionner des langues"}
-											</Text>
-											<Icon
-												as={ChevronDown}
-												size='sm'
-												style={{
-													color:
-														languages.length > 0
-															? tint
-															: textSecondary,
-												}}
-											/>
-										</Box>
-									</TouchableOpacity>
-									{languages.length > 0 && (
-										<HStack
-											space='xs'
-											style={{
-												flexWrap: "wrap",
-												marginTop: 6,
-											}}>
-											{languages.map((code) => (
-												<Box
-													key={code}
-													style={{
-														paddingHorizontal: 8,
-														paddingVertical: 3,
-														borderRadius: 6,
-														borderWidth: 1,
-														borderColor: cardBorder,
-														backgroundColor: cardBg,
-														marginBottom: 4,
-													}}>
-													<Text
-														style={{
-															fontSize: 11,
-															fontWeight: "700",
-															color: textPrimary,
-														}}>
-														{code}
-													</Text>
-												</Box>
-											))}
-										</HStack>
-									)}
-								</VStack>
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
-
-								{/* Taille */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
-										style={{
-											color: textPrimary,
-											fontWeight: "600",
-										}}>
-										Taille
-									</Text>
-									<Input
-										ref={heightRef}
-										style={{
-											backgroundColor: bg,
-											borderColor: cardBorder,
-										}}>
-										<InputSlot style={{ paddingLeft: 12 }}>
-											<InputIcon
-												as={Ruler}
-												size={20}
-												color={textSecondary}
-											/>
-										</InputSlot>
-										<InputField
-											type='text'
-											placeholder='Votre taille en cm'
-											value={height}
-											onChangeText={setHeight}
-											onFocus={() => scrollToInput(heightRef)}
-											keyboardType='numeric'
-											style={{
-												color: textPrimary,
-											}}
-										/>
-									</Input>
-									<Text
-										size='xs'
-										style={{
-											color: textSecondary,
-										}}>
-										En centimètres (ex: 175)
-									</Text>
-								</VStack>
-
-								<Divider
-									style={{
-										backgroundColor: cardBorder,
-									}}
-								/>
-
-								{/* Poids */}
-								<VStack space='sm'>
-									<Text
-										size='sm'
-										style={{
-											color: textPrimary,
-											fontWeight: "600",
-										}}>
-										Poids
-									</Text>
-									<Input
-										ref={weightRef}
-										style={{
-											backgroundColor: bg,
-											borderColor: cardBorder,
-										}}>
-										<InputSlot style={{ paddingLeft: 12 }}>
-											<InputIcon
-												as={Weight}
-												size={20}
-												color={textSecondary}
-											/>
-										</InputSlot>
-										<InputField
-											type='text'
-											placeholder='Votre poids en kg'
-											value={weight}
-											onChangeText={setWeight}
-											onFocus={() => scrollToInput(weightRef)}
-											keyboardType='numeric'
-											style={{
-												color: textPrimary,
-											}}
-										/>
-									</Input>
-									<Text
-										size='xs'
-										style={{
-											color: textSecondary,
-										}}>
-										En kilogrammes (ex: 70)
-									</Text>
-								</VStack>
-							</VStack>
-						</Card>
-					</VStack>
-				</ScrollView>
+								<FormRow palette={palette} label='Taille' rowRef={heightRef}>
+									<RowInput
+										palette={palette}
+										placeholder='175'
+										value={height}
+										onChangeText={setHeight}
+										onFocus={() => scrollToInput(heightRef)}
+										keyboardType='numeric'
+										maxLength={3}
+									/>
+									<Text style={{ fontSize: 16, color: palette.muted }}>cm</Text>
+								</FormRow>
+								<FormRow
+									palette={palette}
+									label='Poids'
+									rowRef={weightRef}
+									last>
+									<RowInput
+										palette={palette}
+										placeholder='70'
+										value={weight}
+										onChangeText={setWeight}
+										onFocus={() => scrollToInput(weightRef)}
+										keyboardType='numeric'
+										maxLength={3}
+									/>
+									<Text style={{ fontSize: 16, color: palette.muted }}>kg</Text>
+								</FormRow>
+							</FormSection>
+						</Animated.View>
+					</ScrollView>
 				</KeyboardAvoidingView>
+
 				{/* Bouton fixe bas de page */}
 				<View
 					style={{
@@ -1799,419 +1020,207 @@ const UpdateProfile = () => {
 						bottom: 0,
 						left: 0,
 						right: 0,
-						padding: 20,
-						paddingBottom: 36,
-						backgroundColor: bg,
+						paddingHorizontal: 20,
+						paddingTop: 12,
+						paddingBottom: Math.max(insets.bottom, 16),
+						backgroundColor: palette.background,
 						borderTopWidth: 1,
-						borderTopColor: cardBorder,
+						borderTopColor: palette.border,
 					}}>
-					<TouchableOpacity
+					<PrimaryButton
+						palette={palette}
+						label={isSubmitting ? "Enregistrement…" : "Enregistrer"}
+						loading={isSubmitting}
 						onPress={handleUpdateProfile}
-						disabled={isSubmitting}
-						activeOpacity={0.7}
-						style={{
-							flexDirection: "row",
-							alignItems: "center",
-							justifyContent: "center",
-							gap: 8,
-							borderWidth: 1,
-							borderColor: tint,
-							backgroundColor: cardBg,
-							borderRadius: 10,
-							height: 52,
-						}}>
-						{isSubmitting ? (
-							<ActivityIndicator size='small' color={tint} />
-						) : (
-							<>
-								<CheckCircle size={20} color={tint} />
-								<Text
-									style={{
-										color: tint,
-										fontSize: 15,
-										fontWeight: "600",
-									}}>
-									Enregistrer
-								</Text>
-							</>
-						)}
-					</TouchableOpacity>
+					/>
 				</View>
 			</View>
 
-			{/* Actionsheet — Permis de conduire */}
+			{/* Feuille — Date de naissance (iOS) */}
+			{Platform.OS === "ios" && (
+				<Actionsheet
+					isOpen={showDatePicker}
+					onClose={() => setShowDatePicker(false)}>
+					<ActionsheetBackdrop />
+					<ActionsheetContent
+						style={{
+							paddingBottom: 32,
+							paddingHorizontal: 0,
+							backgroundColor: palette.cardBackground,
+						}}>
+						<ActionsheetDragIndicatorWrapper>
+							<ActionsheetDragIndicator />
+						</ActionsheetDragIndicatorWrapper>
+						<SheetHeader palette={palette} title='Date de naissance' />
+						<DateTimePicker
+							value={birthday}
+							mode='date'
+							display='spinner'
+							locale='fr-FR'
+							maximumDate={new Date()}
+							minimumDate={new Date(1920, 0, 1)}
+							onChange={(_, d) => {
+								if (d) setBirthday(d);
+							}}
+							style={{ width: "100%" }}
+							textColor={palette.text}
+						/>
+						<View
+							style={{ width: "100%", paddingHorizontal: 20, marginTop: 8 }}>
+							<PrimaryButton
+								palette={palette}
+								label='Valider'
+								onPress={() => setShowDatePicker(false)}
+							/>
+						</View>
+					</ActionsheetContent>
+				</Actionsheet>
+			)}
+
+			{/* Android : sélecteur natif */}
+			{Platform.OS === "android" && showDatePicker && (
+				<DateTimePicker
+					value={birthday}
+					mode='date'
+					display='calendar'
+					maximumDate={new Date()}
+					minimumDate={new Date(1920, 0, 1)}
+					onChange={(_, d) => {
+						setShowDatePicker(false);
+						if (d) setBirthday(d);
+					}}
+				/>
+			)}
+
+			{/* Feuille — Permis de conduire */}
 			<Actionsheet
 				isOpen={showDrivingLicenseSheet}
 				onClose={() => setShowDrivingLicenseSheet(false)}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.cardBackground,
+						backgroundColor: palette.cardBackground,
 						paddingBottom: 0,
+						paddingHorizontal: 0,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
 						<ActionsheetDragIndicator />
 					</ActionsheetDragIndicatorWrapper>
-					<VStack style={{ width: "100%", paddingTop: 8 }}>
-						<HStack
-							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-								paddingHorizontal: 4,
-								marginBottom: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 17,
-									color: textPrimary,
-								}}>
-								Permis de conduire
-							</Text>
-							{drivingLicenses.length > 0 && (
-								<Pressable
-									onPress={() => setDrivingLicenses([])}>
-									<Text
-										style={{
-											fontSize: 13,
-											color: Colors.dark.danger,
-										}}>
-										Tout effacer
-									</Text>
-								</Pressable>
-							)}
-						</HStack>
-						<ActionsheetScrollView
-							showsVerticalScrollIndicator={false}
-							style={{
-								width: "100%",
-								height: screenHeight * 0.5,
-							}}>
-							<VStack space='lg' style={{ paddingBottom: 16 }}>
-								{(() => {
-									const DL_GROUP_LABELS = {
-										moto: "Moto",
-										vehicule_leger: "Véhicule léger",
-										poids_lourd: "Poids lourd",
-										transport_personnes:
-											"Transport de personnes",
-									};
-									const grouped = Object.entries(
-										DRIVING_LICENSES,
-									).reduce((acc, [key, dl]) => {
-										if (!acc[dl.category])
-											acc[dl.category] = [];
-										acc[dl.category].push({ key, ...dl });
-										return acc;
-									}, {});
-									return Object.entries(grouped).map(
-										([groupKey, items]) => (
-											<VStack key={groupKey} space='sm'>
-												<Text
-													style={{
-														fontSize: 12,
-														fontWeight: "700",
-														letterSpacing: 0.8,
-														textTransform:
-															"uppercase",
-														color: textSecondary,
-														paddingHorizontal: 4,
-													}}>
-													{DL_GROUP_LABELS[
-														groupKey
-													] || groupKey}
-												</Text>
-												<VStack space='xs'>
-													{items.map((dl) => {
-														const isSel =
-															drivingLicenses.includes(
-																dl.acronym,
-															);
-														return (
-															<Pressable
-																key={dl.key}
-																onPress={() =>
-																	setDrivingLicenses(
-																		(
-																			prev,
-																		) =>
-																			isSel
-																				? prev.filter(
-																						(
-																							v,
-																						) =>
-																							v !==
-																							dl.acronym,
-																					)
-																				: [
-																						...prev,
-																						dl.acronym,
-																					],
-																	)
-																}>
-																<Box
-																	style={{
-																		padding: 14,
-																		borderRadius: 10,
-																		borderWidth: 2,
-																		borderColor:
-																			isSel
-																				? Colors
-																						.light
-																						.tint
-																				: cardBorder,
-																		backgroundColor:
-																			isSel
-																				? isDark
-																					? Colors
-																							.dark
-																							.tint20
-																					: "#dbeafe"
-																				: cardBg,
-																	}}>
-																	<HStack
-																		space='sm'
-																		style={{
-																			alignItems:
-																				"center",
-																		}}>
-																		<Box
-																			style={{
-																				paddingHorizontal: 8,
-																				paddingVertical: 3,
-																				borderRadius: 6,
-																				backgroundColor:
-																					isSel
-																						? Colors
-																								.light
-																								.tint
-																						: cardBorder,
-																			}}>
-																			<Text
-																				style={{
-																					fontSize: 11,
-																					fontWeight:
-																						"800",
-																					color: isSel
-																						? Colors
-																								.light
-																								.cardBackground
-																						: textSecondary,
-																				}}>
-																				{
-																					dl.acronym
-																				}
-																			</Text>
-																		</Box>
-																		<Text
-																			style={{
-																				flex: 1,
-																				fontSize: 14,
-																				color: isSel
-																					? Colors
-																							.light
-																							.tint
-																					: textPrimary,
-																				fontWeight:
-																					isSel
-																						? "600"
-																						: "400",
-																			}}>
-																			{
-																				dl.name
-																			}
-																		</Text>
-																	</HStack>
-																</Box>
-															</Pressable>
-														);
-													})}
-												</VStack>
-											</VStack>
-										),
-									);
-								})()}
-							</VStack>
-						</ActionsheetScrollView>
-						<Box
-							style={{
-								paddingTop: 12,
-								paddingBottom: 32,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.cardBackground,
-							}}>
-							<Button
-								style={{ backgroundColor: tint }}
-								onPress={() =>
-									setShowDrivingLicenseSheet(false)
-								}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Valider
-								</ButtonText>
-							</Button>
-						</Box>
-					</VStack>
+					<SheetHeader
+						palette={palette}
+						title='Permis de conduire'
+						onClear={
+							drivingLicenses.length > 0 ? () => setDrivingLicenses([]) : null
+						}
+					/>
+					<ActionsheetScrollView
+						showsVerticalScrollIndicator={false}
+						style={{ width: "100%", height: screenHeight * 0.5 }}
+						contentContainerStyle={{
+							paddingHorizontal: 20,
+							paddingBottom: 16,
+							gap: 24,
+						}}>
+						{Object.entries(groupedLicenses).map(([groupKey, items]) => (
+							<FormSection
+								key={groupKey}
+								palette={palette}
+								title={DL_GROUP_LABELS[groupKey] || groupKey}>
+								{items.map((dl, i) => (
+									<CheckRow
+										key={dl.key}
+										palette={palette}
+										badge={dl.acronym}
+										label={dl.name}
+										selected={drivingLicenses.includes(dl.acronym)}
+										onPress={() => toggleIn(setDrivingLicenses, dl.acronym)}
+										last={i === items.length - 1}
+									/>
+								))}
+							</FormSection>
+						))}
+					</ActionsheetScrollView>
+					<View
+						style={{
+							width: "100%",
+							paddingHorizontal: 20,
+							paddingTop: 12,
+							paddingBottom: 32,
+							borderTopWidth: 1,
+							borderTopColor: palette.border,
+						}}>
+						<PrimaryButton
+							palette={palette}
+							label={
+								drivingLicenses.length > 0
+									? `Valider (${drivingLicenses.length})`
+									: "Valider"
+							}
+							onPress={() => setShowDrivingLicenseSheet(false)}
+						/>
+					</View>
 				</ActionsheetContent>
 			</Actionsheet>
 
-			{/* Actionsheet — Langues */}
+			{/* Feuille — Langues */}
 			<Actionsheet
 				isOpen={showLanguageSheet}
 				onClose={() => setShowLanguageSheet(false)}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.cardBackground,
+						backgroundColor: palette.cardBackground,
 						paddingBottom: 0,
+						paddingHorizontal: 0,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
 						<ActionsheetDragIndicator />
 					</ActionsheetDragIndicatorWrapper>
-					<VStack style={{ width: "100%", paddingTop: 8 }}>
-						<HStack
-							style={{
-								alignItems: "center",
-								justifyContent: "space-between",
-								paddingHorizontal: 4,
-								marginBottom: 8,
-							}}>
-							<Text
-								style={{
-									fontWeight: "700",
-									fontSize: 17,
-									color: textPrimary,
-								}}>
-								Langues parlées
-							</Text>
-							{languages.length > 0 && (
-								<Pressable onPress={() => setLanguages([])}>
-									<Text
-										style={{
-											fontSize: 13,
-											color: Colors.dark.danger,
-										}}>
-										Tout effacer
-									</Text>
-								</Pressable>
-							)}
-						</HStack>
-						<ActionsheetScrollView
-							showsVerticalScrollIndicator={false}
-							style={{
-								width: "100%",
-								height: screenHeight * 0.5,
-							}}>
-							<VStack space='xs' style={{ paddingBottom: 16 }}>
-								{LANGUAGES.map((lang) => {
-									const isSel = languages.includes(lang.code);
-									return (
-										<Pressable
-											key={lang.code}
-											onPress={() =>
-												setLanguages((prev) =>
-													isSel
-														? prev.filter(
-																(v) =>
-																	v !==
-																	lang.code,
-															)
-														: [...prev, lang.code],
-												)
-											}>
-											<Box
-												style={{
-													padding: 14,
-													borderRadius: 10,
-													borderWidth: 2,
-													borderColor: isSel
-														? Colors.light.tint
-														: cardBorder,
-													backgroundColor: isSel
-														? isDark
-															? Colors.dark.tint20
-															: "#dbeafe"
-														: cardBg,
-												}}>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Box
-														style={{
-															paddingHorizontal: 8,
-															paddingVertical: 3,
-															borderRadius: 6,
-															backgroundColor:
-																isSel
-																	? Colors
-																			.light
-																			.tint
-																	: cardBorder,
-														}}>
-														<Text
-															style={{
-																fontSize: 11,
-																fontWeight:
-																	"800",
-																color: isSel
-																	? Colors
-																			.light
-																			.cardBackground
-																	: textSecondary,
-															}}>
-															{lang.code}
-														</Text>
-													</Box>
-													<Text
-														style={{
-															flex: 1,
-															fontSize: 14,
-															color: isSel
-																? Colors.light
-																		.tint
-																: textPrimary,
-															fontWeight: isSel
-																? "600"
-																: "400",
-														}}>
-														{lang.name}
-													</Text>
-												</HStack>
-											</Box>
-										</Pressable>
-									);
-								})}
-							</VStack>
-						</ActionsheetScrollView>
-						<Box
-							style={{
-								paddingTop: 12,
-								paddingBottom: 32,
-								backgroundColor: isDark
-									? Colors.dark.background
-									: Colors.light.cardBackground,
-							}}>
-							<Button
-								style={{ backgroundColor: tint }}
-								onPress={() => setShowLanguageSheet(false)}>
-								<ButtonText
-									style={{
-										color: Colors.light.cardBackground,
-									}}>
-									Valider
-								</ButtonText>
-							</Button>
-						</Box>
-					</VStack>
+					<SheetHeader
+						palette={palette}
+						title='Langues parlées'
+						onClear={languages.length > 0 ? () => setLanguages([]) : null}
+					/>
+					<ActionsheetScrollView
+						showsVerticalScrollIndicator={false}
+						style={{ width: "100%", height: screenHeight * 0.5 }}
+						contentContainerStyle={{
+							paddingHorizontal: 20,
+							paddingBottom: 16,
+						}}>
+						<FormSection palette={palette}>
+							{LANGUAGES.map((lang, i) => (
+								<CheckRow
+									key={lang.code}
+									palette={palette}
+									badge={lang.code}
+									label={lang.name}
+									selected={languages.includes(lang.code)}
+									onPress={() => toggleIn(setLanguages, lang.code)}
+									last={i === LANGUAGES.length - 1}
+								/>
+							))}
+						</FormSection>
+					</ActionsheetScrollView>
+					<View
+						style={{
+							width: "100%",
+							paddingHorizontal: 20,
+							paddingTop: 12,
+							paddingBottom: 32,
+							borderTopWidth: 1,
+							borderTopColor: palette.border,
+						}}>
+						<PrimaryButton
+							palette={palette}
+							label={
+								languages.length > 0
+									? `Valider (${languages.length})`
+									: "Valider"
+							}
+							onPress={() => setShowLanguageSheet(false)}
+						/>
+					</View>
 				</ActionsheetContent>
 			</Actionsheet>
 		</>

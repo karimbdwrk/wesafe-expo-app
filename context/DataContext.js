@@ -556,31 +556,6 @@ export const DataProvider = ({ children }) => {
 		}
 	};
 
-	const proCardDelete = async (cardId) => {
-		try {
-			const res = await axiosInstance.patch(
-				`/procards?id=eq.${cardId}`,
-				{
-					isDeleted: true,
-				},
-				{
-					headers: {
-						Prefer: "return=representation", // Optional, but helpful for confirmation
-					},
-				},
-			);
-
-			console.log("Deleted procard :", res.data);
-			return res.data;
-		} catch (err) {
-			console.error(
-				"Error delete pro card:",
-				err.response?.data || err.message,
-			);
-			throw err;
-		}
-	};
-
 	const getAll = useCallback(
 		async (
 			table,
@@ -806,7 +781,6 @@ export const DataProvider = ({ children }) => {
 				confirmApplication,
 				selectApplication,
 				refuseApplication,
-				proCardDelete,
 				createNotification,
 				trackActivity,
 			}}>

@@ -5,11 +5,6 @@ import FontAwesome from "@expo/vector-icons/FontAwesome";
 import * as Notifications from "expo-notifications";
 import { StatusBar } from "expo-status-bar";
 import {
-	DarkTheme,
-	DefaultTheme,
-	ThemeProvider,
-} from "@react-navigation/native";
-import {
 	useFonts,
 	Inter_400Regular,
 	Inter_500Medium,
@@ -20,17 +15,32 @@ import {
 } from "@expo-google-fonts/inter";
 import * as SplashScreen from "expo-splash-screen";
 import { useEffect, useState, useRef } from "react";
-import { Slot, Stack, usePathname, router } from "expo-router";
+import {
+	Slot,
+	Stack,
+	usePathname,
+	router,
+	DarkTheme,
+	DefaultTheme,
+	ThemeProvider,
+} from "expo-router";
 import { AppState } from "react-native";
 import { Fab, FabIcon } from "@/components/ui/fab";
 import { MoonIcon, SunIcon } from "@/components/ui/icon";
 
 import MyHeader from "@/components/MyHeader";
-import { Zap } from "lucide-react-native";
+import Colors from "@/constants/Colors";
+import {
+	Zap,
+	CircleCheck,
+	CircleAlert,
+	TriangleAlert,
+	Info,
+} from "lucide-react-native";
+import { ToastIconTile } from "@/components/CustomToast";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Toaster } from "sonner-native";
-import { StripeProvider } from "@stripe/stripe-react-native"; // Commenté temporairement - nécessite dev build
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -41,8 +51,64 @@ import {
 	ThemeProvider as AppThemeProvider,
 	useTheme,
 } from "@/context/ThemeContext";
+import { getTrainingNotificationRoute } from "@/utils/trainingNotifications";
 
 export { ErrorBoundary } from "expo-router";
+
+// Thèmes de navigation alignés sur la palette de l'app : fond des écrans
+// pendant les transitions, barre d'onglets (card) et ses séparateurs
+const buildNavigationTheme = (base, palette) => ({
+	...base,
+	colors: {
+		...base.colors,
+		primary: palette.tint,
+		background: palette.background,
+		card: palette.cardBackground,
+		text: palette.text,
+		border: palette.border,
+	},
+});
+const NAV_THEME_LIGHT = buildNavigationTheme(DefaultTheme, Colors.light);
+const NAV_THEME_DARK = buildNavigationTheme(DarkTheme, Colors.dark);
+
+/** Options du Toaster sonner-native, alignées sur les toasts de l'app (CustomToast). */
+const buildToasterOptions = (palette, isDark) => ({
+	style: {
+		paddingVertical: 12,
+		paddingLeft: 12,
+		paddingRight: 16,
+		borderRadius: 16,
+		backgroundColor: palette.cardBackground,
+		borderWidth: 1,
+		borderColor: palette.border,
+		shadowColor: "#000000",
+		shadowOffset: { width: 0, height: 8 },
+		shadowOpacity: isDark ? 0.4 : 0.12,
+		shadowRadius: 24,
+		elevation: 8,
+	},
+	toastContentStyle: { gap: 12, alignItems: "center" },
+	titleStyle: {
+		fontSize: 15,
+		lineHeight: 20,
+		fontFamily: "Inter_600SemiBold",
+		fontWeight: undefined,
+		color: palette.text,
+	},
+	descriptionStyle: {
+		fontSize: 14,
+		lineHeight: 19,
+		fontFamily: "Inter_400Regular",
+		color: palette.muted,
+	},
+});
+
+const buildToasterIcons = (palette) => ({
+	success: <ToastIconTile icon={CircleCheck} color={palette.success} />,
+	error: <ToastIconTile icon={CircleAlert} color={palette.danger} />,
+	warning: <ToastIconTile icon={TriangleAlert} color={palette.warning} />,
+	info: <ToastIconTile icon={Info} color={palette.info} />,
+});
 
 SplashScreen.preventAutoHideAsync();
 
@@ -76,19 +142,17 @@ export default function RootLayout() {
 
 	return (
 		<GestureHandlerRootView style={{ flex: 1 }}>
-			<StripeProvider publishableKey='pk_test_51RhCWfRs36t2SzSl20E1w8vTi97kdamUZ36cUp6tI7uBjzYWm3hXiNs8evBcViZpsYCHnnK7MYFl6I52jC9xS4Su000R6gOuhW'>
-				<AppThemeProvider>
-					<AuthProvider>
-						<DataProvider>
-							<NotificationsProvider>
-								<ImageProvider>
-									<RootLayoutNav />
-								</ImageProvider>
-							</NotificationsProvider>
-						</DataProvider>
-					</AuthProvider>
-				</AppThemeProvider>
-			</StripeProvider>
+			<AppThemeProvider>
+				<AuthProvider>
+					<DataProvider>
+						<NotificationsProvider>
+							<ImageProvider>
+								<RootLayoutNav />
+							</ImageProvider>
+						</NotificationsProvider>
+					</DataProvider>
+				</AuthProvider>
+			</AppThemeProvider>
 		</GestureHandlerRootView>
 	);
 }
@@ -159,7 +223,11 @@ function RootLayoutNav() {
 		if (authLoading) return;
 
 		// Ne rien faire si on est sur createprofile ou createcompany - laisser ces écrans gérer leur propre navigation
-		if (pathname === "/createprofile" || pathname === "/createcompany") {
+		if (
+			pathname === "/createprofile" ||
+			pathname === "/createcompany" ||
+			pathname === "/createtrainingcenter"
+		) {
 			console.log("⏸️ Skipping redirect - on creation screen");
 			return;
 		}
@@ -238,6 +306,8 @@ function RootLayoutNav() {
 							pathname: "/job",
 							params: { id: pending.entity_id },
 						});
+					} else if (getTrainingNotificationRoute(pending)) {
+						router.push(getTrainingNotificationRoute(pending));
 					} else if (pending.screen) {
 						router.push(`/${pending.screen}`);
 					}
@@ -254,9 +324,19 @@ function RootLayoutNav() {
 			<StatusBar style={colorMode === "dark" ? "light" : "dark"} />
 			<SafeAreaProvider>
 				<GluestackUIProvider mode={colorMode}>
-					<Toaster />
+					<Toaster
+						theme={colorMode}
+						position='top-center'
+						swipeToDismissDirection='up'
+						gap={8}
+						toastOptions={buildToasterOptions(
+							Colors[colorMode],
+							colorMode === "dark",
+						)}
+						icons={buildToasterIcons(Colors[colorMode])}
+					/>
 					<ThemeProvider
-						value={colorMode === "dark" ? DarkTheme : DefaultTheme}>
+						value={colorMode === "dark" ? NAV_THEME_DARK : NAV_THEME_LIGHT}>
 						<Stack
 							screenOptions={{
 								header: (props) => (
@@ -266,6 +346,7 @@ function RootLayoutNav() {
 										showBack={props.back}
 										titleBadge={props.options.titleBadge}
 										titleIcon={props.options.titleIcon}
+										headerStyle={props.options.headerStyle}
 									/>
 								),
 								headerShown: false,
@@ -290,7 +371,7 @@ function RootLayoutNav() {
 								name='analytics'
 								options={{
 									headerShown: true,
-									headerTitle: "Analytics",
+									headerTitle: "Statistiques",
 								}}
 							/>
 							<Stack.Screen
@@ -329,10 +410,164 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='createtrainingcenter'
+								options={{
+									headerShown: true,
+									headerTitle: "Créer mon centre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingcenter'
+								options={{
+									headerShown: true,
+									headerTitle: "Mon centre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingcenterdocuments'
+								options={{
+									headerShown: true,
+									headerTitle: "Documents légaux",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingcenterdocument'
+								options={{
+									headerShown: true,
+									headerTitle: "Document",
+								}}
+							/>
+							<Stack.Screen
+								name='trainings'
+								options={{
+									headerShown: true,
+									headerTitle: "Formations",
+								}}
+							/>
+							<Stack.Screen
+								name='training'
+								options={{
+									headerShown: true,
+									headerTitle: "Formation",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingbookings'
+								options={{
+									headerShown: true,
+									headerTitle: "Mes formations",
+								}}
+							/>
+							<Stack.Screen
+								name='centertrainings'
+								options={{
+									headerShown: true,
+									headerTitle: "Mes formations",
+								}}
+							/>
+							<Stack.Screen
+								name='centertraining'
+								options={{
+									headerShown: true,
+									headerTitle: "Formation",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingform'
+								options={{
+									headerShown: true,
+									headerTitle: "Nouvelle formation",
+								}}
+							/>
+							<Stack.Screen
+								name='trainingsession'
+								options={{
+									headerShown: true,
+									headerTitle: "Session",
+								}}
+							/>
+							<Stack.Screen
+								name='centersubscription'
+								options={{
+									headerShown: true,
+									headerTitle: "Abonnement",
+								}}
+							/>
+							<Stack.Screen
+								name='centerjoboffers'
+								options={{
+									headerShown: true,
+									headerTitle: "Offres de formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='centerjoboffer'
+								options={{
+									headerShown: true,
+									headerTitle: "Offre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerjobofferform'
+								options={{
+									headerShown: true,
+									headerTitle: "Nouvelle offre",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerjoboffers'
+								options={{
+									headerShown: true,
+									headerTitle: "Offres de formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerjoboffer'
+								options={{
+									headerShown: true,
+									headerTitle: "Offre de formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='centertrainers'
+								options={{
+									headerShown: true,
+									headerTitle: "Mes formateurs",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerspace'
+								options={{
+									headerShown: true,
+									headerTitle: "Espace formateur",
+								}}
+							/>
+							<Stack.Screen
+								name='trainercategorypicker'
+								options={{
+									headerShown: true,
+									headerTitle: "Ajouter une spécialité",
+								}}
+							/>
+							<Stack.Screen
+								name='trainercategory'
+								options={{
+									headerShown: true,
+									headerTitle: "Spécialité",
+								}}
+							/>
+							<Stack.Screen
+								name='trainerdocument'
+								options={{
+									headerShown: true,
+									headerTitle: "Document",
+								}}
+							/>
+							<Stack.Screen
 								name='updatecompany'
 								options={{
 									headerShown: true,
-									headerTitle: "Mettre à jour mon entreprise",
+									headerTitle: "Mon entreprise",
 								}}
 							/>
 							<Stack.Screen
@@ -407,14 +642,14 @@ function RootLayoutNav() {
 								name='iddocumentverification'
 								options={{
 									headerShown: true,
-									headerTitle: "Documents d'identité",
+									headerTitle: "Pièce d'identité",
 								}}
 							/>
 							<Stack.Screen
 								name='socialsecuritydocumentverification'
 								options={{
 									headerShown: true,
-									headerTitle: "Document de sécurité sociale",
+									headerTitle: "Sécurité sociale",
 								}}
 							/>
 							<Stack.Screen
@@ -455,18 +690,6 @@ function RootLayoutNav() {
 									headerShown: true,
 									headerTitle: "Documents professionnels",
 								}}
-							/>
-							<Stack.Screen
-								name='procards'
-								options={{ headerShown: true }}
-							/>
-							<Stack.Screen
-								name='procard'
-								options={{ headerShown: true }}
-							/>
-							<Stack.Screen
-								name='addprocard'
-								options={{ headerShown: true }}
 							/>
 							<Stack.Screen
 								name='applications'
@@ -523,7 +746,11 @@ function RootLayoutNav() {
 									headerShown: true,
 									headerTitle: "Offres Last Minute",
 									titleIcon: (
-										<Zap size={18} color='#f97316' />
+										<Zap
+											size={18}
+											color={Colors[colorMode].warning}
+											fill={Colors[colorMode].warning}
+										/>
 									),
 								}}
 							/>
@@ -556,7 +783,7 @@ function RootLayoutNav() {
 								name='languages'
 								options={{
 									headerShown: true,
-									headerTitle: "Choisir la langue",
+									headerTitle: "Langue",
 								}}
 							/>
 							<Stack.Screen name='camera' />

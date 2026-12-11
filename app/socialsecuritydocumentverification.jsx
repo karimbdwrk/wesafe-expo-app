@@ -7,50 +7,72 @@ import {
 	Modal,
 	ScrollView,
 	StyleSheet,
-	TouchableOpacity,
 	View,
 	KeyboardAvoidingView,
 	Platform,
 	useWindowDimensions,
 } from "react-native";
-
-import { Box } from "@/components/ui/box";
-import { Text } from "@/components/ui/text";
-import { VStack } from "@/components/ui/vstack";
-import { HStack } from "@/components/ui/hstack";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { Pressable } from "@/components/ui/pressable";
-import { Image } from "@/components/ui/image";
-import { Badge, BadgeText, BadgeIcon } from "@/components/ui/badge";
-import { Icon } from "@/components/ui/icon";
-import { Card } from "@/components/ui/card";
-import { Heading } from "@/components/ui/heading";
-import { Divider } from "@/components/ui/divider";
-import { Input, InputField } from "@/components/ui/input";
+import Animated, {
+	FadeIn,
+	LinearTransition,
+	ZoomIn,
+} from "react-native-reanimated";
 import {
-	CheckCircle,
-	Clock,
 	AlertCircle,
+	CircleCheck,
 	CreditCard,
 	FileText,
-	Camera,
-	Image as ImageIcon,
-	Upload,
-	X,
-	Heart,
-	Shield,
 } from "lucide-react-native";
+
+import { Text } from "@/components/ui/text";
+import { FormSection, FieldNote, RowInput } from "@/components/FormKit";
+import {
+	BottomActionBar,
+	CameraPermissionView,
+	ChoiceRow,
+	DocumentCameraView,
+	DocumentSlot,
+	DocumentStatusHero,
+	DocIllustration,
+	InfoRow,
+	SegmentedControl,
+	StepSection,
+} from "@/components/DocumentKit";
 
 import { useDataContext } from "@/context/DataContext";
 import { SUBMIT_SOCIAL_SECURITY_DOCUMENT } from "@/utils/activityEvents";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
-import { CameraView, useCameraPermissions } from "expo-camera";
+import { useCameraPermissions } from "expo-camera";
 import CropPreview from "@/components/CropPreview";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const DOCUMENTS_BUCKET = "social-security-documents";
+
+/** Textes du bandeau de statut. */
+const STATUS_TEXTS = {
+	verified: {
+		title: "Document vérifié",
+		description:
+			"Votre justificatif de sécurité sociale a été validé par l'équipe WeSafe.",
+	},
+	pending: {
+		title: "Vérification en cours",
+		description:
+			"Notre équipe vérifie votre document. Vous pouvez suivre son statut ici.",
+	},
+	rejected: {
+		title: "Document refusé",
+		description:
+			"Votre document n'a pas pu être validé. Envoyez une nouvelle photo, nette et lisible.",
+	},
+};
+
+const docLabel = (type) =>
+	type === "carte_vitale"
+		? "Carte Vitale"
+		: "Attestation de sécurité sociale";
 
 export default function SocialSecurityDocumentVerification({ navigation }) {
 	const { user, userProfile, accessToken, loadUserData } = useAuth();
@@ -234,597 +256,293 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 	/* UI                 */
 	/* ------------------ */
 
-	const getStatusBadge = () => {
-		const statusConfig = {
-			verified: {
-				action: "success",
-				icon: CheckCircle,
-				label: "Vérifié",
-			},
-			pending: {
-				action: "warning",
-				icon: Clock,
-				label: "En attente",
-			},
-			rejected: {
-				action: "error",
-				icon: AlertCircle,
-				label: "Rejeté",
-			},
-		};
-
-		const config = statusConfig[uploadedStatus] || statusConfig.pending;
-
-		return (
-			<Badge size='md' variant='solid' action={config.action}>
-				<BadgeIcon as={config.icon} />
-				<BadgeText className='ml-1'>{config.label}</BadgeText>
-			</Badge>
-		);
-	};
-
-	const getDocumentLabel = (type) => {
-		return type === "carte_vitale"
-			? "Carte Vitale"
-			: "Attestation Sécu Sociale";
-	};
+	const palette = isDark ? Colors.dark : Colors.light;
+	const ssnDigits = socialSecurityNumber.replace(/\D/g, "").length;
+	const ssnComplete = ssnDigits === 15;
 
 	return (
 		<>
 			<KeyboardAvoidingView
-				style={{ flex: 1 }}
+				style={{ flex: 1, backgroundColor: palette.background }}
 				behavior={Platform.OS === "ios" ? "padding" : "height"}>
 				<ScrollView
 					ref={scrollViewRef}
-					style={{
-						flex: 1,
-						backgroundColor: isDark
-							? Colors.dark.background
-							: Colors.light.background,
-					}}
+					style={{ flex: 1 }}
 					keyboardShouldPersistTaps='handled'
-					showsVerticalScrollIndicator={false}>
-					<Box style={{ padding: 20, paddingBottom: 40 }}>
-						<VStack space='2xl'>
-							{/* Header */}
-							<VStack space='md'>
-								<Heading
-									size='2xl'
-									style={{
-										color: isDark
-											? Colors.dark.text
-											: Colors.light.text,
-									}}>
-									Sécurité Sociale
-								</Heading>
-								<Text
-									size='md'
-									style={{
-										color: isDark
-											? Colors.dark.muted
-											: Colors.light.muted,
-									}}>
-									Téléchargez votre Carte Vitale ou une
-									attestation de Sécurité Sociale
-								</Text>
-							</VStack>
+					contentContainerStyle={{
+						paddingHorizontal: 20,
+						paddingTop: 16,
+						paddingBottom: 32,
+					}}>
+					<Animated.View
+						entering={FadeIn.duration(200)}
+						style={{ gap: 28 }}>
+						{/* === Statut ou introduction === */}
+						{uploadedStatus ? (
+							<DocumentStatusHero
+								palette={palette}
+								status={uploadedStatus}
+								texts={STATUS_TEXTS}
+							/>
+						) : (
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+									marginHorizontal: 4,
+								}}>
+								Ajoutez votre carte Vitale ou une attestation de
+								sécurité sociale, avec votre numéro, pour
+								compléter votre dossier.
+							</Text>
+						)}
 
-							{/* Status Card */}
-							{uploadedStatus && (
-								<Card
-									style={{
-										padding: 20,
-										backgroundColor: isDark
-											? Colors.dark.cardBackground
-											: Colors.light.cardBackground,
-										borderRadius: 12,
-										shadowColor: "#000",
-										shadowOffset: { width: 0, height: 2 },
-										shadowOpacity: 0.05,
-										shadowRadius: 8,
-										elevation: 2,
-									}}>
-									<VStack space='md'>
-										<HStack
-											style={{
-												justifyContent: "space-between",
-												alignItems: "center",
-											}}>
-											<Text
-												size='lg'
-												style={{
-													fontWeight: "600",
-													color: isDark
-														? Colors.dark.text
-														: Colors.light.text,
-												}}>
-												Document actuel
-											</Text>
-											{getStatusBadge()}
-										</HStack>
+						{/* === Document envoyé === */}
+						{uploadedStatus && (
+							<FormSection
+								palette={palette}
+								title='Document envoyé'>
+								<InfoRow
+									palette={palette}
+									label='Type'
+									value={docLabel(uploadedType)}
+									last={!userProfile?.social_security_number}
+								/>
+								{userProfile?.social_security_number && (
+									<InfoRow
+										palette={palette}
+										label='Numéro'
+										value={formatSSN(
+											userProfile.social_security_number,
+										)}
+										last
+									/>
+								)}
+							</FormSection>
+						)}
 
-										<Divider />
+						{/* === Choix du document === */}
+						{!documentType && uploadedStatus !== "verified" && (
+							<FormSection
+								palette={palette}
+								title={
+									uploadedStatus
+										? "Envoyer un nouveau document"
+										: "Type de document"
+								}>
+								<ChoiceRow
+									palette={palette}
+									icon={CreditCard}
+									title='Carte Vitale'
+									subtitle="Carte d'assurance maladie"
+									onPress={() =>
+										setDocumentType("carte_vitale")
+									}
+								/>
+								<ChoiceRow
+									palette={palette}
+									icon={FileText}
+									title='Attestation de sécurité sociale'
+									subtitle="Attestation de droits à l'Assurance maladie"
+									onPress={() =>
+										setDocumentType(
+											"social_security_certificate",
+										)
+									}
+									last
+								/>
+							</FormSection>
+						)}
 
-										<VStack space='sm'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={
-														uploadedType ===
-														"carte_vitale"
-															? CreditCard
-															: FileText
-													}
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.muted
-															: Colors.light
-																	.muted,
-													}}
-												/>
-												<Text
-													style={{
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													{getDocumentLabel(
-														uploadedType,
-													)}
-												</Text>
-											</HStack>
-											{userProfile?.social_security_number && (
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Shield}
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}
-													/>
-													<Text
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														N°{" "}
-														{formatSSN(
-															userProfile.social_security_number,
-														)}
-													</Text>
-												</HStack>
-											)}
-										</VStack>
-									</VStack>
-								</Card>
-							)}
-							{/* Document Type Selection */}
-							{!documentType && uploadedStatus !== "verified" && (
-								<VStack space='lg'>
-									<Text
-										size='lg'
-										style={{
-											fontWeight: "600",
-											color: isDark
-												? Colors.dark.text
-												: Colors.light.text,
-										}}>
-										Choisissez votre document
-									</Text>
+						{/* === Formulaire === */}
+						{documentType && (
+							<>
+								{/* Type : contrôle segmenté (même effet que la liste de choix) */}
+								<SegmentedControl
+									palette={palette}
+									value={documentType}
+									onChange={(key) => setDocumentType(key)}
+									options={[
+										{
+											key: "carte_vitale",
+											label: "Carte Vitale",
+										},
+										{
+											key: "social_security_certificate",
+											label: "Attestation",
+										},
+									]}
+								/>
 
-									<TouchableOpacity
-										onPress={() =>
-											setDocumentType("carte_vitale")
+								{/* Étape 1 : photo */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}>
+									<StepSection
+										palette={palette}
+										step={1}
+										title={
+											documentType === "carte_vitale"
+												? "Photo de la carte"
+												: "Photo de l'attestation"
 										}
-										activeOpacity={0.7}>
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 2,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<HStack
-												space='md'
-												style={{
-													alignItems: "center",
-												}}>
-												<Box
-													style={{
-														width: 48,
-														height: 48,
-														borderRadius: 24,
-														backgroundColor: isDark
-															? Colors.dark
-																	.success20
-															: Colors.light
-																	.success20,
-														justifyContent:
-															"center",
-														alignItems: "center",
-													}}>
-													<Icon
-														as={CreditCard}
-														size='xl'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.success
-																: Colors.light
-																		.success,
-														}}
-													/>
-												</Box>
-												<VStack
-													style={{ flex: 1 }}
-													space='xs'>
-													<Text
-														size='lg'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Carte Vitale
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Carte d'assurance
-														maladie française
-													</Text>
-												</VStack>
-											</HStack>
-										</Card>
-									</TouchableOpacity>
-
-									<TouchableOpacity
-										onPress={() =>
-											setDocumentType(
-												"social_security_certificate",
-											)
-										}
-										activeOpacity={0.7}>
-										<Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 2,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<HStack
-												space='md'
-												style={{
-													alignItems: "center",
-												}}>
-												<Box
-													style={{
-														width: 48,
-														height: 48,
-														borderRadius: 24,
-														backgroundColor: isDark
-															? Colors.dark.tint20
-															: Colors.light
-																	.tint20,
-														justifyContent:
-															"center",
-														alignItems: "center",
-													}}>
-													<Icon
-														as={FileText}
-														size='xl'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-												</Box>
-												<VStack
-													style={{ flex: 1 }}
-													space='xs'>
-													<Text
-														size='lg'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Attestation de Sécurité
-														Sociale
-													</Text>
-													<Text
-														size='sm'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.muted
-																: Colors.light
-																		.muted,
-														}}>
-														Document officiel
-														d'attestation
-													</Text>
-												</VStack>
-											</HStack>
-										</Card>
-									</TouchableOpacity>
-								</VStack>
-							)}
-
-							{documentType && (
-								<VStack space='xl'>
-									{/* Document Type Header */}
-									<Card
-										style={{
-											padding: 16,
-											backgroundColor: isDark
-												? Colors.dark.success20
-												: Colors.light.success20,
-											borderRadius: 12,
-										}}>
-										<HStack
-											style={{
-												justifyContent: "space-between",
-												alignItems: "center",
-											}}>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={
+										done={!!documentImage}
+										footer={
+											<FieldNote palette={palette}>
+												{documentType === "carte_vitale"
+													? "Face avec votre numéro, nette et sans reflet."
+													: "Page entière, à plat, bien éclairée et lisible."}
+											</FieldNote>
+										}>
+										<DocumentSlot
+											palette={palette}
+											label={docLabel(documentType)}
+											image={documentImage}
+											aspectRatio={frameRatio}
+											placeholder={
+												<DocIllustration
+													palette={palette}
+													variant={
 														documentType ===
 														"carte_vitale"
-															? CreditCard
-															: FileText
+															? "vitale"
+															: "certificate"
 													}
-													size='lg'
-													style={{
-														color: isDark
-															? Colors.dark
-																	.success
-															: Colors.light
-																	.success,
-													}}
-												/>
-												<Text
-													size='lg'
-													style={{
-														fontWeight: "600",
-														color: isDark
-															? Colors.dark
-																	.success
-															: Colors.light
-																	.success,
-													}}>
-													{getDocumentLabel(
-														documentType,
-													)}
-												</Text>
-											</HStack>
-											<Button
-												variant='outline'
-												size='sm'
-												onPress={() =>
-													setDocumentType(null)
-												}>
-												<ButtonIcon as={X} />
-												<ButtonText>Changer</ButtonText>
-											</Button>
-										</HStack>
-									</Card>
-
-									{/* Upload Block */}
-									<UploadBlock
-										label='Document'
-										image={documentImage}
-										onPick={pickImage}
-										onCamera={() => {
-											setPickSource("camera");
-											setRawPhoto(null);
-											setShowCameraSheet(true);
-										}}
-										onRemove={() => setDocumentImage(null)}
-										isDark={isDark}
-									/>
-
-									{/* SSN Input */}
-									<Card
-										onLayout={(e) =>
-											setSsnInputY(e.nativeEvent.layout.y)
-										}
-										style={{
-											padding: 20,
-											backgroundColor: isDark
-												? Colors.dark.cardBackground
-												: Colors.light.cardBackground,
-											borderRadius: 12,
-											shadowColor: "#000",
-											shadowOffset: {
-												width: 0,
-												height: 2,
-											},
-											shadowOpacity: 0.05,
-											shadowRadius: 8,
-											elevation: 2,
-										}}>
-										<VStack space='md'>
-											<HStack
-												space='sm'
-												style={{
-													alignItems: "center",
-												}}>
-												<Icon
-													as={Shield}
-													size='md'
-													style={{
-														color: isDark
-															? Colors.dark.tint
-															: Colors.light.tint,
-													}}
-												/>
-												<Text
-													size='md'
-													style={{
-														fontWeight: "600",
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-													}}>
-													Numéro de sécurité sociale
-												</Text>
-											</HStack>
-											<Input
-												variant='outline'
-												size='md'
-												style={{
-													backgroundColor: isDark
-														? Colors.dark
-																.cardBackground
-														: Colors.light
-																.cardBackground,
-													borderColor: ssnError
-														? isDark
-															? Colors.dark.danger
-															: Colors.light
-																	.danger
-														: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-												}}>
-												<InputField
-													placeholder='1 23 45 67 890 123 45'
-													value={socialSecurityNumber}
-													onChangeText={
-														handleSSNChange
+													caption={
+														documentType ===
+														"carte_vitale"
+															? "Face avec la puce et votre numéro"
+															: "Attestation de droits, en entier"
 													}
-													keyboardType='number-pad'
-													maxLength={21}
-													onFocus={() => {
-														setTimeout(() => {
-															scrollViewRef.current?.scrollTo(
-																{
-																	y:
-																		ssnInputY -
-																		20,
-																	animated: true,
-																},
-															);
-														}, 150);
-													}}
-													style={{
-														color: isDark
-															? Colors.dark.text
-															: Colors.light.text,
-														letterSpacing: 1,
-													}}
 												/>
-											</Input>
-											{ssnError && (
-												<Text
-													size='sm'
-													style={{
-														color: isDark
-															? Colors.dark.danger
-															: Colors.light
-																	.danger,
-													}}>
+											}
+											onPick={pickImage}
+											onCamera={() => {
+												setPickSource("camera");
+												setRawPhoto(null);
+												setShowCameraSheet(true);
+											}}
+											onRemove={() =>
+												setDocumentImage(null)
+											}
+										/>
+									</StepSection>
+								</Animated.View>
+
+								{/* Étape 2 : numéro */}
+								<Animated.View
+									layout={LinearTransition.duration(250)}
+									onLayout={(e) =>
+										setSsnInputY(e.nativeEvent.layout.y)
+									}>
+									<StepSection
+										palette={palette}
+										step={2}
+										title='Numéro de sécurité sociale'
+										done={ssnComplete}
+										footer={
+											ssnError ? (
+												<FieldNote
+													palette={palette}
+													tone='danger'
+													icon={AlertCircle}>
 													{ssnError}
+												</FieldNote>
+											) : (
+												<FieldNote palette={palette}>
+													Les 15 chiffres indiqués sur
+													votre carte Vitale ou votre
+													attestation, clé comprise.
+												</FieldNote>
+											)
+										}>
+										<View
+											style={{
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 8,
+												paddingHorizontal: 16,
+											}}>
+											<RowInput
+												palette={palette}
+												placeholder='1 23 45 67 890 123 45'
+												value={socialSecurityNumber}
+												onChangeText={handleSSNChange}
+												keyboardType='number-pad'
+												maxLength={21}
+												accessibilityLabel='Numéro de sécurité sociale'
+												accessibilityHint={`${ssnDigits} chiffres sur 15`}
+												onFocus={() => {
+													setTimeout(() => {
+														scrollViewRef.current?.scrollTo(
+															{
+																y:
+																	ssnInputY -
+																	20,
+																animated: true,
+															},
+														);
+													}, 150);
+												}}
+												style={{
+													fontFamily:
+														"Inter_500Medium",
+													fontVariant: [
+														"tabular-nums",
+													],
+													letterSpacing: 1,
+													color: ssnError
+														? palette.danger
+														: palette.text,
+												}}
+											/>
+											{ssnComplete ? (
+												<Animated.View
+													entering={ZoomIn.duration(
+														180,
+													)}>
+													<CircleCheck
+														size={20}
+														color={palette.success}
+														strokeWidth={2.25}
+													/>
+												</Animated.View>
+											) : (
+												<Text
+													style={{
+														fontSize: 13,
+														fontVariant: [
+															"tabular-nums",
+														],
+														color: palette.muted,
+													}}>
+													{ssnDigits}/15
 												</Text>
 											)}
-										</VStack>
-									</Card>
-
-									{/* Submit Button */}
-									<Button
-										size='lg'
-										isDisabled={!documentImage}
-										onPress={handleSubmit}
-										style={{
-											borderRadius: 12,
-											backgroundColor: documentImage
-												? isDark
-													? Colors.dark.success
-													: Colors.light.success
-												: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-										}}>
-										<ButtonIcon as={Upload} />
-										<ButtonText
-											style={{
-												fontSize: 16,
-												fontWeight: "600",
-											}}>
-											Soumettre le document
-										</ButtonText>
-									</Button>
-
-									{!documentImage && (
-										<Text
-											size='sm'
-											style={{
-												color: isDark
-													? Colors.dark.muted
-													: Colors.light.muted,
-												textAlign: "center",
-											}}>
-											Veuillez ajouter une photo du
-											document
-										</Text>
-									)}
-								</VStack>
-							)}
-						</VStack>
-					</Box>
+										</View>
+									</StepSection>
+								</Animated.View>
+							</>
+						)}
+					</Animated.View>
 				</ScrollView>
+
+				{documentType && (
+					<BottomActionBar
+						palette={palette}
+						note={
+							!documentImage
+								? "Ajoutez une photo du document."
+								: null
+						}
+						label='Envoyer le document'
+						disabled={!documentImage}
+						onPress={handleSubmit}
+					/>
+				)}
 			</KeyboardAvoidingView>
 
-			{/* Camera / Crop Modal */}
+			{/* Caméra / recadrage */}
 			<Modal
 				visible={showCameraSheet}
 				animationType='slide'
@@ -833,7 +551,7 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 					setRawPhoto(null);
 					setShowCameraSheet(false);
 				}}>
-				<Box style={StyleSheet.absoluteFill}>
+				<View style={StyleSheet.absoluteFill}>
 					{rawPhoto ? (
 						<CropPreview
 							uri={rawPhoto.uri}
@@ -841,7 +559,7 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 							naturalHeight={rawPhoto.height}
 							screenWidth={screenWidth}
 							frameRatio={frameRatio}
-							tint={isDark ? Colors.dark.tint : Colors.light.tint}
+							tint={palette.tint}
 							onConfirm={(result) => {
 								setDocumentImage(result);
 								setRawPhoto(null);
@@ -860,315 +578,28 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 							}}
 						/>
 					) : cameraPermission?.granted ? (
-						<Box style={{ flex: 1, backgroundColor: "#000" }}>
-							{/* Fermer */}
-							<TouchableOpacity
-								onPress={() => setShowCameraSheet(false)}
-								style={{
-									position: "absolute",
-									top: 56,
-									right: 16,
-									zIndex: 10,
-									backgroundColor: "rgba(0,0,0,0.5)",
-									borderRadius: 20,
-									padding: 8,
-								}}>
-								<Icon
-									as={X}
-									size='xl'
-									style={{ color: "#fff" }}
-								/>
-							</TouchableOpacity>
-							<CameraView
-								ref={cameraRef}
-								style={{ flex: 1 }}
-								facing={facing}
-							/>
-							{/* Cadre guide */}
-							{(() => {
-								const fw = Math.round(screenWidth * 0.92);
-								const fh = Math.round(fw / frameRatio);
-								return (
-									<View
-										style={{
-											...StyleSheet.absoluteFillObject,
-											zIndex: 5,
-										}}
-										pointerEvents='none'>
-										<View
-											style={{
-												flex: 1,
-												backgroundColor:
-													"rgba(0,0,0,0.58)",
-											}}
-										/>
-										<View
-											style={{
-												flexDirection: "row",
-												height: fh,
-											}}>
-											<View
-												style={{
-													flex: 1,
-													backgroundColor:
-														"rgba(0,0,0,0.58)",
-												}}
-											/>
-											<View
-												style={{
-													width: fw,
-													height: fh,
-													borderWidth: 2,
-													borderColor:
-														"rgba(255,255,255,0.9)",
-													borderRadius: 10,
-												}}
-											/>
-											<View
-												style={{
-													flex: 1,
-													backgroundColor:
-														"rgba(0,0,0,0.58)",
-												}}
-											/>
-										</View>
-										<View
-											style={{
-												alignItems: "center",
-												paddingVertical: 10,
-												backgroundColor:
-													"rgba(0,0,0,0.58)",
-											}}>
-											<Text
-												style={{
-													color: "rgba(255,255,255,0.75)",
-													fontSize: 12,
-													textAlign: "center",
-												}}>
-												{documentType === "carte_vitale"
-													? "Placez la carte horizontalement dans le cadre"
-													: "Placez l'attestation verticalement dans le cadre"}
-											</Text>
-										</View>
-										<View
-											style={{
-												flex: 2,
-												backgroundColor:
-													"rgba(0,0,0,0.58)",
-											}}
-										/>
-									</View>
-								);
-							})()}
-							<Box
-								style={{
-									padding: 20,
-									paddingBottom: 40,
-									backgroundColor: "#000",
-									zIndex: 10,
-								}}>
-								<Button
-									onPress={captureDocument}
-									style={{
-										backgroundColor: isDark
-											? Colors.dark.tint
-											: Colors.light.tint,
-										borderRadius: 12,
-										height: 52,
-									}}>
-									<ButtonIcon
-										as={Camera}
-										style={{ color: "#ffffff" }}
-									/>
-									<ButtonText
-										style={{
-											color: "#ffffff",
-											fontWeight: "700",
-											fontSize: 16,
-										}}>
-										Prendre une photo
-									</ButtonText>
-								</Button>
-							</Box>
-						</Box>
+						<DocumentCameraView
+							cameraRef={cameraRef}
+							facing={facing}
+							frameRatio={frameRatio}
+							hint={
+								documentType === "carte_vitale"
+									? "Placez la carte à plat, dans le cadre"
+									: "Placez l'attestation à plat, dans le cadre"
+							}
+							onCapture={captureDocument}
+							onClose={() => setShowCameraSheet(false)}
+						/>
 					) : (
-						<Box
-							style={{
-								flex: 1,
-								backgroundColor: "#000",
-								justifyContent: "center",
-								alignItems: "center",
-								padding: 24,
-							}}>
-							<Text
-								style={{
-									color: "#ffffff",
-									textAlign: "center",
-									fontSize: 15,
-									marginBottom: 20,
-								}}>
-								L'accès à la caméra est requis pour prendre une
-								photo.
-							</Text>
-							<Button
-								onPress={requestCameraPermission}
-								style={{
-									backgroundColor: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									borderRadius: 10,
-								}}>
-								<ButtonText>Autoriser la caméra</ButtonText>
-							</Button>
-						</Box>
+						<CameraPermissionView
+							palette={palette}
+							message="L'accès à la caméra est nécessaire pour photographier votre document."
+							onRequest={requestCameraPermission}
+							onClose={() => setShowCameraSheet(false)}
+						/>
 					)}
-				</Box>
+				</View>
 			</Modal>
 		</>
-	);
-}
-
-/* ------------------ */
-/* Upload block       */
-/* ------------------ */
-
-function UploadBlock({ label, image, onPick, onCamera, onRemove, isDark }) {
-	return (
-		<Card
-			style={{
-				padding: 20,
-				backgroundColor: isDark
-					? Colors.dark.cardBackground
-					: Colors.light.cardBackground,
-				borderRadius: 12,
-				borderWidth: 2,
-				borderColor: image
-					? isDark
-						? Colors.dark.success
-						: Colors.light.success
-					: isDark
-						? Colors.dark.border
-						: Colors.light.border,
-				borderStyle: image ? "solid" : "dashed",
-			}}>
-			<VStack space='md'>
-				<HStack
-					style={{
-						justifyContent: "space-between",
-						alignItems: "center",
-					}}>
-					<Text
-						size='md'
-						style={{
-							fontWeight: "600",
-							color: isDark
-								? Colors.dark.text
-								: Colors.light.text,
-						}}>
-						{label}
-					</Text>
-					{image && (
-						<TouchableOpacity onPress={onRemove}>
-							<Box
-								style={{
-									width: 32,
-									height: 32,
-									borderRadius: 16,
-									backgroundColor: isDark
-										? Colors.dark.danger20
-										: Colors.light.danger20,
-									justifyContent: "center",
-									alignItems: "center",
-								}}>
-								<Icon
-									as={X}
-									size='sm'
-									style={{
-										color: isDark
-											? Colors.dark.danger
-											: Colors.light.danger,
-									}}
-								/>
-							</Box>
-						</TouchableOpacity>
-					)}
-				</HStack>
-
-				{image ? (
-					<Box
-						style={{
-							borderRadius: 8,
-							overflow: "hidden",
-							backgroundColor: isDark
-								? Colors.dark.elevated
-								: Colors.light.elevated,
-						}}>
-						<Image
-							source={{ uri: image.uri }}
-							alt={label}
-							style={{
-								width: "100%",
-								height: 200,
-								borderRadius: 8,
-							}}
-							resizeMode='cover'
-						/>
-					</Box>
-				) : (
-					<Box
-						style={{
-							height: 140,
-							borderRadius: 8,
-							backgroundColor: isDark
-								? Colors.dark.background
-								: Colors.light.background,
-							justifyContent: "center",
-							alignItems: "center",
-						}}>
-						<Icon
-							as={ImageIcon}
-							size='xl'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-							}}
-						/>
-						<Text
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.muted
-									: Colors.light.muted,
-								marginTop: 8,
-							}}>
-							Aucun fichier sélectionné
-						</Text>
-					</Box>
-				)}
-
-				<HStack space='sm'>
-					<Button
-						variant='outline'
-						style={{ flex: 1, borderRadius: 8 }}
-						onPress={onPick}>
-						<ButtonIcon as={ImageIcon} />
-						<ButtonText>Galerie</ButtonText>
-					</Button>
-					<Button
-						style={{
-							flex: 1,
-							borderRadius: 8,
-							backgroundColor: isDark
-								? Colors.dark.success
-								: Colors.light.success,
-						}}
-						onPress={onCamera}>
-						<ButtonIcon as={Camera} />
-						<ButtonText>Caméra</ButtonText>
-					</Button>
-				</HStack>
-			</VStack>
-		</Card>
 	);
 }

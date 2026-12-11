@@ -1,50 +1,100 @@
+/**
+ * Photo de profil du candidat, au style de l'app Contacts : avatar rond
+ * (initiales si pas de photo), pastille appareil photo, voile de chargement
+ * pendant l'envoi, et feuille de choix de la source.
+ */
 import React, { useState, useEffect } from "react";
 import Constants from "expo-constants";
 import { useRouter } from "expo-router";
 import axios from "axios";
-import { Image } from "react-native";
+import { ActivityIndicator, Image, Pressable, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import * as ImagePicker from "expo-image-picker";
 import * as DocumentPicker from "expo-document-picker";
 import * as ImageManipulator from "expo-image-manipulator";
-import { Button, ButtonText, ButtonIcon } from "@/components/ui/button";
-import { HStack } from "@/components/ui/hstack";
-import { VStack } from "@/components/ui/vstack";
-import { Pressable } from "@/components/ui/pressable";
-import { Spinner } from "@/components/ui/spinner";
-import { Center } from "@/components/ui/center";
-import { Icon } from "@/components/ui/icon";
-import { Heading } from "@/components/ui/heading";
+import { Text } from "@/components/ui/text";
 import {
 	Actionsheet,
 	ActionsheetContent,
 	ActionsheetDragIndicator,
 	ActionsheetDragIndicatorWrapper,
 	ActionsheetBackdrop,
-	ActionsheetItem,
-	ActionsheetItemText,
 } from "@/components/ui/actionsheet";
+import PressableScale from "@/components/PressableScale";
+import { FieldNote, Hairline, groupCard } from "@/components/FormKit";
 
 import { useDataContext } from "@/context/DataContext";
 import { useAuth } from "@/context/AuthContext";
 import { useImage } from "@/context/ImageContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
-import {
-	Camera,
-	User,
-	SquarePen,
-	Plus,
-	Images,
-	UserPlus,
-	Pen,
-	FileText,
-} from "lucide-react-native";
-import { height } from "dom-helpers";
+import { Camera, User, Images, FileText, X } from "lucide-react-native";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "avatars";
 const STORAGE_URL = `${SUPABASE_URL}/storage/v1/object/public/${BUCKET_NAME}`;
+
+const AVATAR_SIZE = 112;
+const BADGE_SIZE = 34;
+
+/** Initiales prénom + nom (ex. « KB »), vide si aucun nom. */
+const getInitials = (profile) =>
+	[profile?.firstname, profile?.lastname]
+		.map((part) => (part || "").trim().charAt(0))
+		.join("")
+		.toUpperCase();
+
+/** Ligne de la feuille : pastille d'icône, titre, sous-titre. */
+const SourceRow = ({ palette, icon: IconCmp, title, subtitle, onPress }) => (
+	<Pressable
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={title}
+		style={({ pressed }) => ({
+			backgroundColor: pressed ? palette.muted20 : "transparent",
+		})}>
+		<View
+			style={{
+				flexDirection: "row",
+				alignItems: "center",
+				gap: 12,
+				minHeight: 60,
+				paddingHorizontal: 16,
+				paddingVertical: 10,
+			}}>
+			<View
+				style={{
+					width: 36,
+					height: 36,
+					borderRadius: 8,
+					alignItems: "center",
+					justifyContent: "center",
+					backgroundColor: palette.tint20,
+				}}>
+				<IconCmp size={18} color={palette.tint} />
+			</View>
+			<View style={{ flex: 1 }}>
+				<Text
+					style={{
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.text,
+					}}>
+					{title}
+				</Text>
+				<Text
+					style={{
+						fontSize: 13,
+						lineHeight: 18,
+						color: palette.muted,
+					}}>
+					{subtitle}
+				</Text>
+			</View>
+		</View>
+	</Pressable>
+);
 
 const AvatarUploader = ({ image, onUpload }) => {
 	const { user, userProfile, accessToken, loadUserData } = useAuth();
@@ -169,190 +219,200 @@ const AvatarUploader = ({ image, onUpload }) => {
 		}
 	};
 
+	const palette = isDark ? Colors.dark : Colors.light;
+	const insets = useSafeAreaInsets();
+	const initials = getInitials(userProfile);
+	const photoUri = localPreview
+		? localPreview
+		: avatarUrl
+			? `${avatarUrl}?v=${cacheKey}`
+			: null;
+
 	return (
 		<>
-			<Pressable
+			<PressableScale
 				onPress={() => setShowActionsheet(true)}
-				style={{
-					width: "100%",
-					height: "100%",
-					position: "absolute",
-					top: 0,
-				}}>
-				<Center>
-					<VStack space='lg' alignItems='center'>
-						{loading ? (
-							<Spinner size='large' />
-						) : (
-							<>
-								<VStack
-									style={{
-										width: 120,
-										height: 120,
-										alignItems: "center",
-										justifyContent: "center",
-										borderRadius: 15,
-										overflow: "hidden",
-										backgroundColor:
-											localPreview || avatarUrl
-												? "transparent"
-												: "#f3f4f6",
-									}}>
-									{localPreview || avatarUrl ? (
-										<Image
-											key={`avatar-${cacheKey}`}
-											source={{
-												uri: localPreview
-													? localPreview
-													: `${avatarUrl}?v=${cacheKey}`,
-											}}
-											style={{
-												width: 120,
-												height: 120,
-											}}
-											resizeMode='cover'
-										/>
-									) : (
-										<Camera color='lightgrey' size={48} />
-									)}
-								</VStack>
-							</>
-						)}
-					</VStack>
-				</Center>
-			</Pressable>
-			<Button
-				onPress={() => setShowActionsheet(true)}
-				size='md'
-				className='rounded-full p-2'
-				style={{
-					position: "absolute",
-					bottom: -8,
-					right: -8,
-					backgroundColor: "#2563eb",
-					shadowColor: "#000",
-					shadowOffset: { width: 0, height: 2 },
-					shadowOpacity: 0.25,
-					shadowRadius: 3.84,
-					elevation: 5,
-					height: 32,
-					width: 32,
-					justifyContent: "center",
-					alignItems: "center",
-					borderRadius: 16,
-				}}>
-				<ButtonIcon as={Pen} size={16} color='#ffffff' />
-			</Button>
+				pressedScale={0.95}
+				accessibilityRole='button'
+				accessibilityLabel={
+					photoUri
+						? "Modifier la photo de profil"
+						: "Ajouter une photo de profil"
+				}
+				accessibilityState={{ busy: loading }}
+				style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}>
+				<View
+					style={{
+						width: AVATAR_SIZE,
+						height: AVATAR_SIZE,
+						borderRadius: AVATAR_SIZE / 2,
+						overflow: "hidden",
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.tint20,
+					}}>
+					{photoUri ? (
+						<Image
+							key={`avatar-${cacheKey}`}
+							source={{ uri: photoUri }}
+							style={{ width: AVATAR_SIZE, height: AVATAR_SIZE }}
+							resizeMode='cover'
+						/>
+					) : initials ? (
+						<Text
+							style={{
+								fontSize: 40,
+								lineHeight: 48,
+								letterSpacing: -0.5,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.tint,
+							}}>
+							{initials}
+						</Text>
+					) : (
+						<User size={48} color={palette.tint} />
+					)}
+
+					{/* Voile pendant l'envoi : la nouvelle photo reste visible dessous */}
+					{loading && (
+						<View
+							style={{
+								position: "absolute",
+								top: 0,
+								left: 0,
+								right: 0,
+								bottom: 0,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: "rgba(0,0,0,0.45)",
+							}}>
+							<ActivityIndicator color='#FFFFFF' />
+						</View>
+					)}
+				</View>
+
+				{/* Pastille appareil photo, détourée par un anneau couleur du fond */}
+				<View
+					style={{
+						position: "absolute",
+						right: 0,
+						bottom: 0,
+						width: BADGE_SIZE,
+						height: BADGE_SIZE,
+						borderRadius: BADGE_SIZE / 2,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.tint,
+						borderWidth: 3,
+						borderColor: palette.background,
+					}}>
+					<Camera size={15} color='#FFFFFF' strokeWidth={2.25} />
+				</View>
+			</PressableScale>
 
 			<Actionsheet isOpen={showActionsheet} onClose={handleClose}>
 				<ActionsheetBackdrop />
 				<ActionsheetContent
 					style={{
-						backgroundColor: isDark
-							? Colors.dark.elevated
-							: Colors.light.cardBackground,
-						borderTopLeftRadius: 16,
-						borderTopRightRadius: 16,
+						padding: 0,
+						borderWidth: 0,
+						backgroundColor: palette.background,
 					}}>
 					<ActionsheetDragIndicatorWrapper>
-						<ActionsheetDragIndicator />
+						<ActionsheetDragIndicator
+							style={{ backgroundColor: palette.border }}
+						/>
 					</ActionsheetDragIndicatorWrapper>
 
-					<VStack style={{ width: "100%", padding: 20 }} space='md'>
-						<Heading
-							size='xl'
+					<View
+						style={{
+							width: "100%",
+							paddingHorizontal: 20,
+							paddingBottom: Math.max(insets.bottom, 16) + 8,
+							gap: 16,
+						}}>
+						{/* En-tête */}
+						<View
 							style={{
-								color: isDark
-									? Colors.dark.text
-									: Colors.light.text,
+								flexDirection: "row",
+								alignItems: "center",
+								justifyContent: "space-between",
+								paddingTop: 4,
 							}}>
-							Choisir une source
-						</Heading>
-
-						<ActionsheetItem
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.elevated
-									: Colors.light.cardBackground,
-							}}
-							onPress={() => {
-								router.push("/camera");
-								setShowActionsheet(false);
-							}}>
-							<Icon
-								as={Camera}
-								size='lg'
+							<Text
+								accessibilityRole='header'
 								style={{
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									marginRight: 12,
-								}}
-							/>
-							<ActionsheetItemText
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
+									fontSize: 22,
+									lineHeight: 28,
+									letterSpacing: -0.3,
+									fontFamily: "Inter_700Bold",
+									color: palette.text,
 								}}>
-								Prendre une photo
-							</ActionsheetItemText>
-						</ActionsheetItem>
-
-						<ActionsheetItem
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.elevated
-									: Colors.light.cardBackground,
-							}}
-							onPress={pickImage}>
-							<Icon
-								as={Images}
-								size='lg'
+								Photo de profil
+							</Text>
+							<PressableScale
+								onPress={handleClose}
+								pressedScale={0.9}
+								hitSlop={8}
+								accessibilityRole='button'
+								accessibilityLabel='Fermer'
 								style={{
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									marginRight: 12,
-								}}
-							/>
-							<ActionsheetItemText
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
+									width: 32,
+									height: 32,
+									borderRadius: 16,
+									alignItems: "center",
+									justifyContent: "center",
+									backgroundColor: palette.muted20,
 								}}>
-								Galerie photo
-							</ActionsheetItemText>
-						</ActionsheetItem>
+								<X size={18} color={palette.text} />
+							</PressableScale>
+						</View>
 
-						<ActionsheetItem
-							style={{
-								backgroundColor: isDark
-									? Colors.dark.elevated
-									: Colors.light.cardBackground,
-							}}
-							onPress={pickDocument}>
-							<Icon
-								as={FileText}
-								size='lg'
-								style={{
-									color: isDark
-										? Colors.dark.tint
-										: Colors.light.tint,
-									marginRight: 12,
-								}}
-							/>
-							<ActionsheetItemText
-								style={{
-									color: isDark
-										? Colors.dark.text
-										: Colors.light.text,
-								}}>
-								Fichiers
-							</ActionsheetItemText>
-						</ActionsheetItem>
-					</VStack>
+						{/* Sources */}
+						<View style={{ gap: 8 }}>
+							<View style={groupCard(palette)}>
+								<SourceRow
+									palette={palette}
+									icon={Camera}
+									title='Prendre une photo'
+									subtitle="Utilisez l'appareil photo"
+									onPress={() => {
+										router.push("/camera");
+										setShowActionsheet(false);
+									}}
+								/>
+								<Hairline
+									palette={palette}
+									inset={16 + 36 + 12}
+								/>
+								<SourceRow
+									palette={palette}
+									icon={Images}
+									title='Choisir dans la photothèque'
+									subtitle='Sélectionnez une photo existante'
+									onPress={pickImage}
+								/>
+								<Hairline
+									palette={palette}
+									inset={16 + 36 + 12}
+								/>
+								<SourceRow
+									palette={palette}
+									icon={FileText}
+									title='Choisir un fichier'
+									subtitle='Importez une image depuis Fichiers'
+									onPress={pickDocument}
+								/>
+							</View>
+							<View style={{ paddingHorizontal: 4 }}>
+								<FieldNote palette={palette}>
+									Une photo nette, de face et sur fond neutre
+									rassure les recruteurs. Elle est recadrée en
+									carré automatiquement.
+								</FieldNote>
+							</View>
+						</View>
+					</View>
 				</ActionsheetContent>
 			</Actionsheet>
 		</>
