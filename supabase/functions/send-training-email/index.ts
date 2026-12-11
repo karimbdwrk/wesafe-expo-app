@@ -98,9 +98,28 @@ const sendEmail = async (to: string, subject: string, html: string) => {
 	if (!res.ok) throw new Error(`Resend ${res.status} : ${await res.text()}`);
 };
 
+/**
+ * Le destinataire a-t-il coupé les emails (Paramètres > Notifications par
+ * e-mail) ? La préférence est dans profiles, companies ou training_centers
+ * selon le compte.
+ */
+const emailsDisabled = async (userId: string) => {
+	const rows = await Promise.all(
+		["profiles", "companies", "training_centers"].map((table) =>
+			supabase
+				.from(table)
+				.select("email_notifications")
+				.eq("id", userId)
+				.maybeSingle(),
+		),
+	);
+	return rows.some((r) => r.data?.email_notifications === false);
+};
+
 /** Email d'une notification de vérification / expiration. */
 const handleNotification = async (record: Record<string, unknown>) => {
 	if (!EMAIL_NOTIFICATION_TYPES.has(String(record.type))) return "ignored";
+	if (await emailsDisabled(String(record.recipient_id))) return "opted-out";
 	const { data, error } = await supabase.auth.admin.getUserById(
 		String(record.recipient_id),
 	);

@@ -1,5 +1,12 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { ScrollView, Platform, View, Pressable, Switch } from "react-native";
+import {
+	ScrollView,
+	Platform,
+	View,
+	Pressable,
+	Switch,
+	Share,
+} from "react-native";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { Text } from "@/components/ui/text";
@@ -19,6 +26,8 @@ import {
 	Moon,
 	Sun,
 	SunMoon,
+	Eye,
+	Share2,
 } from "lucide-react-native";
 import {
 	AlertDialog,
@@ -273,6 +282,15 @@ const Settings = () => {
 
 	const [notifications, setNotifications] = useState(true);
 	const [emailNotifications, setEmailNotifications] = useState(true);
+	const [isPublic, setIsPublic] = useState(false);
+	const isCandidate = role === "candidat";
+	// Table qui porte les préférences selon le type de compte
+	const prefsTable =
+		role === "pro"
+			? "companies"
+			: role === "center"
+				? "training_centers"
+				: "profiles";
 	const [twoFactor, setTwoFactor] = useState(false);
 	const [showDeleteDialog, setShowDeleteDialog] = useState(false);
 	const [isDeleting, setIsDeleting] = useState(false);
@@ -283,19 +301,23 @@ const Settings = () => {
 		try {
 			const { createSupabaseClient } = await import("@/lib/supabase");
 			const supabase = createSupabaseClient(accessToken);
-			const table = role === "pro" ? "companies" : "profiles";
 			const { data, error } = await supabase
-				.from(table)
-				.select("push_notifications, email_notifications")
+				.from(prefsTable)
+				.select(
+					isCandidate
+						? "push_notifications, email_notifications, is_public"
+						: "push_notifications, email_notifications",
+				)
 				.eq("id", user.id)
 				.single();
 			if (error || !data) return;
 			setNotifications(data.push_notifications ?? true);
 			setEmailNotifications(data.email_notifications ?? true);
+			if (isCandidate) setIsPublic(!!data.is_public);
 		} catch (e) {
 			console.error("loadNotifPrefs error:", e);
 		}
-	}, [user?.id, role, accessToken]);
+	}, [user?.id, prefsTable, isCandidate, accessToken]);
 
 	useEffect(() => {
 		loadNotifPrefs();
@@ -305,11 +327,36 @@ const Settings = () => {
 	const saveNotifPref = useCallback(
 		(field, value) => {
 			if (!user?.id) return;
-			const table = role === "pro" ? "companies" : "profiles";
-			update(table, user.id, { [field]: value });
+			update(prefsTable, user.id, { [field]: value });
 		},
-		[user?.id, role, update],
+		[user?.id, prefsTable, update],
 	);
+
+	// Profil public sur le site (wesafeapp.fr/profile/<id>)
+	const publicProfileUrl = `${
+		Constants.expoConfig?.extra?.WEBSITE_URL || "https://wesafeapp.fr"
+	}/profile/${user?.id}`;
+
+	const handlePublicToggle = async (value) => {
+		setIsPublic(value);
+		try {
+			await update("profiles", user.id, { is_public: value });
+			showToast(
+				value
+					? "Votre profil est maintenant public"
+					: "Votre profil n'est plus public",
+			);
+		} catch (e) {
+			setIsPublic(!value);
+		}
+	};
+
+	const handleSharePublicProfile = () => {
+		Share.share({
+			message: publicProfileUrl,
+			url: publicProfileUrl,
+		}).catch(() => {});
+	};
 
 	const handlePushToggle = (value) => {
 		setNotifications(value);
@@ -468,6 +515,44 @@ const Settings = () => {
 					}
 				/>
 			</FormSection>
+
+			{/* === Confidentialité (candidat) === */}
+			{isCandidate && (
+				<FormSection
+					palette={palette}
+					title='Confidentialité'
+					footer={
+						<FieldNote palette={palette}>
+							{isPublic
+								? "Tout le monde peut voir votre profil sur wesafeapp.fr via son lien : métier, ville, âge, documents vérifiés et expériences. Vos téléphone, e-mail et numéros de documents restent masqués."
+								: "Seuls les recruteurs et centres de formation avec qui vous êtes en relation voient votre profil."}
+						</FieldNote>
+					}>
+					<SettingRow
+						palette={palette}
+						icon={Eye}
+						title='Profil public sur le site'
+						last={!isPublic}
+						trailing={
+							<ThemedSwitch
+								palette={palette}
+								value={isPublic}
+								onValueChange={handlePublicToggle}
+								label='Profil public sur le site'
+							/>
+						}
+					/>
+					{isPublic && (
+						<SettingRow
+							palette={palette}
+							icon={Share2}
+							title='Partager mon profil'
+							onPress={handleSharePublicProfile}
+							last
+						/>
+					)}
+				</FormSection>
+			)}
 
 			{/* === Aide et support === */}
 			<FormSection palette={palette} title='Aide et support'>
