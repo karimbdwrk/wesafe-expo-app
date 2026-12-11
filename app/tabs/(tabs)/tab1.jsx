@@ -839,6 +839,9 @@ export default function Tab1() {
 		);
 	}
 
+	// Nouveau candidat sans document pro : formations en tête de l'accueil
+	const trainingsFirst = !!userProfile?.is_beginner || hasProDoc === false;
+
 	// Éléments du profil encore manquants (mêmes critères que l'écran Compte)
 	const profileMissing =
 		hasProDoc === null
@@ -1508,14 +1511,19 @@ export default function Tab1() {
 						{/* À faire : candidatures actives (masqué s'il n'y a rien) */}
 						<ApplicationsBlock />
 
-						{/* Formations : recyclages à prévoir + sessions près de chez soi */}
-						<TrainingsSuggestions />
+						{/* Nouveau candidat (débutant, ou aucune carte pro / diplôme /
+						    certification envoyé) : les formations d'abord.
+						    Sinon : offres, puis Last Minute, et formations en bas. */}
+						{trainingsFirst && <TrainingsSuggestions />}
+
+						{/* Offres suggérées (métiers + localisation) */}
+						<SuggestedJobs />
 
 						{/* Offres last minute suggérées */}
 						<LastMinuteJobs />
 
-						{/* Offres suggérées (métiers + localisation) */}
-						<SuggestedJobs />
+						{/* Formations : recyclages à prévoir + sessions près de chez soi */}
+						{!trainingsFirst && <TrainingsSuggestions />}
 
 
 						{/* Stats */}
