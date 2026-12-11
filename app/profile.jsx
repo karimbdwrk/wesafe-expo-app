@@ -300,7 +300,10 @@ const ProfileSkeleton = ({ palette }) => (
 );
 
 const ProfileScreen = () => {
-	const { accessToken, signOut, user } = useAuth();
+	const { accessToken, signOut, user, role } = useAuth();
+	// Répertoire de profils : entreprises uniquement (un centre ouvre ce profil
+	// depuis une réservation de formation)
+	const isPro = role === "pro";
 	const { getById, getAll, create, remove } = useDataContext();
 	const { isDark } = useTheme();
 	const { profile_id } = useLocalSearchParams();
@@ -384,7 +387,7 @@ const ProfileScreen = () => {
 	useFocusEffect(
 		useCallback(() => {
 			loadData();
-			user && profile_id && loadList();
+			user && profile_id && isPro && loadList();
 		}, []),
 	);
 
@@ -745,6 +748,7 @@ const ProfileScreen = () => {
 					</View>
 
 					{/* ── Coordonnées + répertoire ── */}
+					{profile.phone || profile.email || isPro ? (
 					<View>
 						<View style={groupCard(palette)}>
 							{profile.phone ? (
@@ -754,6 +758,7 @@ const ProfileScreen = () => {
 									label='Téléphone'
 									value={formatPhone(profile.phone)}
 									onPress={handleCall}
+									last={!isPro && !profile.email}
 								/>
 							) : null}
 							{profile.email ? (
@@ -763,8 +768,10 @@ const ProfileScreen = () => {
 									label='E-mail'
 									value={profile.email}
 									onPress={handleEmail}
+									last={!isPro}
 								/>
 							) : null}
+							{isPro ? (
 							<Row
 								palette={palette}
 								icon={isAdded ? UserCheck : UserPlus}
@@ -782,8 +789,10 @@ const ProfileScreen = () => {
 								onPress={handleToggle}
 								last
 							/>
+							) : null}
 						</View>
 					</View>
+					) : null}
 
 					{/* ── Informations ── */}
 					{hasInfo && (

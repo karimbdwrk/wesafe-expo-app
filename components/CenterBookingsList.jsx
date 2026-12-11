@@ -12,10 +12,10 @@ import {
 	ScrollView,
 	View,
 } from "react-native";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { CalendarDays, Inbox } from "lucide-react-native";
+import { CalendarDays, ChevronRight, Inbox } from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -65,6 +65,7 @@ const ActionButton = ({ palette, label, tone, filled, onPress, disabled }) => (
 
 export default function CenterBookingsList() {
 	const insets = useSafeAreaInsets();
+	const router = useRouter();
 	const { accessToken } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
@@ -82,7 +83,7 @@ export default function CenterBookingsList() {
 			const { data, error } = await createSupabaseClient(accessToken)
 				.from("training_bookings")
 				.select(
-					"id, status, cancelled_by, candidate_message, created_at, profiles(firstname, lastname, phone), training_sessions(id, start_date, end_date, capacity, seats_taken, trainings(id, title))",
+					"id, candidate_id, status, cancelled_by, candidate_message, created_at, profiles(firstname, lastname, phone), training_sessions(id, start_date, end_date, capacity, seats_taken, trainings(id, title))",
 				)
 				.order("created_at", { ascending: false });
 			if (error) throw error;
@@ -256,16 +257,40 @@ export default function CenterBookingsList() {
 										gap: 12,
 										alignItems: "flex-start",
 									}}>
-									<View style={{ flex: 1, gap: 2 }}>
-										<Text
+									{/* Profil du candidat, comme pour les candidatures aux offres */}
+									<PressableScale
+										onPress={() =>
+											router.push({
+												pathname: "/profile",
+												params: { profile_id: b.candidate_id },
+											})
+										}
+										disabled={!b.candidate_id}
+										accessibilityRole='button'
+										accessibilityLabel={`Voir le profil de ${name}`}
+										style={{ flex: 1, gap: 2 }}>
+										<View
 											style={{
-												fontSize: 17,
-												lineHeight: 22,
-												fontFamily: "Inter_600SemiBold",
-												color: palette.text,
+												flexDirection: "row",
+												alignItems: "center",
+												gap: 4,
 											}}>
-											{name}
-										</Text>
+											<Text
+												numberOfLines={1}
+												style={{
+													flexShrink: 1,
+													fontSize: 17,
+													lineHeight: 22,
+													fontFamily: "Inter_600SemiBold",
+													color: palette.text,
+												}}>
+												{name}
+											</Text>
+											<ChevronRight
+												size={16}
+												color={palette.muted}
+											/>
+										</View>
 										<Text
 											numberOfLines={1}
 											style={{
@@ -276,7 +301,7 @@ export default function CenterBookingsList() {
 											{session?.trainings?.title ||
 												"Formation"}
 										</Text>
-									</View>
+									</PressableScale>
 									{filter === "history" ? (
 										<View
 											style={{
