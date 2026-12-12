@@ -15,7 +15,13 @@ import {
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { CalendarDays, ChevronRight, Inbox } from "lucide-react-native";
+import {
+	CalendarDays,
+	ChevronRight,
+	Inbox,
+	Lock,
+	MessagesSquare,
+} from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -29,6 +35,7 @@ import {
 	formatSessionDates,
 } from "@/constants/trainingCatalog";
 import { createSupabaseClient } from "@/lib/supabase";
+import { centerHasMessaging } from "@/constants/centerPlans";
 
 const EMPTY = {
 	pending: "Aucune demande à traiter.",
@@ -63,10 +70,70 @@ const ActionButton = ({ palette, label, tone, filled, onPress, disabled }) => (
 	</PressableScale>
 );
 
+/** Bouton carré « Message » (cadenas si l'offre n'inclut pas la messagerie). */
+const MessageButton = ({ palette, locked, unread, onPress }) => (
+	<PressableScale
+		onPress={onPress}
+		accessibilityRole='button'
+		accessibilityLabel={
+			locked
+				? "Messagerie : offres Plus et Premium"
+				: unread
+					? `Messages, ${unread} non lu${unread > 1 ? "s" : ""}`
+					: "Messages"
+		}
+		pressedScale={0.92}>
+		<View
+			style={{
+				width: 44,
+				height: 38,
+				borderRadius: 10,
+				alignItems: "center",
+				justifyContent: "center",
+				backgroundColor: locked ? palette.muted20 : palette.tint20,
+			}}>
+			{locked ? (
+				<Lock size={16} color={palette.muted} />
+			) : (
+				<MessagesSquare size={18} color={palette.tint} />
+			)}
+			{unread ? (
+				<View
+					style={{
+						position: "absolute",
+						top: -5,
+						right: -5,
+						minWidth: 18,
+						height: 18,
+						paddingHorizontal: 5,
+						borderRadius: 9,
+						alignItems: "center",
+						justifyContent: "center",
+						backgroundColor: palette.danger,
+					}}>
+					<Text
+						style={{
+							fontSize: 11,
+							lineHeight: 14,
+							fontFamily: "Inter_600SemiBold",
+							color: "#FFFFFF",
+						}}>
+						{unread}
+					</Text>
+				</View>
+			) : null}
+		</View>
+	</PressableScale>
+);
+
 export default function CenterBookingsList() {
 	const insets = useSafeAreaInsets();
 	const router = useRouter();
-	const { accessToken } = useAuth();
+	const { accessToken, user, userTrainingCenter } = useAuth();
+	const messagingUnlocked = centerHasMessaging(
+		userTrainingCenter?.subscription_status,
+	);
+	const [unreadByBooking, setUnreadByBooking] = useState({});
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
@@ -88,13 +155,44 @@ export default function CenterBookingsList() {
 				.order("created_at", { ascending: false });
 			if (error) throw error;
 			setBookings(data || []);
+			// Messages non lus des inscrits (messagerie Plus / Premium)
+			if (user?.id) {
+				const { data: unread } = await createSupabaseClient(accessToken)
+					.from("training_booking_messages")
+					.select("booking_id")
+					.neq("sender_id", user.id)
+					.eq("is_read", false);
+				const counts = {};
+				(unread || []).forEach((m) => {
+					counts[m.booking_id] = (counts[m.booking_id] || 0) + 1;
+				});
+				setUnreadByBooking(counts);
+			}
 		} catch (e) {
 			console.error("Réservations du centre :", e);
 			toast.error("Impossible de charger les réservations");
 		} finally {
 			setLoaded(true);
 		}
-	}, [accessToken]);
+	}, [accessToken, user?.id]);
+
+	const openMessages = (b) => {
+		if (!messagingUnlocked) {
+			Alert.alert(
+				"Messagerie avec vos inscrits",
+				"Échangez avec vos candidats directement dans l'app avec les offres Plus et Premium.",
+				[
+					{ text: "Plus tard", style: "cancel" },
+					{
+						text: "Voir les offres",
+						onPress: () => router.push("/centersubscription"),
+					},
+				],
+			);
+			return;
+		}
+		router.push({ pathname: "/bookingchat", params: { id: b.id } });
+	};
 
 	useFocusEffect(
 		useCallback(() => {
@@ -396,6 +494,12 @@ export default function CenterBookingsList() {
 												)
 											}
 										/>
+										<MessageButton
+											palette={palette}
+											locked={!messagingUnlocked}
+											unread={unreadByBooking[b.id]}
+											onPress={() => openMessages(b)}
+										/>
 									</View>
 								) : null}
 								{filter === "confirmed" ? (
@@ -424,6 +528,12 @@ export default function CenterBookingsList() {
 											onPress={() =>
 												confirmCancel(b, name)
 											}
+										/>
+										<MessageButton
+											palette={palette}
+											locked={!messagingUnlocked}
+											unread={unreadByBooking[b.id]}
+											onPress={() => openMessages(b)}
 										/>
 									</View>
 								) : null}

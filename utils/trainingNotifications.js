@@ -13,6 +13,7 @@ const TRAINING_ENTITY_TYPES = new Set([
 	"trainer_invitation",
 	"training_booking",
 	"trainer_job_application",
+	"training_booking_message",
 ]);
 
 /** Est-ce une notification « formation » ? */
@@ -53,6 +54,11 @@ export const getTrainingNotificationRoute = (n) => {
 			return { pathname: "/trainingcenter" };
 		case "trainer_invitation":
 			return { pathname: "/trainerspace" };
+		case "training_booking_message":
+			// Messagerie centre ↔ inscrit d'une réservation
+			return n.entity_id
+				? { pathname: "/bookingchat", params: { id: n.entity_id } }
+				: { pathname: "/trainingbookings" };
 		case "training_booking":
 			// Même route pour le candidat et le centre (contenu selon le rôle)
 			return { pathname: "/trainingbookings" };

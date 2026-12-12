@@ -55,6 +55,7 @@ const getNotificationVisual = (notification) => {
 		type === "message" ||
 		type === "new_message" ||
 		type === "support_message" ||
+		type === "training_booking_message" ||
 		entity === "message"
 	)
 		return { icon: MessageCircle, accent: "info" };
@@ -251,7 +252,12 @@ const Notifications = () => {
 				params: { id: notification.entity_id },
 			});
 		} else if (notification.type === "support_message") {
-			const target = role === "candidat" ? "/account" : "/dashboard";
+			const target =
+				role === "candidat"
+					? "/account"
+					: role === "center"
+						? "/trainingcenter"
+						: "/dashboard";
 			router.replace({
 				pathname: target,
 				params: { openSupport: "true" },

@@ -19,6 +19,7 @@ export const CENTER_PLANS = [
 		maxTrainers: 3,
 		canRecruit: false,
 		hasStats: false,
+		hasMessaging: false,
 		features: [
 			"3 sessions actives",
 			"3 formateurs rattachés",
@@ -36,12 +37,15 @@ export const CENTER_PLANS = [
 		maxTrainers: 15,
 		canRecruit: false,
 		hasStats: true,
+		hasMessaging: true,
 		features: [
 			"15 sessions actives",
 			"15 formateurs rattachés",
 			"Badge « Centre vérifié »",
 			"Rappels J-7 et J-1 aux inscrits",
 			"Statistiques d'activité",
+			"Messagerie avec les inscrits",
+			"Support WeSafe par messagerie",
 		],
 	},
 	{
@@ -55,6 +59,7 @@ export const CENTER_PLANS = [
 		maxTrainers: null,
 		canRecruit: true,
 		hasStats: true,
+		hasMessaging: true,
 		features: [
 			"Sessions et formateurs illimités",
 			"Recrutement de formateurs",
@@ -79,6 +84,8 @@ export const centerCanRecruit = (key) => getCenterPlan(key).canRecruit;
 
 /** Le centre voit-il les statistiques d'activité (Plus et Premium) ? */
 export const centerHasStats = (key) => getCenterPlan(key).hasStats;
+/** Messagerie avec les inscrits et support par messagerie (Plus, Premium). */
+export const centerHasMessaging = (key) => getCenterPlan(key).hasMessaging;
 
 /** Le centre est-il mis en avant dans le catalogue ? */
 export const isHighlightedCenter = (key) => key === "center_premium";

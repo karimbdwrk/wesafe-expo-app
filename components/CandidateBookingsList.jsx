@@ -81,6 +81,8 @@ export default function CandidateBookingsList() {
 	const [bookings, setBookings] = useState([]);
 	const [loaded, setLoaded] = useState(false);
 	const [refreshing, setRefreshing] = useState(false);
+	// Conversations ouvertes par les centres : { booking_id: non lus }
+	const [conversations, setConversations] = useState({});
 
 	const load = useCallback(async () => {
 		if (!accessToken || !user?.id) return;
@@ -94,6 +96,16 @@ export default function CandidateBookingsList() {
 				.order("created_at", { ascending: false });
 			if (error) throw error;
 			setBookings(data || []);
+			const { data: msgs } = await createSupabaseClient(accessToken)
+				.from("training_booking_messages")
+				.select("booking_id, sender_id, is_read");
+			const convs = {};
+			(msgs || []).forEach((m) => {
+				convs[m.booking_id] =
+					(convs[m.booking_id] || 0) +
+					(m.sender_id !== user.id && !m.is_read ? 1 : 0);
+			});
+			setConversations(convs);
 		} catch (e) {
 			console.error("Mes réservations :", e);
 			toast.error("Impossible de charger vos réservations");
@@ -260,6 +272,24 @@ export default function CandidateBookingsList() {
 							<FieldNote palette={palette}>
 								En attente de confirmation par le centre.
 							</FieldNote>
+						) : null}
+						{b.id in conversations ? (
+							<View style={{ flexDirection: "row" }}>
+							<SmallButton
+								palette={palette}
+								label={
+									conversations[b.id]
+										? `Messages du centre (${conversations[b.id]})`
+										: "Messages du centre"
+								}
+								onPress={() =>
+									router.push({
+										pathname: "/bookingchat",
+										params: { id: b.id },
+									})
+								}
+							/>
+							</View>
 						) : null}
 						{active ? (
 							<View style={{ flexDirection: "row", gap: 10 }}>

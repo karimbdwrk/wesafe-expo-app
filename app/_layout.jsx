@@ -459,6 +459,13 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='bookingchat'
+								options={{
+									headerShown: true,
+									headerTitle: "Messages",
+								}}
+							/>
+							<Stack.Screen
 								name='centertrainings'
 								options={{
 									headerShown: true,
