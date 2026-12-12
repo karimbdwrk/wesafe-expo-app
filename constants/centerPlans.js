@@ -3,8 +3,9 @@
  * (training_centers.subscription_status, achat sur le dashboard web).
  * Les limites sont appliquées en base (migration phase 7) : ces valeurs ne
  * servent qu'à l'affichage et doivent rester alignées sur la migration.
- * Les limites portent sur les sessions publiées simultanément et les
- * formateurs rattachés, jamais sur les réservations.
+ * Les limites portent sur les sessions publiées simultanément, les
+ * formateurs rattachés et les offres de formateur publiées sur 30 jours
+ * glissants, jamais sur les réservations.
  */
 
 export const CENTER_PLANS = [
@@ -17,12 +18,13 @@ export const CENTER_PLANS = [
 		priceYearly: null,
 		maxSessions: 3,
 		maxTrainers: 3,
-		canRecruit: false,
+		maxTrainerOffers: 3,
 		hasStats: false,
 		hasMessaging: false,
 		features: [
 			"3 sessions actives",
 			"3 formateurs rattachés",
+			"3 offres de formateur sur 30 jours",
 			"Réservations illimitées",
 		],
 	},
@@ -35,12 +37,13 @@ export const CENTER_PLANS = [
 		priceYearly: 390,
 		maxSessions: 15,
 		maxTrainers: 15,
-		canRecruit: false,
+		maxTrainerOffers: 10,
 		hasStats: true,
 		hasMessaging: true,
 		features: [
 			"15 sessions actives",
 			"15 formateurs rattachés",
+			"10 offres de formateur sur 30 jours",
 			"Badge « Centre vérifié »",
 			"Rappels J-7 et J-1 aux inscrits",
 			"Statistiques d'activité",
@@ -57,12 +60,12 @@ export const CENTER_PLANS = [
 		priceYearly: 790,
 		maxSessions: null,
 		maxTrainers: null,
-		canRecruit: true,
+		maxTrainerOffers: null,
 		hasStats: true,
 		hasMessaging: true,
 		features: [
 			"Sessions et formateurs illimités",
-			"Recrutement de formateurs",
+			"Offres de formateur illimitées",
 			"Mise en avant dans le catalogue",
 			"Tous les avantages Plus",
 		],
@@ -79,8 +82,12 @@ export const CENTER_PLAN_RANK = {
 export const getCenterPlan = (key) =>
 	CENTER_PLANS.find((p) => p.key === key) || CENTER_PLANS[0];
 
-/** Le centre peut-il publier des offres de formateur ? */
-export const centerCanRecruit = (key) => getCenterPlan(key).canRecruit;
+/** Durée de la fenêtre glissante du quota d'offres de formateur (jours). */
+export const TRAINER_OFFERS_WINDOW_DAYS = 30;
+
+/** Offres de formateur publiables sur 30 jours glissants (null = illimité). */
+export const centerMaxTrainerOffers = (key) =>
+	getCenterPlan(key).maxTrainerOffers;
 
 /** Le centre voit-il les statistiques d'activité (Plus et Premium) ? */
 export const centerHasStats = (key) => getCenterPlan(key).hasStats;

@@ -37,7 +37,10 @@ import {
 } from "@/constants/trainingCatalog";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
-import { centerCanRecruit } from "@/constants/centerPlans";
+import {
+	fetchTrainerOfferQuota,
+	trainerOfferQuotaReached,
+} from "@/utils/trainerOfferQuota";
 import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 const Chip = ({ palette, tone, label }) => (
@@ -108,19 +111,22 @@ export default function CenterJobOffer() {
 	const [refreshing, setRefreshing] = useState(false);
 	const [busy, setBusy] = useState(false);
 	const [busyApp, setBusyApp] = useState(null);
+	const [quota, setQuota] = useState(null);
 
 	const load = useCallback(async () => {
 		if (!accessToken || !id) return;
 		const supabase = createSupabaseClient(accessToken);
 		try {
-			const [offerRes, appsRes] = await Promise.all([
+			const [offerRes, appsRes, quotaRes] = await Promise.all([
 				supabase
 					.from("trainer_job_offers")
 					.select("*")
 					.eq("id", id)
 					.single(),
 				supabase.rpc("center_offer_applicants", { p_offer: id }),
+				fetchTrainerOfferQuota(supabase),
 			]);
+			setQuota(quotaRes);
 			if (offerRes.error) throw offerRes.error;
 			setOffer(offerRes.data);
 			if (appsRes.error) console.warn("Candidats :", appsRes.error);
@@ -152,9 +158,7 @@ export default function CenterJobOffer() {
 	}
 
 	const centerVerified = userTrainingCenter?.status === "verified";
-	const canRecruit = centerCanRecruit(
-		userTrainingCenter?.subscription_status,
-	);
+	const quotaReached = trainerOfferQuotaReached(quota, offer);
 	const status = JOB_OFFER_STATUS[offer.status];
 	const pendingCount = applicants.filter(
 		(a) => a.status === "applied",
@@ -283,11 +287,11 @@ export default function CenterJobOffer() {
 		action = {
 			label: offer.status === "draft" ? "Publier" : "Republier",
 			onPress: () => setStatus("published", "Offre publiée"),
-			disabled: !centerVerified || !canRecruit,
+			disabled: !centerVerified || quotaReached,
 			note: !centerVerified
 				? "Vous pourrez publier dès que votre centre sera vérifié."
-				: !canRecruit
-					? "La publication d'offres de formateur est réservée à l'offre Premium."
+				: quotaReached
+					? `Vous avez publié ${quota.max} offres sur les 30 derniers jours, le maximum de votre abonnement. Une place se libère 30 jours après chaque publication.`
 					: null,
 		};
 

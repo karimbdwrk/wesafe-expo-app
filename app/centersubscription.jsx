@@ -329,6 +329,12 @@ export default function CenterSubscription() {
 							label='Formateurs rattachés'
 							used={usage.active_trainers ?? 0}
 							max={usage.max_trainers}
+						/>
+						<UsageRow
+							palette={palette}
+							label='Offres de formateur (30 jours)'
+							used={usage.trainer_offers_30d ?? 0}
+							max={usage.max_trainer_offers}
 							last
 						/>
 					</>

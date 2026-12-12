@@ -145,7 +145,7 @@ const FAQCenterScreen = () => {
 				{
 					id: "trainers-4",
 					question: "Puis-je recruter des formateurs sur WeSafe ?",
-					answer: "Oui, avec l'offre Premium : publiez une offre « Formateur » et traitez les candidatures dans l'app. Le candidat retenu est automatiquement rattaché à votre centre.",
+					answer: "Oui, avec toutes les offres : publiez une offre « Formateur » et traitez les candidatures dans l'app. Le candidat retenu est automatiquement rattaché à votre centre. Vous pouvez publier 3 offres sur 30 jours glissants avec Standard, 10 avec Plus et autant que vous voulez avec Premium. Clôturer ou supprimer une offre ne libère pas de place : chaque publication compte pendant 30 jours.",
 				},
 			],
 		},
@@ -157,7 +157,7 @@ const FAQCenterScreen = () => {
 				{
 					id: "sub-1",
 					question: "Quelles sont les offres disponibles ?",
-					answer: "Standard (gratuit) : 3 sessions actives et 3 formateurs. Plus (39 €/mois ou 390 €/an) : 15 sessions, 15 formateurs, badge « Centre vérifié », rappels aux inscrits, statistiques d'activité, messagerie avec les inscrits et avec le support WeSafe. Premium (79 €/mois ou 790 €/an) : sessions et formateurs illimités, recrutement de formateurs et mise en avant dans le catalogue.",
+					answer: "Standard (gratuit) : 3 sessions actives, 3 formateurs et 3 offres de formateur sur 30 jours. Plus (39 €/mois ou 390 €/an) : 15 sessions, 15 formateurs, 10 offres de formateur sur 30 jours, badge « Centre vérifié », rappels aux inscrits, statistiques d'activité, messagerie avec les inscrits et avec le support WeSafe. Premium (79 €/mois ou 790 €/an) : sessions, formateurs et offres de formateur illimités, et mise en avant dans le catalogue.",
 				},
 				{
 					id: "sub-2",

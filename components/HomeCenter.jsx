@@ -41,7 +41,10 @@ import {
 	countVerifiedCenterDocuments,
 	getCurrentCenterDocument,
 } from "@/constants/trainingRequirements";
-import { centerCanRecruit, getCenterPlan } from "@/constants/centerPlans";
+import {
+	centerMaxTrainerOffers,
+	getCenterPlan,
+} from "@/constants/centerPlans";
 
 /** Bandeau d'état du compte : ce qui se passe et quoi faire. */
 const bannerFor = (center, verifiedCount, total) => {
@@ -416,9 +419,9 @@ export default function HomeCenter() {
 					icon={Briefcase}
 					title='Recruter des formateurs'
 					subtitle={
-						centerCanRecruit(center?.subscription_status)
-							? "Publiez une offre et recevez des candidatures"
-							: "Avec l'offre Premium"
+						centerMaxTrainerOffers(center?.subscription_status)
+							? `Jusqu'à ${centerMaxTrainerOffers(center?.subscription_status)} offres sur 30 jours`
+							: "Publiez une offre et recevez des candidatures"
 					}
 					onPress={() => router.push("/centerjoboffers")}
 					disabled={!isVerified}
