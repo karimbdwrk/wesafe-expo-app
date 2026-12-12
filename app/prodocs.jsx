@@ -15,7 +15,6 @@ import {
 	ActivityIndicator,
 	Alert,
 	Keyboard,
-	Linking,
 	Pressable,
 	View,
 	useWindowDimensions,
@@ -84,6 +83,11 @@ import { DIPLOMAS as DIPLOMAS_CONST } from "@/constants/diplomas";
 import { CERTIFICATIONS as CERTIFICATIONS_CONST } from "@/constants/certifications";
 import { CATEGORY } from "@/constants/categories";
 import { getJobDocumentGaps, getSuggestedJobs } from "@/utils/jobDocuments";
+import { getSignedStorageUrl } from "@/utils/signedStorageUrl";
+import DocumentViewer, {
+	isPdfUrl,
+	openDocument,
+} from "@/components/DocumentViewer";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { JOB_REQUIREMENTS } from "@/constants/jobrequirements";
 import Constants from "expo-constants";
@@ -577,6 +581,36 @@ const ProDocs = () => {
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [selectedDoc, setSelectedDoc] = useState(null); // document affiché en détail
 	const [isArchiving, setIsArchiving] = useState(false);
+	// Fichier envoyé affiché dans l'app (visionneuse)
+	const [viewerUrl, setViewerUrl] = useState(null);
+	const [openingFile, setOpeningFile] = useState(false);
+
+	/** Bucket privé : on ouvre le fichier avec une URL signée temporaire. */
+	const openSentFile = async (doc) => {
+		if (openingFile) return;
+		setOpeningFile(true);
+		try {
+			const url = await getSignedStorageUrl(accessToken, doc.document_url);
+			if (await openDocument(url)) setViewerUrl(url);
+		} catch (e) {
+			console.error("Ouverture du document :", e);
+			toast.show({
+				placement: "top",
+				duration: 3000,
+				render: ({ id }) => (
+					<CustomToast
+						id={id}
+						icon={AlertCircle}
+						color={isDark ? Colors.dark.danger : Colors.light.danger}
+						title='Document indisponible'
+						description="Impossible d'ouvrir ce fichier pour le moment."
+					/>
+				),
+			});
+		} finally {
+			setOpeningFile(false);
+		}
+	};
 
 	/* --- métier(s) du candidat --- */
 	const [jobCategories, setJobCategories] = useState([]);
@@ -1685,20 +1719,26 @@ const ProDocs = () => {
 					<FormSection palette={palette}>
 						<ChoiceRow
 							palette={palette}
-							icon={
-								doc.document_url.toLowerCase().endsWith(".pdf")
-									? FileText
-									: Paperclip
-							}
+							icon={isPdfUrl(doc.document_url) ? FileText : Paperclip}
 							title='Voir le fichier envoyé'
-							subtitle={doc.document_url.split("/").pop()}
-							onPress={() =>
-								Linking.openURL(doc.document_url).catch(() => {})
+							subtitle={isPdfUrl(doc.document_url) ? "Document PDF" : "Photo"}
+							trailing={
+								openingFile ? (
+									<ActivityIndicator size='small' color={palette.muted} />
+								) : undefined
 							}
+							onPress={() => openSentFile(doc)}
 							last
 						/>
 					</FormSection>
 				) : null}
+
+				<DocumentViewer
+					url={viewerUrl}
+					title={info.acronym || info.name}
+					visible={!!viewerUrl}
+					onClose={() => setViewerUrl(null)}
+				/>
 
 				<Pressable
 					onPress={() => deleteDoc(doc)}
