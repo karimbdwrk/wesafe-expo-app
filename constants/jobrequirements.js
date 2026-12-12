@@ -1,34 +1,43 @@
+/**
+ * Documents exigés par métier (clé = id de CATEGORY).
+ *   cnaps : acronymes des cartes (CNAPS_CARDS[...].acronym), toutes requises
+ *   diplomas : codes de DIPLOMAS en majuscules, un seul suffit
+ *   certifications : codes de CERTIFICATIONS en majuscules, toutes requises
+ *   driving_licenses : acronymes de DRIVING_LICENSES, tous requis
+ * Utilisé par les suggestions d'offres, le répertoire et prodocs
+ * (documents manquants, utils/jobDocuments.js).
+ */
 export const JOB_REQUIREMENTS = {
 	aps: {
-		cnaps: ["SURV"],
-		diplomas: ["TFP_APS", "CAP_APS", "BAC_PRO_SECURITE"],
+		cnaps: ["APS"],
+		diplomas: ["TFP_APS", "CAP_APSH", "BAC_PRO_SECURITE"],
 		certifications: ["SST"],
 		driving_licenses: [],
 	},
 
 	// ads_magasin: {
-	// 	cnaps: ["SURV"],
+	// 	cnaps: ["APS"],
 	// 	diplomas: ["TFP_APS"],
 	// 	certifications: ["SST"],
 	// 	driving_licenses: [],
 	// },
 
 	// ads_ronde: {
-	// 	cnaps: ["SURV"],
+	// 	cnaps: ["APS"],
 	// 	diplomas: ["TFP_APS"],
 	// 	certifications: ["SST"],
 	// 	driving_licenses: ["B"],
 	// },
 
 	// agent_mobile: {
-	// 	cnaps: ["SURV"],
+	// 	cnaps: ["APS"],
 	// 	diplomas: ["TFP_APS"],
 	// 	certifications: ["SST"],
 	// 	driving_licenses: ["B"],
 	// },
 
 	// agent_evenementiel: {
-	// 	cnaps: ["SURV"],
+	// 	cnaps: ["APS"],
 	// 	diplomas: ["TFP_APS"],
 	// 	certifications: ["PALPATION", "SST"],
 	// 	driving_licenses: [],
@@ -56,7 +65,7 @@ export const JOB_REQUIREMENTS = {
 	},
 
 	cynophile: {
-		cnaps: ["SURV", "CYN"],
+		cnaps: ["APS", "CYN"],
 		diplomas: ["TFP_ASC"],
 		certifications: ["SST"],
 		driving_licenses: ["B"],
@@ -69,9 +78,9 @@ export const JOB_REQUIREMENTS = {
 		driving_licenses: ["B"],
 	},
 
-	operateur_videoprotection: {
+	operateur_videoprotection_telesurveillance: {
 		cnaps: ["VIDEO"],
-		diplomas: ["TFP_OVT"],
+		diplomas: ["TFP_VIDEO"],
 		certifications: [],
 		driving_licenses: [],
 	},
@@ -84,7 +93,7 @@ export const JOB_REQUIREMENTS = {
 	// },
 
 	surete_aeroportuaire: {
-		cnaps: ["SURV"],
+		cnaps: ["APS"],
 		diplomas: ["TFP_APS"],
 		certifications: ["FORMATION_AEROPORTUAIRE"],
 		driving_licenses: [],
