@@ -2,10 +2,13 @@
  * Inscription d'un centre de formation (rôle « center », exclusif).
  * Crée la ligne training_centers (statut « pending », forcé en base) puis
  * renvoie vers l'accueil, qui guide vers l'envoi des 4 documents légaux.
+ * Avec ?edit=1 (depuis Mon centre) : modification des informations du centre,
+ * comme updatecompany pour les entreprises. SIRET et NDA ne se modifient plus
+ * une fois le centre vérifié (ils ont servi à la vérification).
  */
 import React, { useState } from "react";
 import { View } from "react-native";
-import { useRouter } from "expo-router";
+import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import KeyboardAwareScrollView, {
 	KeyboardAvoidingContainer,
 } from "@/components/KeyboardAwareScrollView";
@@ -21,7 +24,7 @@ import {
 	RowInput,
 } from "@/components/FormKit";
 import { BottomActionBar } from "@/components/DocumentKit";
-import AddressField from "@/components/AddressField";
+import AddressField, { addressFromRow } from "@/components/AddressField";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -45,18 +48,23 @@ const formatNda = (raw) =>
 
 export default function CreateTrainingCenter() {
 	const router = useRouter();
-	const { user, accessToken, refreshUser } = useAuth();
+	const { user, accessToken, refreshUser, userTrainingCenter } = useAuth();
+	const { edit } = useLocalSearchParams();
+	const center = edit ? userTrainingCenter : null;
+	const isEdit = !!center;
+	// Identifiants légaux figés une fois le centre vérifié
+	const legalLocked = isEdit && center.status === "verified";
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
-	const [name, setName] = useState("");
-	const [description, setDescription] = useState("");
-	const [phone, setPhone] = useState("");
-	const [website, setWebsite] = useState("");
-	const [siret, setSiret] = useState("");
-	const [nda, setNda] = useState("");
+	const [name, setName] = useState(center?.name || "");
+	const [description, setDescription] = useState(center?.description || "");
+	const [phone, setPhone] = useState(center?.phone || "");
+	const [website, setWebsite] = useState(center?.website || "");
+	const [siret, setSiret] = useState(center?.siret || "");
+	const [nda, setNda] = useState(center?.nda_number || "");
 
-	const [address, setAddress] = useState(null);
+	const [address, setAddress] = useState(() => addressFromRow(center));
 
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
@@ -71,6 +79,35 @@ export default function CreateTrainingCenter() {
 		setError("");
 		try {
 			const supabase = createSupabaseClient(accessToken);
+
+			if (isEdit) {
+				const changes = {
+					name: name.trim(),
+					description: description.trim() || null,
+					phone: phone.trim() || null,
+					website: website.trim() || null,
+					street: address.street,
+					postcode: address.postcode,
+					city: address.city,
+					department_code: address.department_code,
+					latitude: address.latitude,
+					longitude: address.longitude,
+				};
+				if (!legalLocked) {
+					changes.siret = siret;
+					changes.nda_number = nda;
+				}
+				const { error: updateError } = await supabase
+					.from("training_centers")
+					.update(changes)
+					.eq("id", user.id);
+				if (updateError) throw updateError;
+				await refreshUser();
+				toast.success("Informations enregistrées");
+				router.back();
+				return;
+			}
+
 			const { error: insertError } = await supabase
 				.from("training_centers")
 				.insert({
@@ -112,11 +149,13 @@ export default function CreateTrainingCenter() {
 			});
 			router.replace("/tabs/(tabs)");
 		} catch (e) {
-			console.error("Création du centre :", e);
+			console.error(isEdit ? "Modification du centre :" : "Création du centre :", e);
 			setError(
 				e?.message?.includes("déjà")
 					? e.message
-					: "Impossible de créer le centre. Vérifiez vos informations puis réessayez.",
+					: isEdit
+						? "Impossible d'enregistrer les modifications. Vérifiez vos informations puis réessayez."
+						: "Impossible de créer le centre. Vérifiez vos informations puis réessayez.",
 			);
 		} finally {
 			setSubmitting(false);
@@ -126,6 +165,9 @@ export default function CreateTrainingCenter() {
 	return (
 		<KeyboardAvoidingContainer
 			style={{ backgroundColor: palette.background }}>
+			{isEdit ? (
+				<Stack.Screen options={{ headerTitle: "Informations du centre" }} />
+			) : null}
 			<KeyboardAwareScrollView
 				contentContainerStyle={{
 					paddingHorizontal: 20,
@@ -143,7 +185,7 @@ export default function CreateTrainingCenter() {
 							fontFamily: "Inter_700Bold",
 							color: palette.text,
 						}}>
-						Votre centre de formation
+						{isEdit ? "Informations du centre" : "Votre centre de formation"}
 					</Text>
 					<Text
 						style={{
@@ -151,8 +193,9 @@ export default function CreateTrainingCenter() {
 							lineHeight: 21,
 							color: palette.muted,
 						}}>
-						Ces informations apparaîtront sur vos formations. Notre
-						équipe vérifie chaque centre avant publication.
+						{isEdit
+							? "Ces informations apparaissent sur vos formations et sur la page de votre centre."
+							: "Ces informations apparaîtront sur vos formations. Notre équipe vérifie chaque centre avant publication."}
 					</Text>
 				</View>
 
@@ -217,8 +260,9 @@ export default function CreateTrainingCenter() {
 					title='Identifiants légaux'
 					footer={
 						<FieldNote palette={palette}>
-							Le numéro de déclaration d'activité (NDA) figure sur
-							le récépissé délivré par la DREETS.
+							{legalLocked
+								? "Votre centre est vérifié avec ces identifiants. Pour les modifier, écrivez à support@wesafeapp.fr."
+								: "Le numéro de déclaration d'activité (NDA) figure sur le récépissé délivré par la DREETS."}
 						</FieldNote>
 					}>
 					<FormRow palette={palette} label='SIRET' required>
@@ -228,9 +272,13 @@ export default function CreateTrainingCenter() {
 							onChangeText={(v) =>
 								setSiret(digitsOnly(v).slice(0, 14))
 							}
+							editable={!legalLocked}
 							placeholder='14 chiffres'
 							keyboardType='number-pad'
-							style={{ fontVariant: ["tabular-nums"] }}
+							style={{
+								fontVariant: ["tabular-nums"],
+								color: legalLocked ? palette.muted : palette.text,
+							}}
 						/>
 						{siretOk ? (
 							<Check
@@ -247,9 +295,13 @@ export default function CreateTrainingCenter() {
 							onChangeText={(v) =>
 								setNda(digitsOnly(v).slice(0, 11))
 							}
+							editable={!legalLocked}
 							placeholder='11 chiffres'
 							keyboardType='number-pad'
-							style={{ fontVariant: ["tabular-nums"] }}
+							style={{
+								fontVariant: ["tabular-nums"],
+								color: legalLocked ? palette.muted : palette.text,
+							}}
 						/>
 						{ndaOk ? (
 							<Check
@@ -284,7 +336,7 @@ export default function CreateTrainingCenter() {
 						? null
 						: "Nom, SIRET, NDA et adresse sont obligatoires."
 				}
-				label='Créer mon centre'
+				label={isEdit ? "Enregistrer" : "Créer mon centre"}
 				onPress={handleSubmit}
 				disabled={!canSubmit}
 				loading={submitting}

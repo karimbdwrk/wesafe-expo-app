@@ -2,15 +2,20 @@
  * Espace du centre de formation (ouvert depuis l'avatar du header) :
  * identité et statut, informations légales, documents, assistance, déconnexion.
  */
-import React from "react";
-import { Alert, ScrollView, View } from "react-native";
-import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import { Alert, Linking, ScrollView, View } from "react-native";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
+	CircleHelp,
 	CreditCard,
 	FileText,
-	LifeBuoy,
+	Mail,
+	Lock,
 	LogOut,
+	MessagesSquare,
+	Pencil,
+	Settings,
 	UserPlus,
 } from "lucide-react-native";
 
@@ -27,7 +32,10 @@ import {
 	CENTER_STATUS,
 	countVerifiedCenterDocuments,
 } from "@/constants/trainingRequirements";
-import { getCenterPlan } from "@/constants/centerPlans";
+import { centerHasMessaging, getCenterPlan } from "@/constants/centerPlans";
+import SupportChatSheet, {
+	fetchSupportUnread,
+} from "@/components/SupportChatSheet";
 
 const formatSiret = (v = "") =>
 	[v.slice(0, 3), v.slice(3, 6), v.slice(6, 9), v.slice(9, 14)]
@@ -79,7 +87,48 @@ const InfoLine = ({ palette, label, value, last }) => (
 export default function TrainingCenterSpace() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const { userTrainingCenter: center, signOut, refreshUser } = useAuth();
+	const {
+		userTrainingCenter: center,
+		signOut,
+		refreshUser,
+		user,
+		accessToken,
+	} = useAuth();
+	// Ouverture directe du support depuis une notification
+	const { openSupport } = useLocalSearchParams();
+	const supportUnlocked = centerHasMessaging(center?.subscription_status);
+	const [supportOpen, setSupportOpen] = useState(false);
+	const [supportUnread, setSupportUnread] = useState(0);
+
+	useFocusEffect(
+		useCallback(() => {
+			if (!supportUnlocked) return;
+			fetchSupportUnread(accessToken, user?.id).then(setSupportUnread);
+		}, [supportUnlocked, accessToken, user?.id]),
+	);
+
+	useEffect(() => {
+		if (openSupport === "true" && supportUnlocked) setSupportOpen(true);
+	}, [openSupport, supportUnlocked]);
+
+	const openSupportChat = () => {
+		if (!supportUnlocked) {
+			Alert.alert(
+				"Messagerie de support",
+				"Échangez en direct avec l'équipe WeSafe avec les offres Plus et Premium. Vous pouvez toujours nous écrire à support@wesafeapp.fr.",
+				[
+					{ text: "Plus tard", style: "cancel" },
+					{
+						text: "Voir les offres",
+						onPress: () => router.push("/centersubscription"),
+					},
+				],
+			);
+			return;
+		}
+		setSupportUnread(0);
+		setSupportOpen(true);
+	};
 	// Photo prise depuis l'écran /camera (feuille du logo)
 	const { image } = useImage();
 	const { isDark } = useTheme();
@@ -233,6 +282,18 @@ export default function TrainingCenterSpace() {
 					palette={palette}
 					label='Téléphone'
 					value={center?.phone}
+				/>
+				<ChoiceRow
+					palette={palette}
+					icon={Pencil}
+					title='Modifier les informations'
+					subtitle='Nom, présentation, coordonnées, adresse'
+					onPress={() =>
+						router.push({
+							pathname: "/createtrainingcenter",
+							params: { edit: "1" },
+						})
+					}
 					last
 				/>
 			</FormSection>
@@ -240,9 +301,52 @@ export default function TrainingCenterSpace() {
 			<FormSection palette={palette} title='Assistance'>
 				<ChoiceRow
 					palette={palette}
-					icon={LifeBuoy}
-					title='Contacter le support'
-					onPress={() => router.push("/contactus")}
+					icon={CircleHelp}
+					title="Centre d'aide"
+					onPress={() => router.push("/faqcenter")}
+				/>
+				<ChoiceRow
+					palette={palette}
+					icon={MessagesSquare}
+					title='Messagerie de support'
+					subtitle={
+						!supportUnlocked
+							? "Offres Plus et Premium"
+							: supportUnread
+								? `${supportUnread} message${supportUnread > 1 ? "s" : ""} non lu${supportUnread > 1 ? "s" : ""}`
+								: "Discuter avec l'équipe WeSafe"
+					}
+					trailing={
+						supportUnlocked ? undefined : (
+							<Lock size={16} color={palette.muted} />
+						)
+					}
+					onPress={openSupportChat}
+				/>
+				<ChoiceRow
+					palette={palette}
+					icon={Mail}
+					title='support@wesafeapp.fr'
+					subtitle='Écrire au support par e-mail'
+					onPress={() =>
+						Linking.openURL(
+							`mailto:support@wesafeapp.fr?subject=${encodeURIComponent(
+								`Centre de formation${center?.name ? ` · ${center.name}` : ""}`,
+							)}`,
+						).catch(() =>
+							Alert.alert(
+								"Aucune application e-mail",
+								"Écrivez-nous à support@wesafeapp.fr.",
+							),
+						)
+					}
+				/>
+				<ChoiceRow
+					palette={palette}
+					icon={Settings}
+					title='Paramètres'
+					subtitle='Notifications, thème, compte'
+					onPress={() => router.push("/settings")}
 					last
 				/>
 			</FormSection>
@@ -258,6 +362,11 @@ export default function TrainingCenterSpace() {
 					last
 				/>
 			</FormSection>
+			<SupportChatSheet
+				palette={palette}
+				isOpen={supportOpen}
+				onClose={() => setSupportOpen(false)}
+			/>
 		</ScrollView>
 	);
 }
