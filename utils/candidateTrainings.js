@@ -118,17 +118,22 @@ export const fetchRenewalAlerts = async (accessToken, userId) => {
 		// Échéance la plus lointaine par type ; null = sans date d'expiration
 		const latest = {};
 		for (const doc of data || []) {
-			if (!conf.map[doc.type]) continue;
+			// Documents pro enregistre les types en majuscules (« SST »)
+			const type = String(doc.type || "").toLowerCase();
+			if (!conf.map[type]) continue;
 			const exp = doc.expires_at ? new Date(doc.expires_at).getTime() : null;
-			if (!(doc.type in latest)) latest[doc.type] = exp;
-			else if (latest[doc.type] !== null)
-				latest[doc.type] =
-					exp === null ? null : Math.max(latest[doc.type], exp);
+			// SST sans date (ancien ajout) : ignoré, il ne doit pas masquer l'échéance d'un SST daté
+			if (exp === null && conf.labels[type]?.renewal) continue;
+			if (!(type in latest)) latest[type] = exp;
+			else if (latest[type] !== null)
+				latest[type] = exp === null ? null : Math.max(latest[type], exp);
 		}
 		for (const [type, exp] of Object.entries(latest)) {
 			if (exp === null) continue;
 			if (exp > now + ALERT_BEFORE_DAYS * day) continue;
-			if (exp < now - ALERT_AFTER_DAYS * day) continue;
+			// Certificat récupérable par un MAC (SST) : proposé sans limite
+			const noLimit = !!conf.labels[type]?.renewal;
+			if (!noLimit && exp < now - ALERT_AFTER_DAYS * day) continue;
 			alerts.push({
 				key: `${tables[i]}:${type}`,
 				categoryCode: conf.map[type],

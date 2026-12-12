@@ -4,6 +4,10 @@ export const CERTIFICATIONS = {
 		name: "Sauveteur Secouriste du Travail",
 		category: "secourisme",
 		validity_years: 2,
+		// Maintien et actualisation des compétences tous les 2 ans : on demande
+		// la date d'obtention (ou du dernier MAC) et l'échéance est calculée ;
+		// un SST expiré se récupère en suivant un MAC (règles INRS)
+		renewal: { label: "MAC SST", training_category: "mac_sst" },
 	},
 
 	ho_bo: {

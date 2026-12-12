@@ -14,6 +14,7 @@ import { useFocusEffect, usePreventRemove, useRouter } from "expo-router";
 import {
 	ActivityIndicator,
 	Alert,
+	Keyboard,
 	Linking,
 	Pressable,
 	View,
@@ -45,6 +46,7 @@ import {
 	Plus,
 	Sprout,
 	X,
+	Car,
 } from "lucide-react-native";
 
 import KeyboardAwareScrollView, {
@@ -81,6 +83,9 @@ import { CNAPS_CARDS } from "@/constants/cnapscards";
 import { DIPLOMAS as DIPLOMAS_CONST } from "@/constants/diplomas";
 import { CERTIFICATIONS as CERTIFICATIONS_CONST } from "@/constants/certifications";
 import { CATEGORY } from "@/constants/categories";
+import { getJobDocumentGaps, getSuggestedJobs } from "@/utils/jobDocuments";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { JOB_REQUIREMENTS } from "@/constants/jobrequirements";
 import Constants from "expo-constants";
 
 const JOB_GROUP_LABELS = {
@@ -93,6 +98,17 @@ const JOB_GROUP_LABELS = {
 	transport_fonds: "Transport de fonds",
 	formation: "Formation",
 };
+
+/** Métiers qui ont des documents obligatoires (constants/jobrequirements.js). */
+const REQUIREMENT_JOB_IDS = new Set(
+	Object.entries(JOB_REQUIREMENTS)
+		.filter(([, r]) =>
+			[r.cnaps, r.diplomas, r.certifications, r.driving_licenses].some(
+				(l) => l.length,
+			),
+		)
+		.map(([id]) => id),
+);
 
 const JOBS_GROUPED = CATEGORY.reduce((acc, job) => {
 	if (!acc[job.category]) acc[job.category] = [];
@@ -136,6 +152,7 @@ const CERTIFICATIONS = Object.entries(CERTIFICATIONS_CONST)
 		name: val.name,
 		acronym: val.acronym,
 		validity_years: val.validity_years ?? null,
+		renewal: val.renewal ?? null,
 	}))
 	.sort((a, b) => a.name.localeCompare(b.name, "fr"));
 
@@ -221,6 +238,27 @@ const getDocInfo = (category, typeCode) => {
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
+/** Certificat renouvelé par un MAC (SST) : { label, training_category } ou null. */
+const getRenewal = (category, typeCode) =>
+	category === "certification"
+		? CERTIFICATIONS_CONST[String(typeCode || "").toLowerCase()]?.renewal ||
+			null
+		: null;
+
+const isDocExpired = (d) =>
+	!!d?.expires_at && new Date(d.expires_at).getTime() <= Date.now();
+
+/** SST enregistré sans date (avant que la date d'obtention soit obligatoire). */
+const isUndatedRenewal = (d) =>
+	!!d && !d.expires_at && !!getRenewal(d._category, d.type);
+
+/** Date + n années (échéance d'un SST depuis sa date d'obtention). */
+const addYears = (date, years) => {
+	const d = new Date(date);
+	d.setFullYear(d.getFullYear() + years);
+	return d;
+};
+
 /* ------------------------------------------------------------------ */
 /* Lignes (hors du composant : pas recréées à chaque rendu)             */
 /* ------------------------------------------------------------------ */
@@ -254,7 +292,9 @@ const AcronymBadge = ({ palette, children, tone = "tint", muted }) => (
 /** Ligne d'un document du dossier : intitulé, numéro, échéance, statut. */
 const DocRow = ({ palette, doc, tone, onPress, last }) => {
 	const info = getDocInfo(doc._category, doc.type);
-	const exp = getExpiryInfo(doc.expires_at);
+	const exp = isUndatedRenewal(doc)
+		? { label: "Date d'obtention manquante", tone: "warning" }
+		: getExpiryInfo(doc.expires_at);
 	const number =
 		doc._category === "cnaps" && doc.number ? `N° ···${doc.number}` : null;
 	return (
@@ -295,7 +335,7 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 							}}>
 							{info.name}
 						</Text>
-						{number || exp ? (
+						{number ? (
 							<Text
 								numberOfLines={1}
 								style={{
@@ -305,21 +345,22 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 									fontVariant: ["tabular-nums"],
 								}}>
 								{number}
-								{number && exp ? " · " : ""}
-								{exp ? (
-									<Text
-										style={{
-											fontSize: 13,
-											fontFamily: exp.tone
-												? "Inter_600SemiBold"
-												: "Inter_400Regular",
-											color: exp.tone
-												? palette[exp.tone]
-												: palette.muted,
-										}}>
-										{exp.label}
-									</Text>
-								) : null}
+							</Text>
+						) : null}
+						{/* Date d'expiration sur sa propre ligne : toujours lisible
+						    en entier, même avec le badge de statut à droite */}
+						{exp ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									fontVariant: ["tabular-nums"],
+									fontFamily: exp.tone
+										? "Inter_600SemiBold"
+										: "Inter_400Regular",
+									color: exp.tone ? palette[exp.tone] : palette.muted,
+								}}>
+								{exp.label}
 							</Text>
 						) : null}
 					</View>
@@ -526,8 +567,11 @@ const ProDocs = () => {
 	}, [step]);
 	const [selectedCategory, setSelectedCategory] = useState(null);
 	const [selectedType, setSelectedType] = useState(null);
+	// Certificat renouvelé par un MAC (SST) en cours d'ajout
+	const uploadRenewal = getRenewal(selectedCategory, selectedType?.code);
 	const [cnapsCardNumber, setCnapsCardNumber] = useState("");
 	const [docImage, setDocImage] = useState(null);
+	// SST : date d'obtention (ou du dernier MAC) au lieu de la fin de validité
 	const [validityDate, setValidityDate] = useState(null);
 	const [showDatePicker, setShowDatePicker] = useState(false);
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -536,9 +580,26 @@ const ProDocs = () => {
 
 	/* --- métier(s) du candidat --- */
 	const [jobCategories, setJobCategories] = useState([]);
+	const [drivingLicenses, setDrivingLicenses] = useState("");
 	const [tempJobCategories, setTempJobCategories] = useState([]);
 	const [showJobSheet, setShowJobSheet] = useState(false);
 	const [savingJobs, setSavingJobs] = useState(false);
+	// Métiers proposés d'après les documents, que le candidat a écartés
+	const [dismissedJobs, setDismissedJobs] = useState([]);
+	const dismissedKey = `@wesafe_dismissed_job_suggestions:${user?.id}`;
+
+	useEffect(() => {
+		if (!user?.id) return;
+		AsyncStorage.getItem(dismissedKey)
+			.then((v) => setDismissedJobs(v ? JSON.parse(v) : []))
+			.catch(() => {});
+	}, [dismissedKey, user?.id]);
+
+	const dismissJobSuggestion = (jobId) => {
+		const next = [...new Set([...dismissedJobs, jobId])];
+		setDismissedJobs(next);
+		AsyncStorage.setItem(dismissedKey, JSON.stringify(next)).catch(() => {});
+	};
 
 	/* --- load --- */
 	const loadDocs = useCallback(async () => {
@@ -561,15 +622,15 @@ const ProDocs = () => {
 						.eq("user_id", user.id)
 						.or(`expires_at.is.null,expires_at.gt.${now}`)
 						.order("created_at", { ascending: false }),
+					// Sans filtre d'échéance : un SST expiré reste affiché (MAC à faire)
 					supabase
 						.from("user_certifications")
 						.select("*")
 						.eq("user_id", user.id)
-						.or(`expires_at.is.null,expires_at.gt.${now}`)
 						.order("created_at", { ascending: false }),
 					supabase
 						.from("profiles")
-						.select("job_categories")
+						.select("job_categories, driving_licenses")
 						.eq("id", user.id)
 						.maybeSingle(),
 				]);
@@ -578,6 +639,7 @@ const ProDocs = () => {
 			if (certsRes.error) throw certsRes.error;
 			if (!profileRes.error) {
 				setJobCategories(profileRes.data?.job_categories || []);
+				setDrivingLicenses(profileRes.data?.driving_licenses || "");
 			}
 			const merged = [
 				...(cnapsRes.data || []).map((d) => ({
@@ -588,10 +650,41 @@ const ProDocs = () => {
 					...d,
 					_category: "diploma",
 				})),
-				...(certsRes.data || []).map((d) => ({
-					...d,
-					_category: "certification",
-				})),
+				...(certsRes.data || [])
+					.filter((d, _, all) => {
+						// SST sans date remplacé par un SST daté : masqué
+						if (
+							!d.expires_at &&
+							getRenewal("certification", d.type) &&
+							all.some(
+								(o) =>
+									o.id !== d.id &&
+									String(o.type).toUpperCase() ===
+										String(d.type).toUpperCase() &&
+									o.status !== "rejected" &&
+									!!o.expires_at,
+							)
+						)
+							return false;
+						if (!isDocExpired(d)) return true;
+						// Expiré : seulement s'il se renouvelle par un MAC, n'est pas
+						// refusé et n'a pas été remplacé par un certificat plus récent
+						if (!getRenewal("certification", d.type)) return false;
+						if (d.status === "rejected") return false;
+						return !all.some(
+							(o) =>
+								o.id !== d.id &&
+								String(o.type).toUpperCase() ===
+									String(d.type).toUpperCase() &&
+								o.status !== "rejected" &&
+								(!o.expires_at ||
+									new Date(o.expires_at) > new Date(d.expires_at)),
+						);
+					})
+					.map((d) => ({
+						...d,
+						_category: "certification",
+					})),
 			].sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
 			setDocs(merged);
 		} catch (e) {
@@ -734,12 +827,22 @@ const ProDocs = () => {
 		if (!docImage) return;
 		if (selectedCategory === "cnaps" && cnapsCardNumber.trim().length !== 7)
 			return;
-		// Garde anti-doublon (ignorer les documents expirés)
+		if (uploadRenewal && !validityDate) return;
+		// Garde anti-doublon (ignorer les documents expirés). Certificat
+		// renouvelé par un MAC : accepté s'il va plus loin que l'actuel.
+		const newExpiry =
+			uploadRenewal && validityDate
+				? addYears(validityDate, selectedType.validity_years || 2)
+				: null;
 		const isDuplicate = docs.some(
 			(d) =>
 				d._category === selectedCategory &&
 				d.type === selectedType?.code &&
-				!(d.expires_at && new Date(d.expires_at) < new Date()),
+				!isDocExpired(d) &&
+				!(
+					newExpiry &&
+					(!d.expires_at || new Date(d.expires_at) < newExpiry)
+				),
 		);
 		if (isDuplicate) {
 			toast.show({
@@ -762,8 +865,13 @@ const ProDocs = () => {
 		setIsSubmitting(true);
 		try {
 			const fileUrl = await uploadFile();
-			const dateStr = validityDate
-				? validityDate.toISOString().split("T")[0]
+			// SST : la date saisie est la date d'obtention (ou du dernier MAC)
+			const expiryDate =
+				validityDate && uploadRenewal
+					? addYears(validityDate, selectedType.validity_years || 2)
+					: validityDate;
+			const dateStr = expiryDate
+				? expiryDate.toISOString().split("T")[0]
 				: null;
 			const supabase = createSupabaseClient(accessToken);
 			let tableName, payload;
@@ -949,6 +1057,48 @@ const ProDocs = () => {
 		setShowJobSheet(true);
 	};
 
+	/** Ajoute un métier proposé d'après les documents (sans ouvrir la feuille). */
+	const addSuggestedJob = async (job) => {
+		if (!user?.id) return;
+		const next = [...new Set([...jobCategories, job.id])];
+		try {
+			const { error } = await createSupabaseClient(accessToken)
+				.from("profiles")
+				.update({ job_categories: next })
+				.eq("id", user.id);
+			if (error) throw error;
+			setJobCategories(next);
+			toast.show({
+				placement: "top",
+				duration: 3000,
+				render: ({ id }) => (
+					<CustomToast
+						id={id}
+						icon={CheckCircle}
+						color={isDark ? Colors.dark.success : Colors.light.success}
+						title='Métier ajouté'
+						description={`${job.acronym} · ${job.name}`}
+					/>
+				),
+			});
+		} catch (e) {
+			console.error("addSuggestedJob error:", e);
+			toast.show({
+				placement: "top",
+				duration: 3000,
+				render: ({ id }) => (
+					<CustomToast
+						id={id}
+						icon={AlertCircle}
+						color={isDark ? Colors.dark.danger : Colors.light.danger}
+						title='Erreur'
+						description="Impossible d'ajouter ce métier."
+					/>
+				),
+			});
+		}
+	};
+
 	const saveJobCategories = async () => {
 		if (!user?.id) return;
 		setSavingJobs(true);
@@ -1009,14 +1159,27 @@ const ProDocs = () => {
 	// de la catégorie est sauté, le parcours compte alors 2 étapes
 	const [startedAtType, setStartedAtType] = useState(false);
 
-	const startAdd = (category = null) => {
-		setSelectedType(null);
+	/** Ajout d'un document ; avec un type précis (document manquant d'un
+	 *  métier), on va directement à l'envoi. */
+	const startAdd = (category = null, typeCode = null) => {
+		const list =
+			category === "cnaps"
+				? CNAPS_ACTIVITIES
+				: category === "diploma"
+					? DIPLOMAS
+					: category === "certification"
+						? CERTIFICATIONS
+						: [];
+		const type = typeCode
+			? list.find((t) => t.code === typeCode) || null
+			: null;
+		setSelectedType(type);
 		setDocImage(null);
 		setCnapsCardNumber("");
 		setValidityDate(null);
 		setSelectedCategory(category);
 		setStartedAtType(!!category);
-		setStep(category ? "type" : "category");
+		setStep(type ? "upload" : category ? "type" : "category");
 	};
 
 	/** Remonte d'une étape (bouton retour de l'en-tête, geste, Android). */
@@ -1110,6 +1273,18 @@ const ProDocs = () => {
 		const jobs = jobCategories
 			.map((id) => CATEGORY.find((c) => c.id === id))
 			.filter(Boolean);
+		// Documents obligatoires des métiers choisis : manquants / en vérification
+		const jobsWithRequirements = jobs.filter((j) =>
+			REQUIREMENT_JOB_IDS.has(j.id),
+		);
+		const gaps = getJobDocumentGaps(jobCategories, docs, drivingLicenses);
+		const missingCount = gaps.filter((g) => g.state === "missing").length;
+		// Métiers auxquels correspondent les documents, pas encore choisis
+		const suggestedJobs = loadingDocs
+			? []
+			: getSuggestedJobs(jobCategories, docs).filter(
+					(j) => !dismissedJobs.includes(j.id),
+				);
 
 		return (
 			<>
@@ -1182,12 +1357,53 @@ const ProDocs = () => {
 						}
 						subtitle={
 							jobs.length
-								? plural(jobs.length, "métier") + " sélectionné" + (jobs.length > 1 ? "s" : "")
+								? plural(jobs.length, "métier") +
+									" sélectionné" +
+									(jobs.length > 1 ? "s" : "") +
+									(missingCount
+										? ` · ${plural(missingCount, "document")} manquant${missingCount > 1 ? "s" : ""}`
+										: "")
 								: "Agent APS, SSIAP, cynophile…"
 						}
 						onPress={openJobSheet}
-						last={!(jobCategories.includes("formateur") && !isTrainer)}
+						last={
+							!(jobCategories.includes("formateur") && !isTrainer) &&
+							!suggestedJobs.length
+						}
 					/>
+					{/* Métiers proposés d'après les documents envoyés */}
+					{suggestedJobs.map((job, i) => (
+						<ChoiceRow
+							key={job.id}
+							palette={palette}
+							icon={Plus}
+							tone='success'
+							title={`Ajouter ${job.acronym} à mes métiers`}
+							subtitle={`Vos documents correspondent au métier ${job.name}.`}
+							onPress={() => addSuggestedJob(job)}
+							trailing={
+								<Pressable
+									onPress={() => dismissJobSuggestion(job.id)}
+									hitSlop={10}
+									accessibilityRole='button'
+									accessibilityLabel={`Ne plus proposer ${job.acronym}`}
+									style={{
+										width: 28,
+										height: 28,
+										borderRadius: 14,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.muted20,
+									}}>
+									<X size={14} color={palette.muted} />
+								</Pressable>
+							}
+							last={
+								i === suggestedJobs.length - 1 &&
+								!(jobCategories.includes("formateur") && !isTrainer)
+							}
+						/>
+					))}
 					{/* Métier « Formateur » sans Espace formateur : les spécialités
 					    (vérifiées par catégorie) se déclarent là-bas */}
 					{jobCategories.includes("formateur") && !isTrainer && (
@@ -1202,6 +1418,84 @@ const ProDocs = () => {
 						/>
 					)}
 				</FormSection>
+
+				{/* Documents requis pour les métiers choisis */}
+				{jobsWithRequirements.length && !loadingDocs ? (
+					<FormSection
+						palette={palette}
+						title='Documents requis pour vos métiers'
+						footer={
+							gaps.some((g) => g.kind === "diploma" && !g.code)
+								? "Pour « Un diplôme », un seul des diplômes proposés suffit."
+								: null
+						}>
+						{gaps.length === 0 ? (
+							<ChoiceRow
+								palette={palette}
+								icon={CheckCircle}
+								tone='success'
+								title='Dossier complet'
+								subtitle={`Tous les documents requis pour ${jobsWithRequirements
+									.map((j) => j.acronym)
+									.join(", ")} sont vérifiés.`}
+								trailing={null}
+								last
+							/>
+						) : (
+							gaps.map((g, i) => {
+								const pending = g.state === "pending";
+								const forJobs =
+									jobsWithRequirements.length > 1
+										? `Pour ${g.jobs.join(", ")}`
+										: null;
+								return (
+									<ChoiceRow
+										key={g.key}
+										palette={palette}
+										icon={
+											g.kind === "cnaps"
+												? CreditCard
+												: g.kind === "diploma" || g.kind === "renewal"
+													? GraduationCap
+													: g.kind === "license"
+														? Car
+														: Award
+										}
+										tone={pending ? "warning" : "danger"}
+										title={g.label}
+										subtitle={[
+											pending
+												? "En cours de vérification"
+												: g.kind === "license"
+													? "À ajouter dans votre profil"
+													: g.kind === "renewal"
+														? `${g.detail} · Voir les sessions`
+														: g.detail,
+											forJobs,
+										]
+											.filter(Boolean)
+											.join(" · ")}
+										trailing={pending ? null : undefined}
+										onPress={
+											pending
+												? undefined
+												: g.kind === "license"
+													? () => router.push("/updateprofile")
+													: g.kind === "renewal"
+														? () =>
+																router.push({
+																	pathname: "/trainings",
+																	params: { category: g.trainingCategory },
+																})
+														: () => startAdd(g.category, g.code)
+										}
+										last={i === gaps.length - 1}
+									/>
+								);
+							})
+						)}
+					</FormSection>
+				) : null}
 
 				{loadingDocs && !docs.length ? (
 					<ActivityIndicator
@@ -1336,6 +1630,57 @@ const ProDocs = () => {
 					/>
 				</FormSection>
 
+				{/* SST sans date : à renvoyer avec sa date d'obtention */}
+				{isUndatedRenewal(doc) ? (
+					<FormSection
+						palette={palette}
+						footer={`La date d'obtention (ou du dernier ${getRenewal(doc._category, doc.type).label}) permet de calculer la validité de 2 ans. Sans elle, ce certificat ne compte pas pour vos métiers.`}>
+						<ChoiceRow
+							palette={palette}
+							icon={AlertCircle}
+							tone='warning'
+							title='Renvoyer avec la date'
+							subtitle="Date d'obtention manquante"
+							onPress={() =>
+								startAdd("certification", String(doc.type).toUpperCase())
+							}
+							last
+						/>
+					</FormSection>
+				) : null}
+
+				{/* SST expiré ou à échéance sous 90 jours : sessions de MAC */}
+				{getRenewal(doc._category, doc.type) &&
+				doc.expires_at &&
+				new Date(doc.expires_at).getTime() <
+					Date.now() + 90 * 24 * 60 * 60 * 1000 ? (
+					<FormSection
+						palette={palette}
+						footer={
+							isDocExpired(doc)
+								? `Après le ${getRenewal(doc._category, doc.type).label}, ajoutez votre nouveau certificat avec sa date.`
+								: "À faire avant l'échéance pour garder votre certificat valide."
+						}>
+						<ChoiceRow
+							palette={palette}
+							icon={GraduationCap}
+							tone={isDocExpired(doc) ? "danger" : "warning"}
+							title={`Trouver un ${getRenewal(doc._category, doc.type).label}`}
+							subtitle='Sessions près de chez vous'
+							onPress={() =>
+								router.push({
+									pathname: "/trainings",
+									params: {
+										category: getRenewal(doc._category, doc.type)
+											.training_category,
+									},
+								})
+							}
+							last
+						/>
+					</FormSection>
+				) : null}
+
 				{doc.document_url ? (
 					<FormSection palette={palette}>
 						<ChoiceRow
@@ -1469,11 +1814,21 @@ const ProDocs = () => {
 	const numberLeft = 7 - cnapsCardNumber.length;
 	const needsNumber = selectedCategory === "cnaps";
 	const canSubmit =
-		!!docImage && !isSubmitting && (!needsNumber || numberLeft === 0);
+		!!docImage &&
+		!isSubmitting &&
+		(!needsNumber || numberLeft === 0) &&
+		(!uploadRenewal || !!validityDate);
 	const missingNote = !docImage
 		? "Ajoutez une photo ou un fichier du document."
 		: needsNumber && numberLeft > 0
 			? `Saisissez le numéro de carte (${plural(numberLeft, "chiffre")} restant${numberLeft > 1 ? "s" : ""}).`
+			: uploadRenewal && !validityDate
+				? "Indiquez la date d'obtention ou du dernier MAC."
+				: null;
+	// Échéance calculée (SST) à partir de la date d'obtention
+	const computedExpiry =
+		uploadRenewal && validityDate
+			? addYears(validityDate, selectedType?.validity_years || 2)
 			: null;
 
 	const renderUpload = () => {
@@ -1553,19 +1908,41 @@ const ProDocs = () => {
 						{selectedType?.validity_years ? (
 							<PickerRow
 								palette={palette}
-								label='Fin de validité'
+								label={uploadRenewal ? "Obtenu le" : "Fin de validité"}
 								value={
 									validityDate ? formatLongDate(validityDate) : null
 								}
-								placeholder='Facultatif'
-								onPress={() => setShowDatePicker(true)}
+								placeholder={uploadRenewal ? "Obligatoire" : "Facultatif"}
+								onPress={() => {
+									Keyboard.dismiss();
+									setShowDatePicker(true);
+								}}
 								last
 							/>
 						) : null}
 					</FormSection>
 				) : null}
 
-				{validityDate ? (
+				{computedExpiry || uploadRenewal ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+				{computedExpiry ? (
+					<FieldNote
+						palette={palette}
+						tone={isDocExpired({ expires_at: computedExpiry }) ? "danger" : undefined}>
+						{isDocExpired({ expires_at: computedExpiry })
+							? `Ce certificat a expiré le ${formatLongDate(computedExpiry)} (validité ${plural(selectedType?.validity_years || 2, "an")}). Pour le retrouver, suivez un ${uploadRenewal.label} : vous pouvez tout de même l'enregistrer.`
+							: `Valable jusqu'au ${formatLongDate(computedExpiry)}. Indiquez la date de votre dernier ${uploadRenewal.label} si vous en avez suivi un.`}
+					</FieldNote>
+				) : uploadRenewal ? (
+					<FieldNote palette={palette}>
+						Date figurant sur votre certificat SST, ou celle de votre dernier{" "}
+						{uploadRenewal.label} : l'échéance (2 ans) est calculée automatiquement.
+					</FieldNote>
+				) : null}
+					</View>
+				) : null}
+
+				{validityDate && !uploadRenewal ? (
 					<Pressable
 						onPress={() => setValidityDate(null)}
 						accessibilityRole='button'
@@ -1603,8 +1980,12 @@ const ProDocs = () => {
 							label={selectedType?.acronym || "Document"}
 							image={docImage}
 							aspectRatio={needsNumber ? 1.586 : 4 / 3}
-							onPick={pickFromGallery}
+							onPick={() => {
+								Keyboard.dismiss();
+								pickFromGallery();
+							}}
 							onCamera={() => {
+								Keyboard.dismiss();
 								setProDocImage(null);
 								router.push("/cameraprodocs");
 							}}
@@ -1626,7 +2007,8 @@ const ProDocs = () => {
 				<DateTimePickerModal
 					isVisible={showDatePicker}
 					mode='date'
-					minimumDate={new Date()}
+					minimumDate={uploadRenewal ? undefined : new Date()}
+					maximumDate={uploadRenewal ? new Date() : undefined}
 					date={validityDate || undefined}
 					onConfirm={(date) => {
 						setValidityDate(date);
@@ -1672,12 +2054,18 @@ const ProDocs = () => {
 				<KeyboardAwareScrollView
 					ref={scrollRef}
 					showsVerticalScrollIndicator={false}
+					keyboardDismissMode='interactive'
 					contentContainerStyle={{
+						flexGrow: 1,
 						paddingHorizontal: 20,
 						paddingTop: 20,
 						paddingBottom: 32,
-						gap: 28,
 					}}>
+					{/* Toucher en dehors d'un champ ferme le clavier */}
+					<Pressable
+						onPress={Keyboard.dismiss}
+						accessible={false}
+						style={{ flexGrow: 1, gap: 28 }}>
 					{inFlow ? (
 						<StepHeader
 							palette={palette}
@@ -1694,6 +2082,7 @@ const ProDocs = () => {
 						{step === "type" && renderType()}
 						{step === "upload" && renderUpload()}
 					</StepBody>
+					</Pressable>
 				</KeyboardAwareScrollView>
 
 				{step === "upload" ? (
