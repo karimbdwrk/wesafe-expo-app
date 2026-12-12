@@ -138,7 +138,7 @@ const SignInScreen = () => {
 			};
 
 			// Vérifier le statut dans les deux tables en parallèle
-			const [profileRes, companyRes] = await Promise.all([
+			const [profileRes, companyRes, centerRes] = await Promise.all([
 				axios.get(
 					`${SUPABASE_URL}/rest/v1/profiles?id=eq.${userId}&select=profile_status`,
 					{ headers: authHeaders },
@@ -147,14 +147,22 @@ const SignInScreen = () => {
 					`${SUPABASE_URL}/rest/v1/companies?id=eq.${userId}&select=company_status`,
 					{ headers: authHeaders },
 				),
+				axios
+					.get(
+						`${SUPABASE_URL}/rest/v1/training_centers?id=eq.${userId}&select=status`,
+						{ headers: authHeaders },
+					)
+					.catch(() => ({ data: [] })),
 			]);
 
 			const profile = profileRes.data[0];
 			const company = companyRes.data[0];
+			const center = centerRes.data[0];
 
 			if (
 				profile?.profile_status === "deleted" ||
-				company?.company_status === "deleted"
+				company?.company_status === "deleted" ||
+				center?.status === "deleted"
 			) {
 				// Invalider la session et bloquer la connexion
 				await axios

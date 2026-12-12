@@ -94,6 +94,7 @@ export const CENTER_STATUS = {
 	verified: { tone: "success", label: "Centre vérifié" },
 	rejected: { tone: "danger", label: "Dossier refusé" },
 	suspended: { tone: "muted", label: "Compte suspendu" },
+	deleted: { tone: "muted", label: "Compte supprimé" },
 };
 
 // ─── Formateurs ─────────────────────────────────────────────────────────────

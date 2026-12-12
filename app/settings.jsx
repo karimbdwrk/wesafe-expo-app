@@ -406,6 +406,12 @@ const Settings = () => {
 					updated_at: now.toISOString(),
 					deletion_date: deletionDate,
 				});
+			} else if (role === "center") {
+				const { createSupabaseClient } = await import("@/lib/supabase");
+				const { error } = await createSupabaseClient(accessToken).rpc(
+					"request_training_center_deletion",
+				);
+				if (error) throw error;
 			} else {
 				await update("profiles", user.id, {
 					profile_status: "deleted",
@@ -484,7 +490,9 @@ const Settings = () => {
 					<FieldNote palette={palette}>
 						{role === "pro"
 							? "Soyez prévenu des nouvelles candidatures et des messages des candidats."
-							: "Soyez prévenu des réponses des recruteurs, des messages et des nouvelles offres."}
+							: role === "center"
+								? "Soyez prévenu des demandes de réservation, de la vérification de vos documents et des réponses de vos formateurs."
+								: "Soyez prévenu des réponses des recruteurs, des messages et des nouvelles offres."}
 					</FieldNote>
 				}>
 				<SettingRow
@@ -561,7 +569,13 @@ const Settings = () => {
 					icon={CircleHelp}
 					title="Centre d'aide"
 					onPress={() => {
-						router.push(role === "pro" ? "/faqpro" : "/faq");
+						router.push(
+							role === "pro"
+								? "/faqpro"
+								: role === "center"
+									? "/faqcenter"
+									: "/faq",
+						);
 					}}
 				/>
 				<SettingRow

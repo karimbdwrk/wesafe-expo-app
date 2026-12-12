@@ -94,7 +94,7 @@ Préférer les helpers existants plutôt que de dupliquer des appels. Le schéma
 
 ### Commun
 
-Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, finalisation (choix candidat/entreprise), notifications (liste, tout marquer lu, deep link), paramètres (push, email, thème, suppression de compte), FAQ (`faq`, `faqpro`), contact support, chat support temps réel avec le superadmin (`SUPERADMIN_ID`), signature manuscrite (bucket `signatures`), signature de contrat par OTP + export PDF.
+Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, finalisation (choix candidat/entreprise), notifications (liste, tout marquer lu, deep link), paramètres (push, email, thème, suppression de compte — centres : RPC `request_training_center_deletion()`, migration `20261218090000`), FAQ (`faq`, `faqpro`, `faqcenter`), contact support, chat support temps réel avec le superadmin (`SUPERADMIN_ID`), signature manuscrite (bucket `signatures`), signature de contrat par OTP + export PDF.
 
 ### Candidat
 
