@@ -39,7 +39,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import {
-	getCurrentTrainerDocument,
+	getTrainerIdentity,
 	getTrainerSpecialityState,
 } from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
@@ -132,8 +132,14 @@ const Benefit = ({ palette, icon: Icon, title, text, last }) => (
 export default function TrainerSpace() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const { user, accessToken, userTrainer, isTrainer, refreshUser } =
-		useAuth();
+	const {
+		user,
+		accessToken,
+		userProfile,
+		userTrainer,
+		isTrainer,
+		refreshUser,
+	} = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 	const { byCode } = useTrainingCategories(accessToken);
@@ -273,8 +279,8 @@ export default function TrainerSpace() {
 		);
 
 	// ─── Données affichées ───────────────────────────────────────
-	const documents = userTrainer?.trainer_documents || [];
-	const identity = getCurrentTrainerDocument(documents, "identity");
+	// Même pièce d'identité que le profil candidat : pas de second envoi
+	const identity = getTrainerIdentity(userProfile, userTrainer);
 	const specialities = (userTrainer?.trainer_category_status || [])
 		.map((row) => byCode[row.category_code])
 		.filter(Boolean)
@@ -435,17 +441,6 @@ export default function TrainerSpace() {
 
 			{invitationsSection}
 
-			<FormSection palette={palette}>
-				<ChoiceRow
-					palette={palette}
-					icon={Briefcase}
-					title='Offres de formateur'
-					subtitle='Postulez aux offres des centres de formation'
-					onPress={() => router.push("/trainerjoboffers")}
-					last
-				/>
-			</FormSection>
-
 			{!isTrainer ? (
 				<>
 					<FormSection palette={palette}>
@@ -483,31 +478,34 @@ export default function TrainerSpace() {
 						title='Identité'
 						footer={
 							<FieldNote palette={palette}>
-								Vérifiée une seule fois pour toutes vos
-								spécialités.
+								La pièce d'identité de votre profil candidat sert
+								aussi pour toutes vos spécialités : rien à
+								renvoyer.
 							</FieldNote>
 						}>
 						<ChoiceRow
 							palette={palette}
 							icon={IdCard}
 							tone={
-								identity
+								identity.status
 									? DOC_STATUS[identity.status]?.tone ||
 										"muted"
 									: "tint"
 							}
 							title="Pièce d'identité"
+							subtitle={
+								identity.status
+									? "Celle de votre profil candidat"
+									: "À ajouter dans vos documents"
+							}
 							trailing={
 								<DocumentStatusChip
 									palette={palette}
-									status={identity?.status}
+									status={identity.status}
 								/>
 							}
 							onPress={() =>
-								router.push({
-									pathname: "/trainerdocument",
-									params: { type: "identity" },
-								})
+								router.push("/iddocumentverification")
 							}
 							last
 						/>
@@ -596,6 +594,17 @@ export default function TrainerSpace() {
 					</FormSection>
 				</>
 			)}
+
+			<FormSection palette={palette}>
+				<ChoiceRow
+					palette={palette}
+					icon={Briefcase}
+					title='Offres de formateur'
+					subtitle='Postulez aux offres des centres de formation'
+					onPress={() => router.push("/trainerjoboffers")}
+					last
+				/>
+			</FormSection>
 		</ScrollView>
 	);
 }

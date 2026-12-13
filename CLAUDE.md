@@ -188,6 +188,7 @@ Extension du SaaS WESAFE Recruitment (marketplace recrutement sécurité privée
 - Une formation n'est **visible publiquement** que si le centre est vérifié ET tous les formateurs assignés sont vérifiés pour la catégorie de la formation. **Assigner un formateur est facultatif** : une formation sans formateur assigné reste publiable (le centre peut gérer ses formateurs en interne, hors de l'app). Cette règle est appliquée **en base** (vue/RPC + RLS), pas seulement dans l'app.
 - Documents expirés (URSSAF > 6 mois, carte CNAPS échue…) → repassent « à renouveler » → les formations concernées sont dépubliées automatiquement (tâche planifiée côté serveur).
 - Vérification des documents manuelle par un admin WESAFE, même logique que la vérification CNAPS des agents (réutiliser le flow).
+- Pas de double envoi (migration `20261222090000`) : la pièce d'identité du formateur est celle du profil candidat (`profiles.id_verification_status`, `trainer_identity_verified()`), et les documents marqués `shared` dans `TRAINER_DOC_TYPES` (carte CNAPS de formateur, attestation de formation de formateur) sont envoyés une seule fois pour toutes les spécialités (`category_code` NULL, forcé par trigger).
 - Statuts : réutiliser les valeurs existantes `pending` → `verified` | `rejected` (pas `en_attente` / `vérifié`).
 
 ### Réservation

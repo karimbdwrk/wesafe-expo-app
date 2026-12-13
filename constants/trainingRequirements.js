@@ -112,9 +112,14 @@ export const TRAINING_FAMILIES = [
 
 /**
  * Types de documents formateur (trainer_documents.doc_type).
- * - identity : générique (category_code NULL), exigé pour toute vérification.
+ * - identity : ancienne pièce d'identité du formateur. On utilise désormais
+ *   celle du profil candidat (profiles.id_verification_status), voir
+ *   getTrainerIdentity ; la base accepte l'une ou l'autre.
+ * - shared : document commun à toutes les spécialités, envoyé une seule fois
+ *   (category_code NULL, migration 20261222090000).
  * - les autres sont envoyés pour une catégorie donnée.
- * needsNumber : numéro à saisir (carte pro…).
+ * needsNumber : numéro à saisir (carte pro…) ; numberDigits : nombre de
+ * chiffres attendus (carte CNAPS : les 7 derniers chiffres, comme prodocs).
  */
 export const TRAINER_DOC_TYPES = {
 	identity: {
@@ -128,15 +133,18 @@ export const TRAINER_DOC_TYPES = {
 		label: "Carte professionnelle CNAPS de formateur",
 		shortLabel: "Carte CNAPS formateur",
 		description:
-			"Carte portant la mention « formation aux activités privées de sécurité ».",
+			"Carte portant la mention « formation aux activités privées de sécurité ». Valable pour toutes vos spécialités.",
+		shared: true,
 		needsNumber: true,
+		numberDigits: 7,
 		needsExpiresAt: true,
 	},
 	trainer_certificate: {
 		label: "Attestation de formation de formateur",
 		shortLabel: "Formation de formateur",
 		description:
-			"Titre ou attestation de formation à la pédagogie pour adultes.",
+			"Titre ou attestation de formation à la pédagogie pour adultes. Valable pour toutes vos spécialités.",
+		shared: true,
 		needsIssuedAt: true,
 	},
 	specialty_diploma: {
@@ -249,7 +257,14 @@ export const getTrainerRequirements = (category) =>
 			[]
 		: [];
 
-/** Document courant d'un formateur (category_code null = générique). */
+/** Document envoyé une seule fois pour toutes les spécialités ? */
+export const isSharedTrainerDoc = (docType) =>
+	docType === "identity" || !!TRAINER_DOC_TYPES[docType]?.shared;
+
+/**
+ * Document courant d'un formateur (category_code null = générique).
+ * Un document commun (générique) compte pour toutes les catégories.
+ */
 export const getCurrentTrainerDocument = (
 	documents = [],
 	docType,
@@ -259,9 +274,26 @@ export const getCurrentTrainerDocument = (
 		documents.filter(
 			(d) =>
 				d.doc_type === docType &&
-				(d.category_code || null) === (categoryCode || null),
+				((d.category_code || null) === (categoryCode || null) ||
+					(isSharedTrainerDoc(docType) && !d.category_code)),
 		),
 	);
+
+/**
+ * Pièce d'identité du formateur : celle du profil candidat (écran Documents),
+ * ou l'ancienne pièce envoyée dans l'Espace formateur si elle est validée.
+ * Renvoie { status, source } — status null si rien n'a été envoyé.
+ */
+export const getTrainerIdentity = (profile, trainer) => {
+	const legacy = getCurrentTrainerDocument(
+		trainer?.trainer_documents || [],
+		"identity",
+	);
+	if (legacy?.status === "verified")
+		return { status: "verified", source: "trainer" };
+	const status = profile?.id_verification_status || null;
+	return { status: status || legacy?.status || null, source: "profile" };
+};
 
 /**
  * Avancement d'une spécialité : documents envoyés (en attente ou validés)

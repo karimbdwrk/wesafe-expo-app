@@ -85,6 +85,10 @@ import { createSupabaseClient } from "@/lib/supabase";
 import MessageThread from "@/components/MessageThread";
 import { getProfileChecklist } from "@/utils/profileCompletion";
 import {
+	getTrainerCategoryStatus,
+	getTrainerIdentity,
+} from "@/constants/trainingRequirements";
+import {
 	OPEN_SUPPORT_CHAT,
 	SIGN_OUT,
 	OPEN_QR_MODAL,
@@ -472,7 +476,7 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 };
 
 const AccountScreen = () => {
-	const { user, signOut, accessToken, isTrainer } = useAuth();
+	const { user, signOut, accessToken, isTrainer, userTrainer } = useAuth();
 	const { getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 
@@ -765,6 +769,25 @@ const AccountScreen = () => {
 				? { label: "En attente", accent: "warning" }
 				: null;
 
+	// Espace formateur : spécialités vérifiées et actions en attente
+	const trainerStatuses = (userTrainer?.trainer_category_status || []).map(
+		getTrainerCategoryStatus,
+	);
+	const trainerVerified = trainerStatuses.filter(
+		(st) => st === "verified",
+	).length;
+	const trainerNeedsAction =
+		isTrainer &&
+		(!getTrainerIdentity(profile, userTrainer).status ||
+			trainerStatuses.some((st) => st === "rejected" || st === "expired"));
+	const trainerStatus = !isTrainer
+		? null
+		: trainerNeedsAction
+			? { label: "À compléter", accent: "warning" }
+			: trainerStatuses.includes("pending")
+				? { label: "En cours", accent: "info" }
+				: null;
+
 	const age = profile?.birthday
 		? Math.floor(
 				(new Date() - new Date(profile.birthday)) /
@@ -859,7 +882,9 @@ const AccountScreen = () => {
 			icon: Upload,
 			accent: "success",
 			title: "Documents",
-			subtitle: "Pièce d'identité et sécurité sociale",
+			subtitle: isTrainer
+				? "Pièce d'identité (aussi pour l'Espace formateur) et sécurité sociale"
+				: "Pièce d'identité et sécurité sociale",
 			detail: documentsStatus?.label,
 			detailAccent: documentsStatus?.accent,
 			onPress: () => router.push("/documents"),
@@ -913,9 +938,13 @@ const AccountScreen = () => {
 			icon: Presentation,
 			accent: "info",
 			title: "Espace formateur",
-			subtitle: isTrainer
-				? "Spécialités, documents et centres"
-				: "Vous formez aussi ? Rejoignez des centres",
+			subtitle: !isTrainer
+				? "Vous formez aussi ? Rejoignez des centres"
+				: trainerVerified
+					? `${trainerVerified} spécialité${trainerVerified > 1 ? "s" : ""} vérifiée${trainerVerified > 1 ? "s" : ""}`
+					: "Spécialités, documents et centres",
+			detail: trainerStatus?.label,
+			detailAccent: trainerStatus?.accent,
 			onPress: () => router.push("/trainerspace"),
 		},
 	];

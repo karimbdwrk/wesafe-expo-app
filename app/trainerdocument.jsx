@@ -5,7 +5,7 @@
  * Statut « pending » forcé en base ; seul l'admin valide.
  */
 import React, { useMemo, useState } from "react";
-import { Alert, ScrollView, View } from "react-native";
+import { Alert, Keyboard, Pressable, View } from "react-native";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import Constants from "expo-constants";
@@ -30,10 +30,14 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import KeyboardAwareScrollView, {
+	KeyboardAvoidingContainer,
+} from "@/components/KeyboardAwareScrollView";
 import {
 	TRAINER_DOC_TYPES,
 	TRAINING_DOCUMENTS_BUCKET,
 	getCurrentTrainerDocument,
+	isSharedTrainerDoc,
 } from "@/constants/trainingRequirements";
 import {
 	getTrainingFileUrl,
@@ -46,6 +50,9 @@ const { SUPERADMIN_ID } = Constants.expoConfig.extra;
 export default function TrainerDocument() {
 	const { type, category, categoryLabel } = useLocalSearchParams();
 	const categoryCode = category || null;
+	// Document commun à toutes les spécialités : enregistré sans catégorie
+	const shared = isSharedTrainerDoc(type);
+	const docCategory = shared ? null : categoryCode;
 	const router = useRouter();
 	const { user, accessToken, userProfile, userTrainer, refreshUser } =
 		useAuth();
@@ -77,7 +84,9 @@ export default function TrainerDocument() {
 		);
 	}
 
-	const expiredConsequence = categoryCode
+	const expiredConsequence = shared
+		? "les spécialités qui l'exigent sont suspendues tant qu'il n'est pas renouvelé."
+		: categoryCode
 		? "votre vérification pour cette spécialité est suspendue tant qu'il n'est pas renouvelé."
 		: "vos vérifications sont suspendues tant qu'elle n'est pas renouvelée.";
 
@@ -95,9 +104,15 @@ export default function TrainerDocument() {
 		dateError = "La date d'obtention ne peut pas être dans le futur.";
 	if (def.needsExpiresAt && expiresAt && expiresAt <= today)
 		dateError = "La date de fin de validité doit être dans le futur.";
+	// Carte CNAPS : uniquement les 7 derniers chiffres
+	const numberDigits = def.numberDigits || null;
+	const numberLeft = numberDigits ? numberDigits - number.length : 0;
+	const numberOk = numberDigits
+		? numberLeft === 0
+		: number.trim().length > 0;
 	const canSubmit =
 		!!file &&
-		(!def.needsNumber || number.trim().length > 0) &&
+		(!def.needsNumber || numberOk) &&
 		(!def.needsIssuedAt || !!issuedAt) &&
 		(!def.needsExpiresAt || !!expiresAt) &&
 		!dateError;
@@ -177,7 +192,7 @@ export default function TrainerDocument() {
 				accessToken,
 				folder: "trainers",
 				ownerId: user.id,
-				prefix: categoryCode ? `${categoryCode}_${type}` : type,
+				prefix: docCategory ? `${docCategory}_${type}` : type,
 				file,
 			});
 			const supabase = createSupabaseClient(accessToken);
@@ -185,7 +200,7 @@ export default function TrainerDocument() {
 				.from("trainer_documents")
 				.insert({
 					trainer_id: user.id,
-					category_code: categoryCode,
+					category_code: docCategory,
 					doc_type: type,
 					file_path: path,
 					number: def.needsNumber ? number.trim() : null,
@@ -236,148 +251,194 @@ export default function TrainerDocument() {
 	return (
 		<View style={{ flex: 1, backgroundColor: palette.background }}>
 			<Stack.Screen options={{ headerTitle: def.shortLabel }} />
-			<ScrollView
-				keyboardShouldPersistTaps='handled'
-				contentContainerStyle={{
-					paddingHorizontal: 20,
-					paddingTop: 24,
-					paddingBottom: 32,
-					gap: 28,
-				}}>
-				{current ? (
-					<DocumentStatusHero
-						palette={palette}
-						status={current.status}
-						texts={documentStatusTexts(current, expiredConsequence)}
-					/>
-				) : (
-					<View style={{ gap: 6 }}>
-						{categoryLabel ? (
-							<Text
-								style={{
-									fontSize: 13,
-									lineHeight: 18,
-									letterSpacing: 0.2,
-									fontFamily: "Inter_600SemiBold",
-									color: palette.tint,
-								}}>
-								{categoryLabel}
-							</Text>
-						) : null}
-						<Text
-							accessibilityRole='header'
-							style={{
-								fontSize: 22,
-								lineHeight: 28,
-								letterSpacing: -0.3,
-								fontFamily: "Inter_700Bold",
-								color: palette.text,
-							}}>
-							{def.label}
-						</Text>
-						<Text
-							style={{
-								fontSize: 15,
-								lineHeight: 21,
-								color: palette.muted,
-							}}>
-							{def.description}
-						</Text>
-					</View>
-				)}
+			<KeyboardAvoidingContainer>
+				<KeyboardAwareScrollView
+					showsVerticalScrollIndicator={false}
+					keyboardDismissMode='interactive'
+					contentContainerStyle={{
+						flexGrow: 1,
+						paddingHorizontal: 20,
+						paddingTop: 24,
+						paddingBottom: 32,
+					}}>
+					{/* Toucher en dehors d'un champ ferme le clavier */}
+					<Pressable
+						onPress={Keyboard.dismiss}
+						accessible={false}
+						style={{ flexGrow: 1, gap: 28 }}>
+						{current ? (
+							<DocumentStatusHero
+								palette={palette}
+								status={current.status}
+								texts={documentStatusTexts(current, expiredConsequence)}
+							/>
+						) : (
+							<View style={{ gap: 6 }}>
+								{categoryLabel || shared ? (
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											letterSpacing: 0.2,
+											fontFamily: "Inter_600SemiBold",
+											color: palette.tint,
+										}}>
+										{shared ? "Toutes vos spécialités" : categoryLabel}
+									</Text>
+								) : null}
+								<Text
+									accessibilityRole='header'
+									style={{
+										fontSize: 22,
+										lineHeight: 28,
+										letterSpacing: -0.3,
+										fontFamily: "Inter_700Bold",
+										color: palette.text,
+									}}>
+									{def.label}
+								</Text>
+								<Text
+									style={{
+										fontSize: 15,
+										lineHeight: 21,
+										color: palette.muted,
+									}}>
+									{def.description}
+								</Text>
+							</View>
+						)}
 
-				{current ? (
-					<CurrentDocumentSection
-						palette={palette}
-						doc={current}
-						renewing={renewing}
-						onOpen={openCurrent}
-						onReplace={replacePending}
-						onRenew={() => setRenewing(true)}
-					/>
-				) : null}
+						{current ? (
+							<CurrentDocumentSection
+								palette={palette}
+								doc={current}
+								renewing={renewing}
+								onOpen={openCurrent}
+								onReplace={replacePending}
+								onRenew={() => setRenewing(true)}
+							/>
+						) : null}
+
+						{showForm ? (
+							<>
+								<FilePickerSection
+									palette={palette}
+									title={current ? "Nouveau document" : "Document"}
+									file={file}
+									onChange={setFile}
+								/>
+
+								{def.needsNumber || hasDates ? (
+									<FormSection
+										palette={palette}
+										title='Informations'
+										footer={
+											dateError ? (
+												<FieldNote
+													palette={palette}
+													tone='danger'>
+													{dateError}
+												</FieldNote>
+											) : numberDigits && number.length > 0 && numberLeft > 0 ? (
+												<FieldNote
+													palette={palette}
+													tone='warning'>
+													{`${numberLeft} chiffre${numberLeft > 1 ? "s" : ""} restant${numberLeft > 1 ? "s" : ""}`}
+												</FieldNote>
+											) : numberDigits && numberLeft === 0 ? (
+												<FieldNote
+													palette={palette}
+													tone='success'>
+													Numéro complet
+												</FieldNote>
+											) : numberDigits ? (
+												<FieldNote palette={palette}>
+													{`Les ${numberDigits} derniers chiffres du numéro inscrit sur votre carte.`}
+												</FieldNote>
+											) : null
+										}>
+										{def.needsNumber ? (
+											<FormRow
+												palette={palette}
+												label='Numéro'
+												required
+												last={!hasDates}>
+												{numberDigits ? (
+													<RowInput
+														palette={palette}
+														value={number}
+														onChangeText={(t) =>
+															setNumber(
+																t
+																	.replace(/\D/g, "")
+																	.slice(0, numberDigits),
+															)
+														}
+														keyboardType='number-pad'
+														maxLength={numberDigits}
+														placeholder={`${numberDigits} derniers chiffres`}
+														accessibilityLabel={`Numéro de carte, ${numberDigits} derniers chiffres`}
+														style={{
+															fontVariant: ["tabular-nums"],
+														}}
+													/>
+												) : (
+													<RowInput
+														palette={palette}
+														value={number}
+														onChangeText={setNumber}
+														placeholder='Numéro de la carte'
+														autoCapitalize='characters'
+														autoCorrect={false}
+													/>
+												)}
+											</FormRow>
+										) : null}
+										{def.needsIssuedAt ? (
+											<DateRow
+												palette={palette}
+												isDark={isDark}
+												label="Date d'obtention"
+												value={issuedAt}
+												onChange={setIssuedAt}
+												maximumDate={new Date()}
+												last={!def.needsExpiresAt}
+											/>
+										) : null}
+										{def.needsExpiresAt ? (
+											<DateRow
+												palette={palette}
+												isDark={isDark}
+												label="Valable jusqu'au"
+												value={expiresAt}
+												onChange={setExpiresAt}
+												minimumDate={tomorrow}
+												last
+											/>
+										) : null}
+									</FormSection>
+								) : null}
+
+								{error ? (
+									<FieldNote palette={palette} tone='danger'>
+										{error}
+									</FieldNote>
+								) : null}
+							</>
+						) : null}
+					</Pressable>
+				</KeyboardAwareScrollView>
 
 				{showForm ? (
-					<>
-						<FilePickerSection
-							palette={palette}
-							title={current ? "Nouveau document" : "Document"}
-							file={file}
-							onChange={setFile}
-						/>
-
-						{def.needsNumber || hasDates ? (
-							<FormSection
-								palette={palette}
-								title='Informations'
-								footer={
-									dateError ? (
-										<FieldNote
-											palette={palette}
-											tone='danger'>
-											{dateError}
-										</FieldNote>
-									) : null
-								}>
-								{def.needsNumber ? (
-									<FormRow
-										palette={palette}
-										label='Numéro'
-										required
-										last={!hasDates}>
-										<RowInput
-											palette={palette}
-											value={number}
-											onChangeText={setNumber}
-											placeholder='Numéro de la carte'
-											autoCapitalize='characters'
-											autoCorrect={false}
-										/>
-									</FormRow>
-								) : null}
-								{def.needsIssuedAt ? (
-									<DateRow
-										palette={palette}
-										isDark={isDark}
-										label="Date d'obtention"
-										value={issuedAt}
-										onChange={setIssuedAt}
-										maximumDate={new Date()}
-										last={!def.needsExpiresAt}
-									/>
-								) : null}
-								{def.needsExpiresAt ? (
-									<DateRow
-										palette={palette}
-										isDark={isDark}
-										label="Valable jusqu'au"
-										value={expiresAt}
-										onChange={setExpiresAt}
-										minimumDate={tomorrow}
-										last
-									/>
-								) : null}
-							</FormSection>
-						) : null}
-
-						{error ? (
-							<FieldNote palette={palette} tone='danger'>
-								{error}
-							</FieldNote>
-						) : null}
-					</>
+					<BottomActionBar
+						palette={palette}
+						label='Envoyer le document'
+						onPress={handleSubmit}
+						disabled={!canSubmit}
+						loading={submitting}
+					/>
 				) : null}
-			</ScrollView>
-
-			{showForm ? (
-				<BottomActionBar
-					palette={palette}
-					label='Envoyer le document'
-					onPress={handleSubmit}
-					disabled={!canSubmit}
-					loading={submitting}
-				/>
-			) : null}
+			</KeyboardAvoidingContainer>
 		</View>
 	);
 }

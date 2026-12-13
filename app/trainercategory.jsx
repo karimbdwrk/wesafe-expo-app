@@ -27,6 +27,7 @@ import Colors from "@/constants/Colors";
 import {
 	TRAINER_DOC_TYPES,
 	getCurrentTrainerDocument,
+	getTrainerIdentity,
 	getTrainerRequirements,
 	getTrainerSpecialityState,
 } from "@/constants/trainingRequirements";
@@ -69,7 +70,7 @@ export default function TrainerCategory() {
 	const { code } = useLocalSearchParams();
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
-	const { accessToken, userTrainer, refreshUser } = useAuth();
+	const { accessToken, userProfile, userTrainer, refreshUser } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 	const { byCode } = useTrainingCategories(accessToken);
@@ -91,8 +92,9 @@ export default function TrainerCategory() {
 	const documents = userTrainer.trainer_documents || [];
 	const state = getTrainerSpecialityState(userTrainer, category);
 	const required = getTrainerRequirements(category);
-	const identity = getCurrentTrainerDocument(documents, "identity");
-	const identityOk = identity?.status === "verified";
+	// Pièce d'identité du profil candidat (pas de second envoi)
+	const identity = getTrainerIdentity(userProfile, userTrainer);
+	const identityOk = identity.status === "verified";
 
 	return (
 		<ScrollView
@@ -183,15 +185,15 @@ export default function TrainerCategory() {
 					title='Aussi nécessaire'
 					footer={
 						<FieldNote palette={palette}>
-							Votre pièce d'identité est vérifiée une seule fois
-							pour toutes vos spécialités.
+							La pièce d'identité de votre profil candidat sert
+							aussi pour toutes vos spécialités.
 						</FieldNote>
 					}>
 					<ChoiceRow
 						palette={palette}
 						icon={IdCard}
 						tone={
-							identity
+							identity.status
 								? DOC_STATUS[identity.status]?.tone || "muted"
 								: "tint"
 						}
@@ -199,15 +201,10 @@ export default function TrainerCategory() {
 						trailing={
 							<DocumentStatusChip
 								palette={palette}
-								status={identity?.status}
+								status={identity.status}
 							/>
 						}
-						onPress={() =>
-							router.push({
-								pathname: "/trainerdocument",
-								params: { type: "identity" },
-							})
-						}
+						onPress={() => router.push("/iddocumentverification")}
 						last
 					/>
 				</FormSection>
