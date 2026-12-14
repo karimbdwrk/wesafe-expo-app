@@ -86,10 +86,15 @@ const getNotificationVisual = (notification) => {
 		type === "training_document_review" ||
 		type === "trainer_category_review" ||
 		type === "training_center_review" ||
-		type === "training_document_expiring"
+		type === "training_document_expiring" ||
+		type === "training_recycling"
 	) {
 		const status = notification.metadata?.status;
-		if (type === "training_document_expiring" || status === "expired")
+		if (
+			type === "training_document_expiring" ||
+			type === "training_recycling" ||
+			status === "expired"
+		)
 			return { icon: GraduationCap, accent: "warning" };
 		if (status === "rejected" || status === "suspended")
 			return { icon: GraduationCap, accent: "danger" };

@@ -3,7 +3,8 @@
  * (?trainingId=<formation> pour créer, &id=<session> pour modifier) :
  * dates, places, date limite d'inscription, horaires. Une session modifiée
  * peut être annulée (les réservations sont annulées en base) ou supprimée
- * si elle n'a jamais eu de réservation.
+ * si elle n'a jamais eu de réservation. Offres Plus et Premium : liste
+ * d'émargement PDF des inscrits confirmés (utils/attendanceSheet.js).
  */
 import React, { useEffect, useState } from "react";
 import {
@@ -15,7 +16,9 @@ import KeyboardAwareScrollView, {
 	KeyboardAvoidingContainer,
 } from "@/components/KeyboardAwareScrollView";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Ban, Trash2 } from "lucide-react-native";
+import { Ban, ClipboardList, Lock, Trash2 } from "lucide-react-native";
+import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -35,6 +38,11 @@ import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import Colors from "@/constants/Colors";
 import { SESSION_STATUS } from "@/constants/trainingCatalog";
+import { centerHasAttendanceSheet } from "@/constants/centerPlans";
+import {
+	attendanceFileName,
+	buildAttendanceSheetHtml,
+} from "@/utils/attendanceSheet";
 import { createSupabaseClient } from "@/lib/supabase";
 import { handlePlanLimitError } from "@/utils/planLimitToast";
 
@@ -44,7 +52,7 @@ export default function TrainingSession() {
 	const { trainingId, id } = useLocalSearchParams();
 	const isEdit = !!id;
 	const router = useRouter();
-	const { accessToken } = useAuth();
+	const { accessToken, userTrainingCenter } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
 
@@ -57,6 +65,7 @@ export default function TrainingSession() {
 	const [schedule, setSchedule] = useState("");
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
+	const [exporting, setExporting] = useState(false);
 
 	useEffect(() => {
 		if (!isEdit || !accessToken) return;
@@ -66,7 +75,9 @@ export default function TrainingSession() {
 					accessToken,
 				)
 					.from("training_sessions")
-					.select("*")
+					.select(
+						"*, trainings(title, duration_hours, location_type, street, postcode, city, training_centers(name, nda_number, postcode, city))",
+					)
 					.eq("id", id)
 					.single();
 				if (e) throw e;
@@ -179,6 +190,71 @@ export default function TrainingSession() {
 				},
 			],
 		);
+
+	// ─── Liste d'émargement (Plus, Premium) ─────────────────────
+	const attendanceUnlocked = centerHasAttendanceSheet(
+		userTrainingCenter?.subscription_status,
+	);
+
+	const exportAttendance = async () => {
+		if (!attendanceUnlocked) {
+			router.push("/centersubscription");
+			return;
+		}
+		if (exporting) return;
+		setExporting(true);
+		try {
+			const supabase = createSupabaseClient(accessToken);
+			const [bookingsRes, trainersRes] = await Promise.all([
+				supabase
+					.from("training_bookings")
+					.select("profiles(firstname, lastname)")
+					.eq("session_id", id)
+					.eq("status", "confirmed"),
+				supabase
+					.from("training_trainers")
+					.select("trainers(profiles(firstname, lastname))")
+					.eq("training_id", session.training_id),
+			]);
+			if (bookingsRes.error) throw bookingsRes.error;
+			const attendees = (bookingsRes.data || [])
+				.map((b) => b.profiles)
+				.filter(Boolean);
+			// Formateurs : facultatif, la feuille reste utilisable sans
+			const trainerNames = (trainersRes.data || [])
+				.map((t) => t.trainers?.profiles)
+				.filter(Boolean)
+				.map((p) => [p.firstname, p.lastname].filter(Boolean).join(" "));
+
+			const training = session.trainings || {};
+			const html = buildAttendanceSheetHtml({
+				center: training.training_centers,
+				training,
+				session,
+				attendees,
+				trainerNames,
+			});
+			const { uri } = await Print.printToFileAsync({
+				html,
+				width: 842,
+				height: 595,
+			});
+			if (await Sharing.isAvailableAsync()) {
+				await Sharing.shareAsync(uri, {
+					mimeType: "application/pdf",
+					UTI: "com.adobe.pdf",
+					dialogTitle: attendanceFileName(training, session),
+				});
+			} else {
+				await Print.printAsync({ uri });
+			}
+		} catch (e) {
+			console.error("Liste d'émargement :", e);
+			toast.error("Impossible de générer la liste d'émargement");
+		} finally {
+			setExporting(false);
+		}
+	};
 
 	const deleteSession = () =>
 		Alert.alert("Supprimer la session ?", "Cette action est définitive.", [
@@ -334,6 +410,34 @@ export default function TrainingSession() {
 						</FormRow>
 					</FormSection>
 				</View>
+
+				{isEdit && session?.status !== "cancelled" ? (
+					<FormSection
+						palette={palette}
+						title='Émargement'
+						footer={
+							<FieldNote palette={palette}>
+								{attendanceUnlocked
+									? `PDF à imprimer : ${seatsTaken} inscrit${seatsTaken > 1 ? "s" : ""} confirmé${seatsTaken > 1 ? "s" : ""}, une case par demi-journée et la signature du formateur.`
+									: "Incluse dans les offres Plus et Premium."}
+							</FieldNote>
+						}>
+						<ChoiceRow
+							palette={palette}
+							icon={attendanceUnlocked ? ClipboardList : Lock}
+							title={
+								exporting
+									? "Génération du PDF…"
+									: "Liste d'émargement (PDF)"
+							}
+							subtitle={
+								attendanceUnlocked ? undefined : "Voir les offres"
+							}
+							onPress={exportAttendance}
+							last
+						/>
+					</FormSection>
+				) : null}
 
 				{isEdit && !readOnly ? (
 					<FormSection palette={palette}>

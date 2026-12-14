@@ -14,6 +14,7 @@ const TRAINING_ENTITY_TYPES = new Set([
 	"training_booking",
 	"trainer_job_application",
 	"training_booking_message",
+	"training_recycling",
 ]);
 
 /** Est-ce une notification « formation » ? */
@@ -59,6 +60,14 @@ export const getTrainingNotificationRoute = (n) => {
 			return n.entity_id
 				? { pathname: "/bookingchat", params: { id: n.entity_id } }
 				: { pathname: "/trainingbookings" };
+		case "training_recycling":
+			// Recyclage à prévoir : catalogue filtré sur la catégorie
+			return meta.category_code
+				? {
+						pathname: "/trainings",
+						params: { category: meta.category_code },
+					}
+				: { pathname: "/trainings" };
 		case "training_booking":
 			// Même route pour le candidat et le centre (contenu selon le rôle)
 			return { pathname: "/trainingbookings" };

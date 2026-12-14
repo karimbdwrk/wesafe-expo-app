@@ -21,6 +21,7 @@ export const CENTER_PLANS = [
 		maxTrainerOffers: 3,
 		hasStats: false,
 		hasMessaging: false,
+		hasAttendanceSheet: false,
 		features: [
 			"3 sessions actives",
 			"3 formateurs rattachés",
@@ -40,6 +41,7 @@ export const CENTER_PLANS = [
 		maxTrainerOffers: 10,
 		hasStats: true,
 		hasMessaging: true,
+		hasAttendanceSheet: true,
 		features: [
 			"15 sessions actives",
 			"15 formateurs rattachés",
@@ -48,6 +50,7 @@ export const CENTER_PLANS = [
 			"Rappels J-7 et J-1 aux inscrits",
 			"Statistiques d'activité",
 			"Messagerie avec les inscrits",
+			"Liste d'émargement PDF",
 			"Support WeSafe par messagerie",
 		],
 	},
@@ -63,10 +66,12 @@ export const CENTER_PLANS = [
 		maxTrainerOffers: null,
 		hasStats: true,
 		hasMessaging: true,
+		hasAttendanceSheet: true,
 		features: [
 			"Sessions et formateurs illimités",
 			"Offres de formateur illimitées",
 			"Mise en avant dans le catalogue",
+			"Recyclages ciblés : vos sessions signalées aux candidats proches",
 			"Tous les avantages Plus",
 		],
 	},
@@ -93,6 +98,10 @@ export const centerMaxTrainerOffers = (key) =>
 export const centerHasStats = (key) => getCenterPlan(key).hasStats;
 /** Messagerie avec les inscrits et support par messagerie (Plus, Premium). */
 export const centerHasMessaging = (key) => getCenterPlan(key).hasMessaging;
+
+/** Liste d'émargement PDF d'une session (Plus, Premium). */
+export const centerHasAttendanceSheet = (key) =>
+	getCenterPlan(key).hasAttendanceSheet;
 
 /** Le centre est-il mis en avant dans le catalogue ? */
 export const isHighlightedCenter = (key) => key === "center_premium";

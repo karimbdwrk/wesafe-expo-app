@@ -15,6 +15,7 @@ import CustomToast from "@/components/CustomToast";
 import PressableScale from "@/components/PressableScale";
 import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import {
+	GraduationCap,
 	Bell,
 	Globe,
 	ChevronRight,
@@ -283,6 +284,8 @@ const Settings = () => {
 	const [notifications, setNotifications] = useState(true);
 	const [emailNotifications, setEmailNotifications] = useState(true);
 	const [isPublic, setIsPublic] = useState(false);
+	// null = réglage indisponible (colonne absente) : la ligne est masquée
+	const [recyclingAlerts, setRecyclingAlerts] = useState(null);
 	const isCandidate = role === "candidat";
 	// Table qui porte les préférences selon le type de compte
 	const prefsTable =
@@ -313,7 +316,18 @@ const Settings = () => {
 			if (error || !data) return;
 			setNotifications(data.push_notifications ?? true);
 			setEmailNotifications(data.email_notifications ?? true);
-			if (isCandidate) setIsPublic(!!data.is_public);
+			if (isCandidate) {
+				setIsPublic(!!data.is_public);
+				// Requête séparée : un échec ne doit pas bloquer les autres réglages
+				const { data: recycling, error: recyclingError } = await supabase
+					.from("profiles")
+					.select("recycling_alerts")
+					.eq("id", user.id)
+					.single();
+				setRecyclingAlerts(
+					recyclingError ? null : !!recycling?.recycling_alerts,
+				);
+			}
 		} catch (e) {
 			console.error("loadNotifPrefs error:", e);
 		}
@@ -348,6 +362,21 @@ const Settings = () => {
 			);
 		} catch (e) {
 			setIsPublic(!value);
+		}
+	};
+
+	// Alertes de recyclage (sessions des centres Premium, calculées en base)
+	const handleRecyclingToggle = async (value) => {
+		setRecyclingAlerts(value);
+		try {
+			await update("profiles", user.id, { recycling_alerts: value });
+			showToast(
+				value
+					? "Vous serez prévenu avant l'expiration de vos cartes"
+					: "Alertes de recyclage désactivées",
+			);
+		} catch (e) {
+			setRecyclingAlerts(!value);
 		}
 	};
 
@@ -559,6 +588,36 @@ const Settings = () => {
 							last
 						/>
 					)}
+				</FormSection>
+			)}
+
+			{/* === Formations : alertes de recyclage (candidat) === */}
+			{isCandidate && recyclingAlerts !== null && (
+				<FormSection
+					palette={palette}
+					title='Formations'
+					footer={
+						<FieldNote palette={palette}>
+							Quand votre carte CNAPS, votre SSIAP ou votre SST expire
+							dans les 2 mois, WeSafe vous signale les sessions de
+							recyclage près de chez vous. Les centres de formation ne
+							voient jamais qui est concerné.
+						</FieldNote>
+					}>
+					<SettingRow
+						palette={palette}
+						icon={GraduationCap}
+						title='Alertes de recyclage'
+						last
+						trailing={
+							<ThemedSwitch
+								palette={palette}
+								value={recyclingAlerts}
+								onValueChange={handleRecyclingToggle}
+								label='Alertes de recyclage'
+							/>
+						}
+					/>
 				</FormSection>
 			)}
 
