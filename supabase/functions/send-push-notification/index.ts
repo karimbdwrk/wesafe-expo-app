@@ -33,52 +33,55 @@ serve(async (req) => {
     return new Response("push disabled by user", { status: 200 });
   }
 
-  // Chercher le token
-  const { data: tokenRow, error: tokenError } = await supabase
+  // Tous les appareils de l'utilisateur (un jeton par appareil)
+  const { data: tokenRows, error: tokenError } = await supabase
     .from("push_tokens")
     .select("token")
-    .eq("user_id", recipient_id)
-    .single();
+    .eq("user_id", recipient_id);
 
   if (tokenError) {
     console.error("❌ Erreur lookup push_tokens:", JSON.stringify(tokenError));
     return new Response("token lookup error", { status: 500 });
   }
 
-  if (!tokenRow?.token) {
+  const tokens = [...new Set((tokenRows ?? []).map((r) => r.token).filter(Boolean))];
+  if (!tokens.length) {
     console.warn("⚠️ Aucun token trouvé pour user:", recipient_id);
     return new Response("no token found", { status: 200 });
   }
 
-  console.log("🔑 Token trouvé:", tokenRow.token);
-
-  // Envoyer via Expo Push API
-const expoPayload = {
-    to: tokenRow.token,
-    title,
-    body: notifBody,
-    data: {
-        entity_type: record.entity_type ?? null,
-        entity_id: record.entity_id ?? null,
-        type: record.type ?? null,
-        ...(record.metadata ?? {}),
-    },
-};
-  console.log("🚀 Envoi Expo Push:", JSON.stringify(expoPayload));
+  const data = {
+    entity_type: record.entity_type ?? null,
+    entity_id: record.entity_id ?? null,
+    type: record.type ?? null,
+    ...(record.metadata ?? {}),
+  };
+  // Un message par appareil, envoyés en un seul appel (Expo accepte 100 messages)
+  const messages = tokens.map((to) => ({ to, sound: "default", title, body: notifBody, data }));
+  console.log(`🚀 Envoi Expo Push à ${messages.length} appareil(s)`);
 
   const expoRes = await fetch("https://exp.host/--/api/v2/push/send", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(expoPayload),
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(messages),
   });
 
   const expoJson = await expoRes.json();
   console.log("📊 Réponse Expo:", JSON.stringify(expoJson));
 
-  if (expoJson?.data?.status === "error") {
-    console.error("❌ Expo error:", expoJson.data.message);
-  } else {
-    console.log("✅ Push envoyé avec succès");
+  // Jetons d'appareils désinstallés ou déconnectés : on les retire
+  const tickets: Array<{ status?: string; message?: string; details?: { error?: string } }> =
+    Array.isArray(expoJson?.data) ? expoJson.data : [];
+  const deadTokens = tickets
+    .map((t, i) => (t?.status === "error" && t.details?.error === "DeviceNotRegistered" ? tokens[i] : null))
+    .filter((t): t is string => !!t);
+  tickets.forEach((t) => {
+    if (t?.status === "error") console.error("❌ Expo error:", t.message);
+  });
+  if (deadTokens.length) {
+    const { error: delError } = await supabase.from("push_tokens").delete().in("token", deadTokens);
+    if (delError) console.error("❌ Suppression des jetons invalides:", JSON.stringify(delError));
+    else console.log(`🧹 ${deadTokens.length} jeton(s) invalide(s) supprimé(s)`);
   }
 
   return new Response(JSON.stringify(expoJson), { status: 200 });
