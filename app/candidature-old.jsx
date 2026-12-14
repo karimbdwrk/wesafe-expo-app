@@ -60,7 +60,6 @@ import {
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 
-import { sendApplicationSelectedEmail } from "@/utils/sendApplicationSelectedEmail";
 import { sendRecruitmentStatusEmail } from "@/utils/sendRecruitmentStatusEmail";
 
 import JobCard from "@/components/JobCard";

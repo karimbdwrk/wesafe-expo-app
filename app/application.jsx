@@ -74,7 +74,6 @@ import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 
-import { sendApplicationSelectedEmail } from "@/utils/sendApplicationSelectedEmail";
 import { sendRecruitmentStatusEmail } from "@/utils/sendRecruitmentStatusEmail";
 import { getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
