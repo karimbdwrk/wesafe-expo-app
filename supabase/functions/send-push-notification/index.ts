@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { pushDisabled } from "../_shared/preferences.ts";
 
 const supabase = createClient(
   Deno.env.get("SUPABASE_URL")!,
@@ -24,6 +25,12 @@ serve(async (req) => {
   if (!recipient_id) {
     console.warn("⚠️ recipient_id manquant, on skip");
     return new Response("no recipient_id", { status: 200 });
+  }
+
+  // Le destinataire a coupé les push (Paramètres > Notifications)
+  if (await pushDisabled(recipient_id)) {
+    console.log("🔕 Push désactivées par l'utilisateur:", recipient_id);
+    return new Response("push disabled by user", { status: 200 });
   }
 
   // Chercher le token

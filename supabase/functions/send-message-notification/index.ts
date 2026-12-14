@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { pushDisabled } from "../_shared/preferences.ts";
 
 const corsHeaders = {
 	"Access-Control-Allow-Origin": "*",
@@ -61,7 +62,8 @@ serve(async (req) => {
 			.eq("user_id", receiver_id)
 			.single();
 
-		if (pushToken?.token) {
+		// Pas de push si le destinataire les a coupées (la notification in-app reste)
+		if (pushToken?.token && !(await pushDisabled(receiver_id))) {
 			await fetch("https://exp.host/--/api/v2/push/send", {
 				method: "POST",
 				headers: {
