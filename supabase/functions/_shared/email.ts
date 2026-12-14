@@ -282,3 +282,45 @@ export const emailsDisabled = async (supabase: SupabaseLike, userId?: string | n
 	);
 	return rows.some((r) => r.data?.email_notifications === false);
 };
+
+/**
+ * Préférence email du destinataire, retrouvé par son adresse (les fonctions
+ * reçoivent l'email, pas l'identifiant). Utilise la clé service role via
+ * PostgREST, sans dépendance. En cas d'erreur, l'email part (on ne bloque
+ * jamais un envoi sur une panne de lecture).
+ * À n'utiliser que pour les emails de notification : jamais pour un code,
+ * un mot de passe, une facture ou une suppression de compte.
+ */
+export const emailOptedOut = async (email?: string | null): Promise<boolean> => {
+	const url = Deno.env.get("SUPABASE_URL");
+	const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+	if (!email || !url || !key) return false;
+	const headers = {
+		apikey: key,
+		Authorization: `Bearer ${key}`,
+		"Content-Type": "application/json",
+	};
+	try {
+		const idRes = await fetch(`${url}/rest/v1/rpc/get_user_id_by_email`, {
+			method: "POST",
+			headers,
+			body: JSON.stringify({ p_email: email.trim().toLowerCase() }),
+		});
+		if (!idRes.ok) return false;
+		const userId = await idRes.json();
+		if (!userId || typeof userId !== "string") return false;
+		const rows = await Promise.all(
+			["profiles", "companies", "training_centers"].map(async (table) => {
+				const res = await fetch(
+					`${url}/rest/v1/${table}?id=eq.${encodeURIComponent(userId)}&select=email_notifications`,
+					{ headers },
+				);
+				return res.ok ? ((await res.json()) as Array<{ email_notifications?: boolean | null }>) : [];
+			}),
+		);
+		return rows.some((list) => list.some((r) => r.email_notifications === false));
+	} catch (e) {
+		console.warn("Préférence email illisible, envoi maintenu :", e);
+		return false;
+	}
+};

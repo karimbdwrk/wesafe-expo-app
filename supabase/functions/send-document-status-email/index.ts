@@ -1,7 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
-import { APP_LINK, button, callout, details, esc, paragraph, plain, renderEmail, type Tone } from "../_shared/email.ts";
+import { APP_LINK, button, callout, details, esc, paragraph, plain, renderEmail, type Tone, emailOptedOut } from "../_shared/email.ts";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = "WeSafe <noreply@wesafeapp.fr>";
 const SUPERADMIN_ID = "c5f72d6f-7ab4-4e19-8b3b-12714740efad";
@@ -129,7 +129,6 @@ function buildEmailHtml(params: {
       button(status === "rejected" ? "Mettre à jour mon document" : "Voir mes documents", APP_LINK),
     ],
     footerNote: "Vous recevez cet email car le statut d'un de vos documents WeSafe a changé.",
-    transactional: true,
   });
 }
 
@@ -189,6 +188,14 @@ serve(async (req: Request) => {
     const cfg = getStatusConfig(status, documentLabel);
     const subject = `${cfg.subjectPrefix} ${documentLabel} ${cfg.subjectSuffix}`;
     const html = buildEmailHtml({ recipientName, documentLabel, status, statusDate, reason });
+
+    // Le destinataire a coupé les emails (Paramètres > Notifications)
+    if (await emailOptedOut(email)) {
+      return new Response(JSON.stringify({ success: true, skipped: "opted-out" }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",

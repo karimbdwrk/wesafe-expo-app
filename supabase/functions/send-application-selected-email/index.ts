@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@1.1.0";
-import { APP_LINK, button, details, esc, note, paragraph, renderEmail } from "../_shared/email.ts";
+import { APP_LINK, button, details, esc, note, paragraph, renderEmail, emailOptedOut } from "../_shared/email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 if (!RESEND_API_KEY) {
@@ -29,6 +29,14 @@ serve(async (req) => {
         JSON.stringify({ error: "Missing required fields" }),
         { status: 400, headers: { "Content-Type": "application/json" } }
       );
+    }
+
+    // Le destinataire a coupé les emails (Paramètres > Notifications)
+    if (await emailOptedOut(candidateEmail)) {
+      return new Response(JSON.stringify({ success: true, skipped: "opted-out" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
     }
 
     const { data, error } = await resend.emails.send({

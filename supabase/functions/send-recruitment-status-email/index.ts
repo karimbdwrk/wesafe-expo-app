@@ -1,5 +1,5 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { APP_LINK, BRAND, button, callout, details, esc, paragraph, renderEmail, type Tone } from "../_shared/email.ts";
+import { APP_LINK, BRAND, button, callout, details, esc, paragraph, renderEmail, type Tone, emailOptedOut } from "../_shared/email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
@@ -266,6 +266,14 @@ serve(async (req) => {
 
     const config = getConfig(status, recipientType, actorName, jobTitle);
     const html = buildHtml(config, recipientName, actorName, jobTitle, status);
+
+    // Le destinataire a coupé les emails (Paramètres > Notifications)
+    if (await emailOptedOut(recipientEmail)) {
+      return new Response(JSON.stringify({ success: true, skipped: "opted-out" }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",

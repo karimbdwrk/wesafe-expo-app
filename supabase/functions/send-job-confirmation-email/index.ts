@@ -1,4 +1,4 @@
-import { APP_LINK, button, callout, details, esc, paragraph, renderEmail } from "../_shared/email.ts";
+import { APP_LINK, button, callout, details, esc, paragraph, renderEmail, emailOptedOut } from "../_shared/email.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -112,7 +112,6 @@ function buildHtml(p: Payload): string {
       button("Suivre mes candidatures", APP_LINK),
     ],
     footerNote: "Vous recevez cet email car vous avez publié une offre sur WeSafe.",
-    transactional: true,
   });
 }
 
@@ -136,6 +135,14 @@ Deno.serve(async (req) => {
 
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     const html = buildHtml(payload);
+
+    // Le destinataire a coupé les emails (Paramètres > Notifications)
+    if (await emailOptedOut(email)) {
+      return new Response(JSON.stringify({ success: true, skipped: "opted-out" }), {
+        status: 200,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
 
     const emailRes = await fetch("https://api.resend.com/emails", {
       method: "POST",
