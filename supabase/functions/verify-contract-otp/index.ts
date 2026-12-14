@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { contractParty, getAuthUser } from "../_shared/guards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -29,11 +30,27 @@ serve(async (req) => {
       });
     }
 
-    // VÉRIFIER OTP - prendre le plus récent
+    // Seule une partie au contrat peut vérifier, et uniquement le code qui lui a été envoyé
+    const auth = await getAuthUser(req);
+    if (!auth?.email) {
+      return new Response(JSON.stringify({ error: "Non authentifié" }), {
+        status: 401,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    if (!(await contractParty(String(contract_id), auth.id))) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // VÉRIFIER OTP - prendre le plus récent envoyé à cet utilisateur
     const { data: otpData, error: fetchError } = await supabase
       .from("contract_otps")
       .select("id, otp, expires_at, attempts, candidate_email")
       .eq("contract_id", contract_id)
+      .eq("candidate_email", auth.email)
       .order("created_at", { ascending: false })
       .limit(1)
       .single();
@@ -75,7 +92,7 @@ serve(async (req) => {
     }
 
     // OTP VALIDE - supprimer TOUS les OTPs pour ce contrat
-    await supabase.from("contract_otps").delete().eq("contract_id", contract_id);
+    await supabase.from("contract_otps").delete().eq("contract_id", contract_id).eq("candidate_email", auth.email);
 
     return new Response(
       JSON.stringify({

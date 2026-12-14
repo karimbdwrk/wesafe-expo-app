@@ -3,6 +3,7 @@ import { Resend } from "https://esm.sh/resend@1.1.0";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 import { callout, code, details, esc, paragraph, renderEmail } from "../_shared/email.ts";
+import { contractParty, getAuthUser } from "../_shared/guards.ts";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_ROLE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -78,6 +79,16 @@ serve(async (req) => {
     return new Response("Method Not Allowed", { status: 405, headers: corsHeaders });
   }
 
+  // Le code part toujours à l'utilisateur connecté, et seulement s'il est partie au contrat :
+  // sinon n'importe qui pourrait obtenir un code valide pour le contrat d'un autre.
+  const auth = await getAuthUser(req);
+  if (!auth?.email) {
+    return new Response(JSON.stringify({ error: "Non authentifié" }), {
+      status: 401,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+
   let body;
   try {
     body = await req.json();
@@ -90,26 +101,34 @@ serve(async (req) => {
 
   try {
     const {
-      candidate_email,
       candidate_name,
       company_name,
       contract_id,
-      role = "candidat", // "candidat" | "pro"
       job_title = "",
       candidate_display_name = "", // utilisé dans le template pro
     } = body;
 
-    if (!candidate_email || !candidate_name || !company_name || !contract_id) {
+    if (!candidate_name || !company_name || !contract_id) {
       return new Response(
         JSON.stringify({
-          error: "Missing: candidate_email, candidate_name, company_name, contract_id",
+          error: "Missing: candidate_name, company_name, contract_id",
         }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }
 
+    // Rôle déduit du contrat, destinataire = email du compte connecté
+    const role = await contractParty(String(contract_id), auth.id);
+    if (!role) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), {
+        status: 403,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+    const candidate_email = auth.email;
+
     // 1. Générer OTP 6 chiffres
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    const otp = (100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000)).toString();
     const otpId = crypto.randomUUID();
 
     // 2. Sauvegarder OTP (5 min)

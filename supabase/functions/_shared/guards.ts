@@ -47,3 +47,43 @@ export const restInsert = async (table: string, row: Record<string, unknown>): P
 	});
 	if (!res.ok) throw new Error(`Insertion ${table} : ${res.status} ${await res.text()}`);
 };
+
+/**
+ * Utilisateur de la session (jeton « Authorization: Bearer … »), ou null.
+ * La clé anon est aussi un JWT valide : verify_jwt ne suffit pas à identifier l'appelant.
+ */
+export const getAuthUser = async (req: Request): Promise<{ id: string; email: string | null } | null> => {
+	const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "").trim();
+	if (!token) return null;
+	const url = Deno.env.get("SUPABASE_URL");
+	const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+	if (!url || !anon) return null;
+	const res = await fetch(`${url}/auth/v1/user`, { headers: { apikey: anon, Authorization: `Bearer ${token}` } });
+	if (!res.ok) return null;
+	const user = await res.json();
+	return user?.id ? { id: user.id, email: user.email ?? null } : null;
+};
+
+/** Côté de l'utilisateur dans un contrat : "candidat", "pro" ou null s'il n'y est pas partie. */
+export const contractParty = async (contractId: string, userId: string): Promise<"candidat" | "pro" | null> => {
+	const rows = await restSelect<{ candidate_id: string; company_id: string }>(
+		"contracts",
+		`id=eq.${encodeURIComponent(contractId)}&select=candidate_id,company_id&limit=1`,
+	);
+	const c = rows[0];
+	if (!c) return null;
+	if (c.candidate_id === userId) return "candidat";
+	if (c.company_id === userId) return "pro";
+	return null;
+};
+
+/** Réponse JSON avec en-têtes CORS. */
+export const json = (body: unknown, status = 200) =>
+	new Response(JSON.stringify(body), {
+		status,
+		headers: {
+			"Access-Control-Allow-Origin": "*",
+			"Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+			"Content-Type": "application/json",
+		},
+	});
