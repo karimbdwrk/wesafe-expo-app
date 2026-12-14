@@ -1,6 +1,7 @@
 // supabase/functions/verify-qr-token/index.ts
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { getAuthUser } from "../_shared/guards.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const SUPABASE_SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -14,6 +15,16 @@ serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
 
   try {
+    // Le scan est fait par un compte connecté (entreprise) : c'est lui qui reçoit
+    // le droit de consulter le profil pendant 24 h (RLS can_read_profile).
+    const viewer = await getAuthUser(req);
+    if (!viewer) {
+      return new Response(
+        JSON.stringify({ success: false, error: "Non authentifié" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
     const { token } = await req.json();
 
     if (!token) {
@@ -66,12 +77,29 @@ serve(async (req: Request) => {
       .eq("id", row.user_id)
       .single();
 
-    console.log("[verify-qr-token] user_id:", row.user_id);
-    console.log("[verify-qr-token] profile:", JSON.stringify(profile));
-    console.log("[verify-qr-token] profileError:", JSON.stringify(profileError));
+    if (profileError || !profile) {
+      console.error("[verify-qr-token] profil introuvable :", profileError);
+      return new Response(
+        JSON.stringify({ success: false, error: "Profil introuvable" }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
+      );
+    }
+
+    // Droit de lecture du profil complet pendant 24 h pour l'auteur du scan
+    if (viewer.id !== row.user_id) {
+      const { error: grantError } = await supabase.from("profile_view_grants").upsert(
+        {
+          viewer_id: viewer.id,
+          candidate_id: row.user_id,
+          expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+        },
+        { onConflict: "viewer_id,candidate_id" },
+      );
+      if (grantError) console.error("[verify-qr-token] droit de lecture :", grantError);
+    }
 
     return new Response(
-      JSON.stringify({ success: true, profile, _debug: { user_id: row.user_id, profileError } }),
+      JSON.stringify({ success: true, profile }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } },
     );
   } catch (err) {
