@@ -36,3 +36,14 @@ export const restSelect = async <T = Record<string, unknown>>(table: string, que
 
 /** Date ISO d'il y a n minutes. */
 export const minutesAgo = (n: number) => new Date(Date.now() - n * 60 * 1000).toISOString();
+
+/** Insère une ligne dans une table (clé service role). */
+export const restInsert = async (table: string, row: Record<string, unknown>): Promise<void> => {
+	const { url, headers } = env();
+	const res = await fetch(`${url}/rest/v1/${table}`, {
+		method: "POST",
+		headers: { ...headers, Prefer: "return=minimal" },
+		body: JSON.stringify(row),
+	});
+	if (!res.ok) throw new Error(`Insertion ${table} : ${res.status} ${await res.text()}`);
+};

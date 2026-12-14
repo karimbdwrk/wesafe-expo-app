@@ -1,4 +1,5 @@
-import { callout, details, esc, heading, note, renderEmail } from "../_shared/email.ts";
+import { callout, details, esc, heading, note, paragraph, renderEmail } from "../_shared/email.ts";
+import { minutesAgo, restInsert, restSelect } from "../_shared/guards.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts"; // Version Deno standard plus récente
 import { Resend } from "npm:resend"; // Utilise l'SDK Resend pour Deno/Node.js
 // Initialisation de Resend avec ta clé API.
@@ -10,6 +11,54 @@ import { Resend } from "npm:resend"; // Utilise l'SDK Resend pour Deno/Node.js
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY"); // Préfère le secret env
 const FROM_EMAIL = "noreply@wesafeapp.fr"; // Doit être une adresse d'expédition vérifiée dans Resend
 const ADMIN_EMAIL = "info.wesafeapp@gmail.com"; // REMPLACE CETTE ADRESSE par l'email où tu veux recevoir les messages de contact
+// Limites anti-abus (formulaire public) :
+// - messages transmis à la boîte de contact : 5 par adresse et par heure
+// - accusé de réception : 1 par adresse et par 24 h, 30 par heure au total
+const MAX_ADMIN_PER_EMAIL_HOUR = 5;
+const MAX_ACK_PER_EMAIL_DAY = 1;
+const MAX_ACK_PER_HOUR = 30;
+
+/** Nombre d'envois journalisés depuis `minutes`, ou null si le journal est illisible. */
+const countSent = async (kind: "admin" | "ack", minutes: number, email?: string) => {
+  try {
+    const byEmail = email ? `&email=eq.${encodeURIComponent(email)}` : "";
+    const rows = await restSelect("contact_email_log", `kind=eq.${kind}${byEmail}&sent_at=gte.${encodeURIComponent(minutesAgo(minutes))}&select=id&limit=100`);
+    return rows.length;
+  } catch (e) {
+    console.error("Journal contact_email_log illisible :", e);
+    return null;
+  }
+};
+
+const logSent = async (kind: "admin" | "ack", email: string) => {
+  try {
+    await restInsert("contact_email_log", { kind, email });
+  } catch (e) {
+    console.error("Journal contact_email_log : écriture impossible :", e);
+  }
+};
+
+/** Accusé de réception au texte fixe : rien de ce qu'a saisi l'expéditeur n'y figure. */
+const ACK_HTML = renderEmail({
+  preheader: "Nous avons bien reçu votre message.",
+  eyebrow: { label: "Contact", tone: "info" },
+  title: "Message bien reçu",
+  blocks: [
+    paragraph("Bonjour,"),
+    paragraph("Merci d'avoir contacté WeSafe. Nous avons bien reçu votre message et nous vous répondrons sous 48 heures ouvrées, à cette adresse email."),
+    note("Vous n'êtes pas à l'origine de cette demande ? Ignorez simplement cet email : aucune action n'est nécessaire."),
+  ],
+  footerNote: "Cet email confirme la réception d'un message envoyé depuis le formulaire de contact WeSafe.",
+  transactional: true,
+});
+const ACK_TEXT = `Bonjour,
+
+Merci d'avoir contacté WeSafe. Nous avons bien reçu votre message et nous vous répondrons sous 48 heures ouvrées, à cette adresse email.
+
+Vous n'êtes pas à l'origine de cette demande ? Ignorez simplement cet email : aucune action n'est nécessaire.
+
+L'équipe WeSafe`;
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
@@ -48,6 +97,16 @@ serve(async (req)=>{
     if (tooLong || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
       return new Response(JSON.stringify({ error: "Invalid fields." }), {
         status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    // 2 ter. Limite par expéditeur (journal indisponible : on laisse passer le message admin)
+    const sender = String(email).trim().toLowerCase();
+    const adminCount = await countSent("admin", 60, sender);
+    if (adminCount !== null && adminCount >= MAX_ADMIN_PER_EMAIL_HOUR) {
+      return new Response(JSON.stringify({ error: "Too many messages, try again later." }), {
+        status: 429,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
@@ -131,9 +190,33 @@ serve(async (req)=>{
       });
     }
     console.log("Email sent successfully:", resendData);
+    await logSent("admin", sender);
+
+    // 6. Accusé de réception à l'expéditeur, seulement si le journal confirme les limites
+    const [ackForEmail, ackTotal] = await Promise.all([
+      countSent("ack", 24 * 60, sender),
+      countSent("ack", 60),
+    ]);
+    let acknowledged = false;
+    if (ackForEmail !== null && ackTotal !== null && ackForEmail < MAX_ACK_PER_EMAIL_DAY && ackTotal < MAX_ACK_PER_HOUR) {
+      const { error: ackError } = await resend.emails.send({
+        from: FROM_EMAIL,
+        to: sender,
+        subject: "Nous avons bien reçu votre message",
+        html: ACK_HTML,
+        text: ACK_TEXT,
+        reply_to: ADMIN_EMAIL
+      });
+      if (ackError) console.error("Accusé de réception non envoyé :", ackError);
+      else {
+        acknowledged = true;
+        await logSent("ack", sender);
+      }
+    }
     return new Response(JSON.stringify({
       message: "Email sent successfully",
-      data: resendData
+      data: resendData,
+      acknowledged
     }), {
       status: 200,
       headers: {
