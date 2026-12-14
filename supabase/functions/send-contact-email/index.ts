@@ -12,9 +12,9 @@ const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY"); // Préfère le secret en
 const FROM_EMAIL = "noreply@wesafeapp.fr"; // Doit être une adresse d'expédition vérifiée dans Resend
 const ADMIN_EMAIL = "info.wesafeapp@gmail.com"; // REMPLACE CETTE ADRESSE par l'email où tu veux recevoir les messages de contact
 // Limites anti-abus (formulaire public) :
-// - messages transmis à la boîte de contact : 5 par adresse et par heure
+// - messages transmis à la boîte de contact : 3 par adresse et par heure
 // - accusé de réception : 1 par adresse et par 24 h, 30 par heure au total
-const MAX_ADMIN_PER_EMAIL_HOUR = 5;
+const MAX_ADMIN_PER_EMAIL_HOUR = 3;
 const MAX_ACK_PER_EMAIL_DAY = 1;
 const MAX_ACK_PER_HOUR = 30;
 
