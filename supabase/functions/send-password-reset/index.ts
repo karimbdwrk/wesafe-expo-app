@@ -1,5 +1,6 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { button, note, paragraph, renderEmail } from "../_shared/email.ts";
 Deno.serve(async (req) => {
   const { email } = await req.json();
 
@@ -32,12 +33,17 @@ Deno.serve(async (req) => {
       from: "WeSafe <noreply@wesafeapp.fr>",
       to: email,
       subject: "Réinitialisation de votre mot de passe",
-      html: `
-        <h2>Réinitialiser votre mot de passe</h2>
-        <p>Cliquez sur le lien ci-dessous pour choisir un nouveau mot de passe :</p>
-        <a href="${resetLink}" style="...">Réinitialiser mon mot de passe</a>
-        <p>Ce lien expire dans 1 heure.</p>
-      `,
+      html: renderEmail({
+        preheader: "Choisissez un nouveau mot de passe pour votre compte WeSafe.",
+        eyebrow: { label: "Sécurité du compte", tone: "brand" },
+        title: "Réinitialisez votre mot de passe",
+        blocks: [
+          paragraph("Vous avez demandé à réinitialiser le mot de passe de votre compte WeSafe. Touchez le bouton ci-dessous pour en choisir un nouveau."),
+          button("Choisir un nouveau mot de passe", resetLink),
+          note("Ce lien expire dans 1 heure. Si vous n'êtes pas à l'origine de cette demande, ignorez cet email : votre mot de passe actuel reste valable."),
+        ],
+        transactional: true,
+      }),
     }),
   });
 

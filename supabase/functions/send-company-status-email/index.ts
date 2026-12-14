@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
+import { APP_LINK, button, callout, details, esc, paragraph, plain, renderEmail, type Tone } from "../_shared/email.ts";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = "WeSafe <noreply@wesafeapp.fr>";
 const SUPERADMIN_ID = "c5f72d6f-7ab4-4e19-8b3b-12714740efad";
@@ -126,31 +127,6 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   },
 };
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function buildIconBlock(cfg: StatusConfig): string {
-  return `
-    <div style="width:56px;height:56px;background-color:${cfg.iconBg};border-radius:50%;text-align:center;line-height:56px;margin-bottom:24px;">
-      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
-           style="display:inline-block;vertical-align:middle;">
-        ${cfg.iconSvg}
-      </svg>
-    </div>`;
-}
-
-function buildReasonBlock(cfg: StatusConfig, reason: string): string {
-  if (!reason || !cfg.reasonBg) return "";
-  return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:28px;">
-      <tr>
-        <td style="background-color:${cfg.reasonBg};border-left:4px solid ${cfg.reasonBorderColor};border-radius:0 8px 8px 0;padding:14px 18px;">
-          <p style="margin:0 0 4px;font-size:12px;font-weight:600;color:${cfg.reasonTitleColor};">Motif</p>
-          <p style="margin:0;font-size:13px;color:${cfg.reasonBodyColor};line-height:1.5;">${reason}</p>
-        </td>
-      </tr>
-    </table>`;
-}
-
 // ─── Intro texts ──────────────────────────────────────────────────────────────
 
 const INTRO_CONTENT: Record<string, { title: string; body: string }> = {
@@ -172,7 +148,9 @@ const INTRO_CONTENT: Record<string, { title: string; body: string }> = {
   },
 };
 
-// ─── Template HTML ─────────────────────────────────────────────────────────────
+// ─── Template HTML (gabarit commun) ───────────────────────────────────────────
+
+const COMPANY_TONES: Record<string, Tone> = { active: "success", pending: "warning", rejected: "danger", suspended: "warning" };
 
 function buildEmailHtml(params: {
   companyName: string;
@@ -183,183 +161,26 @@ function buildEmailHtml(params: {
   introTitle: string;
   introBody: string;
 }): string {
-  const { companyName, statusDate, reason, cfg, introTitle, introBody } = params;
-
-  const iconBlock = buildIconBlock(cfg);
-  const reasonBlock = reason ? buildReasonBlock(cfg, reason) : "";
-
-  return `<!DOCTYPE html>
-<html lang="fr">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-  <title>Statut de votre compte – WeSafe</title>
-  <style>
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-    * { box-sizing: border-box; }
-    body { margin: 0; padding: 0; background-color: #F5F5F5; font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif; }
-    a { color: #16A34A; text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    @media only screen and (max-width: 600px) {
-      .email-wrapper { width: 100% !important; }
-      .email-card { padding: 28px 20px !important; }
-    }
-  </style>
-</head>
-<body style="margin:0;padding:0;background-color:#F5F5F5;">
-
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
-         style="background-color:#F5F5F5;padding:40px 16px;">
-    <tr>
-      <td align="center">
-
-        <table role="presentation" class="email-wrapper" width="600" cellpadding="0" cellspacing="0" border="0"
-               style="max-width:600px;width:100%;background-color:#FFFFFF;border-radius:16px;box-shadow:0 2px 12px rgba(0,0,0,0.08);overflow:hidden;">
-
-          <!-- HEADER -->
-          <tr>
-            <td align="center" style="background:linear-gradient(135deg,#1a1a1a 0%,#2d2d2d 100%);padding:32px 40px 28px;">
-              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td align="center" valign="middle" style="padding-right:14px;">
-                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264.3 297.85" width="48" height="54" style="display:block;">
-                      <path fill="rgba(255,255,255,0.12)" d="M123.57,2.29L9.97,67.71c-6.17,3.55-9.97,10.13-9.97,17.24v127.08c0,7.1,3.78,13.66,9.93,17.22l114.49,66.28c5.34,3.09,11.93,3.08,17.26-.02l112.74-65.66c6.12-3.56,9.88-10.11,9.88-17.2v-127.7c0-7.12-3.8-13.69-9.97-17.24L140.73,2.29c-5.31-3.06-11.84-3.06-17.15,0Z"/>
-                      <path fill="white" d="M108.85,167.5v-54.85h20.57v75.42H54v-75.42h20.57v54.85h6.86v-54.85h20.57v54.85h6.86Z"/>
-                      <path fill="white" d="M211.7,133.22h-75.42v-20.57h75.42v20.57ZM211.7,160.65h-75.42v-20.57h75.42v20.57ZM211.7,188.07h-75.42v-20.57h75.42v20.57Z"/>
-                    </svg>
-                  </td>
-                  <td align="left" valign="middle">
-                    <span style="font-family:'Inter',-apple-system,Arial,sans-serif;font-size:26px;font-weight:700;color:#FFFFFF;letter-spacing:-0.5px;line-height:1;">WeSafe</span>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-          <!-- BODY -->
-          <tr>
-            <td class="email-card" style="padding:44px 48px 36px;">
-
-              ${iconBlock}
-
-              <p style="margin:0 0 8px;font-size:23px;font-weight:700;color:#111111;line-height:1.3;">
-                ${introTitle}
-              </p>
-              <p style="margin:0 0 28px;font-size:15px;color:#525252;line-height:1.65;">
-                Bonjour ${companyName},<br/><br/>
-                ${introBody}
-              </p>
-
-              <!-- Bloc statut -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:28px;">
-                <tr>
-                  <td style="background-color:${cfg.badgeBg};border:2px solid ${cfg.badgeBorder};border-radius:14px;padding:22px 28px;">
-                    <p style="margin:0 0 4px;font-size:11px;font-weight:600;color:${cfg.badgeLabelColor};letter-spacing:1.5px;text-transform:uppercase;">
-                      ${cfg.badgeLabel}
-                    </p>
-                    <p style="margin:0 0 12px;font-size:19px;font-weight:700;color:${cfg.titleColor};line-height:1.2;">
-                      ${cfg.titleText}
-                    </p>
-                    <p style="margin:0;font-size:13px;color:${cfg.subtitleColor};line-height:1.5;">
-                      Mis à jour le&nbsp;: <strong>${statusDate}</strong>
-                    </p>
-                  </td>
-                </tr>
-              </table>
-
-              ${reasonBlock}
-
-              <!-- Message app -->
-              <p style="margin:0 0 28px;font-size:14px;color:#404040;line-height:1.65;">
-                ${cfg.appMessage}
-              </p>
-
-              <!-- Bande info -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:32px;">
-                <tr>
-                  <td style="background-color:${cfg.infoBg};border:1px solid ${cfg.infoBorder};border-radius:10px;padding:14px 18px;">
-                    <p style="margin:0;font-size:13px;color:${cfg.infoTextColor};line-height:1.55;">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"
-                           style="display:inline-block;vertical-align:middle;margin-right:6px;">
-                        <circle cx="12" cy="12" r="10" stroke="${cfg.infoIconStroke}" stroke-width="2"/>
-                        <line x1="12" y1="8" x2="12" y2="8.5" stroke="${cfg.infoIconStroke}" stroke-width="2" stroke-linecap="round"/>
-                        <line x1="12" y1="12" x2="12" y2="16" stroke="${cfg.infoIconStroke}" stroke-width="2" stroke-linecap="round"/>
-                      </svg>
-                      ${cfg.infoText}
-                    </p>
-                  </td>
-                </tr>
-              </table>
-
-              <!-- Séparateur -->
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:28px;">
-                <tr>
-                  <td style="border-top:1px solid #E5E5E5;font-size:0;line-height:0;">&nbsp;</td>
-                </tr>
-              </table>
-
-              <p style="margin:0;font-size:13px;color:#737373;line-height:1.6;">
-                Si vous avez une question, contactez-nous à
-                <a href="mailto:support@wesafeapp.fr" style="color:#16A34A;">support@wesafeapp.fr</a>.
-              </p>
-
-            </td>
-          </tr>
-
-          <!-- FOOTER -->
-          <tr>
-            <td style="background-color:#F5F5F5;padding:24px 48px;border-top:1px solid #E5E5E5;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                <tr>
-                  <td>
-                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:12px;">
-                      <tr>
-                        <td valign="middle" style="padding-right:8px;">
-                          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264.3 297.85" width="22" height="25" style="display:block;">
-                            <path fill="#9CA3AF" d="M123.57,2.29L9.97,67.71c-6.17,3.55-9.97,10.13-9.97,17.24v127.08c0,7.1,3.78,13.66,9.93,17.22l114.49,66.28c5.34,3.09,11.93,3.08,17.26-.02l112.74-65.66c6.12-3.56,9.88-10.11,9.88-17.2v-127.7c0-7.12-3.8-13.69-9.97-17.24L140.73,2.29c-5.31-3.06-11.84-3.06-17.15,0Z"/>
-                            <path fill="white" d="M108.85,167.5v-54.85h20.57v75.42H54v-75.42h20.57v54.85h6.86v-54.85h20.57v54.85h6.86Z"/>
-                            <path fill="white" d="M211.7,133.22h-75.42v-20.57h75.42v20.57ZM211.7,188.07h-75.42v-20.57h75.42v20.57Z"/>
-                          </svg>
-                        </td>
-                        <td valign="middle">
-                          <span style="font-family:'Inter',-apple-system,Arial,sans-serif;font-size:13px;font-weight:600;color:#737373;">WeSafe</span>
-                        </td>
-                      </tr>
-                    </table>
-                    <p style="margin:0 0 4px;font-size:12px;color:#A3A3A3;line-height:1.6;">Cet e-mail a été envoyé automatiquement. Merci de ne pas y répondre.</p>
-                    <p style="margin:0 0 4px;font-size:12px;color:#A3A3A3;line-height:1.6;">
-                      Une question ? <a href="mailto:support@wesafeapp.fr" style="color:#16A34A;text-decoration:none;">support@wesafeapp.fr</a>
-                    </p>
-                    <p style="margin:0;font-size:12px;color:#A3A3A3;line-height:1.6;">
-                      <a href="https://www.wesafeapp.fr" style="color:#16A34A;text-decoration:none;">www.wesafeapp.fr</a>
-                    </p>
-                  </td>
-                </tr>
-              </table>
-            </td>
-          </tr>
-
-        </table>
-
-        <!-- Mention légale -->
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;margin-top:20px;">
-          <tr>
-            <td align="center" style="padding:0 16px;">
-              <p style="margin:0;font-size:11px;color:#A3A3A3;line-height:1.6;text-align:center;">
-                &copy; 2026 WeSafe. Tous droits réservés.<br/>
-                Vous recevez cet e-mail car le statut de votre compte WeSafe a été mis à jour.
-              </p>
-            </td>
-          </tr>
-        </table>
-
-      </td>
-    </tr>
-  </table>
-
-</body>
-</html>`;
+  const { companyName, status, statusDate, reason, cfg, introTitle, introBody } = params;
+  const tone = COMPANY_TONES[status] ?? "brand";
+  return renderEmail({
+    preheader: plain(introTitle),
+    eyebrow: { label: plain(cfg.badgeLabel), tone },
+    title: plain(introTitle),
+    blocks: [
+      paragraph(`Bonjour ${esc(companyName)},`),
+      paragraph(introBody),
+      details([
+        ["Statut", plain(cfg.titleText)],
+        ["Mis à jour le", statusDate],
+      ]),
+      reason ? callout(status === "rejected" ? "danger" : "warning", esc(reason), status === "suspended" ? "Motif de la suspension" : "Motif") : "",
+      callout(status === "active" ? "info" : "warning", esc(cfg.infoText)),
+      button(status === "active" ? "Publier une offre" : "Ouvrir WeSafe", APP_LINK),
+    ],
+    footerNote: "Vous recevez cet email car le statut de votre compte entreprise WeSafe a changé.",
+    transactional: true,
+  });
 }
 
 // ─── Handler ──────────────────────────────────────────────────────────────────

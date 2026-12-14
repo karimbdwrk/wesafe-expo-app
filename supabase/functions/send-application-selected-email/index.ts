@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
 import { Resend } from "https://esm.sh/resend@1.1.0";
+import { APP_LINK, button, details, esc, note, paragraph, renderEmail } from "../_shared/email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 if (!RESEND_API_KEY) {
@@ -34,33 +35,21 @@ serve(async (req) => {
       from: "Notifications <onboarding@wesafeapp.fr>",
       to: [candidateEmail],
       subject: `Votre candidature a été sélectionnée 🎉`,
-      html: `
-        <!DOCTYPE html>
-        <html>
-          <body style="font-family: Arial, sans-serif; color: #333;">
-            <div style="max-width:600px;margin:auto;padding:20px;border:1px solid #ddd;border-radius:8px;">
-              <h2 style="color:#16a34a;">Bonne nouvelle ${candidateName} 🎉</h2>
-              <p>
-                Votre candidature pour le poste :
-                <strong>${offerTitle}</strong>
-                a été sélectionnée par <strong>${companyName}</strong>.
-              </p>
-              <p>
-                Le recruteur souhaite poursuivre le processus avec vous.
-                Connectez-vous à l’application pour consulter les prochaines étapes.
-              </p>
-              <p style="margin-top:20px;">
-                À très bientôt,<br />
-                L’équipe WeSafe
-              </p>
-              <hr />
-              <p style="font-size:12px;color:#777;">
-                Ceci est un e-mail automatique, merci de ne pas y répondre.
-              </p>
-            </div>
-          </body>
-        </html>
-      `,
+      html: renderEmail({
+        preheader: `${companyName} souhaite poursuivre avec vous pour « ${offerTitle} »`,
+        eyebrow: { label: 'Candidature sélectionnée', tone: 'success' },
+        title: `Bonne nouvelle, ${candidateName}`,
+        blocks: [
+          paragraph(`Votre candidature a été <strong>sélectionnée</strong> par <strong>${esc(companyName)}</strong>. Le recruteur souhaite poursuivre le processus avec vous.`),
+          details([
+            ['Offre', offerTitle],
+            ['Entreprise', companyName],
+          ]),
+          button('Voir les prochaines étapes', APP_LINK),
+          note('Gardez un œil sur vos notifications : le recruteur peut vous écrire ou vous envoyer un contrat à signer dans l\'app.'),
+        ],
+        footerNote: 'Vous recevez cet email car vous avez postulé à une offre sur WeSafe.',
+      }),
     });
 
     if (error) {

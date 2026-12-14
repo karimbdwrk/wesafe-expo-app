@@ -1,3 +1,4 @@
+import { callout, details, esc, heading, note, renderEmail } from "../_shared/email.ts";
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts"; // Version Deno standard plus récente
 import { Resend } from "npm:resend"; // Utilise l'SDK Resend pour Deno/Node.js
 // Initialisation de Resend avec ta clé API.
@@ -9,7 +10,6 @@ import { Resend } from "npm:resend"; // Utilise l'SDK Resend pour Deno/Node.js
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY"); // Préfère le secret env
 const FROM_EMAIL = "noreply@wesafeapp.fr"; // Doit être une adresse d'expédition vérifiée dans Resend
 const ADMIN_EMAIL = "info.wesafeapp@gmail.com"; // REMPLACE CETTE ADRESSE par l'email où tu veux recevoir les messages de contact
-const LOGO_URL = "https://wesafeapp.fr/wesafe-recruitment-logo.svg";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type"
@@ -45,55 +45,34 @@ serve(async (req)=>{
     // 3. Initialisation de l'instance Resend (avec la clé de l'environnement ou en dur pour le test)
     const resend = new Resend(RESEND_API_KEY);
     // 4. Préparation du contenu de l'email (HTML et texte brut)
-    const emailHtmlContent = `
-      <!DOCTYPE html>
-      <html>
-      <head>
-          <style>
-              body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
-              .container { max-width: 600px; margin: 0 auto; padding: 20px; border: 1px solid #eee; border-radius: 8px; background-color: #fff; }
-              .logo { display: block; margin: 0 0 20px; max-width: 160px; height: auto; }
-              h1 { color: #3498db; }
-              p { margin-bottom: 10px; }
-              strong { color: #555; }
-              .message-box { background-color: #f9f9f9; border-left: 4px solid #3498db; padding: 15px; margin: 15px 0; white-space: pre-wrap; word-wrap: break-word; }
-              .footer { font-size: 0.9em; color: #777; margin-top: 20px; border-top: 1px solid #eee; padding-top: 10px; }
-          </style>
-      </head>
-      <body>
-          <div class="container">
-              <img src="${LOGO_URL}" alt="WeSafe" class="logo" />
-              <h1>Nouveau message de contact via WeSafeApp</h1>
-              <p>Vous avez reçu un nouveau message via le formulaire de contact de votre application.</p>
-              <p><strong>De :</strong> ${name}</p>
-              <p><strong>Email :</strong> <a href="mailto:${email}">${email}</a></p>
-              ${phone ? `<p><strong>Téléphone :</strong> ${phone}</p>` : ''}
-              <p><strong>Sujet :</strong> ${subject}</p>
-              <p><strong>Type d'expéditeur :</strong> ${is_company ? 'Entreprise' : is_profile ? 'Particulier' : 'Non spécifié'}</p>
-              ${user_id ? `<p><strong>ID Utilisateur (Supabase) :</strong> ${user_id}</p>` : ''}
-              ${contact_message_id ? `<p><strong>ID Message (DB) :</strong> ${contact_message_id}</p>` : ''}
-              <p><strong>Envoyé le :</strong> ${new Date(created_at || Date.now()).toLocaleString('fr-FR', {
+    const sentAt = new Date(created_at || Date.now()).toLocaleString('fr-FR', {
       day: '2-digit',
       month: '2-digit',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
-      second: '2-digit'
-    })}</p>
-
-              <h3>Message :</h3>
-              <div class="message-box">
-                  ${message}
-              </div>
-
-              <div class="footer">
-                  <p>Ceci est un email automatique depuis votre application WeSafeApp.</p>
-                  <p>Ne répondez pas directement à cet email pour contacter l'expéditeur.</p>
-              </div>
-          </div>
-      </body>
-      </html>
-    `;
+    });
+    const emailHtmlContent = renderEmail({
+      preheader: `${name} : ${subject}`,
+      eyebrow: { label: 'Message de contact', tone: 'info' },
+      title: String(subject),
+      blocks: [
+        details([
+          ['De', name],
+          ['Email', email],
+          ['Téléphone', phone],
+          ['Type', is_company ? 'Entreprise' : is_profile ? 'Particulier' : 'Non spécifié'],
+          ['Envoyé le', sentAt],
+          ['ID utilisateur', user_id],
+          ['ID message', contact_message_id],
+        ]),
+        heading('Message'),
+        callout('brand', esc(message).replace(/\n/g, '<br />')),
+        note('Répondez directement à cet email : la réponse part vers l\'expéditeur.'),
+      ],
+      footerNote: 'Message envoyé depuis le formulaire de contact WeSafe.',
+      transactional: true,
+    });
     const emailTextContent = `
       Nouveau message de contact via WeSafeApp :
       ------------------------------------------

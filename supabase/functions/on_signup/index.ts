@@ -1,5 +1,6 @@
 // supabase/functions/on_signup/index.ts
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { APP_LINK, button, paragraph, renderEmail } from "../_shared/email.ts";
 serve(async (req)=>{
   try {
     const { record } = await req.json();
@@ -21,11 +22,17 @@ serve(async (req)=>{
         to: [
           email
         ],
-        subject: "Bienvenue sur WeSafe App 👋",
-        html: `
-          <h1>Bienvenue !</h1>
-          <p>Merci de t’être inscrit sur notre plateforme.</p>
-        `
+        subject: "Bienvenue sur WeSafe",
+        html: renderEmail({
+        preheader: "Votre compte WeSafe est créé.",
+        eyebrow: { label: "Bienvenue", tone: "brand" },
+        title: "Bienvenue sur WeSafe",
+        blocks: [
+          paragraph("Merci de votre inscription sur WeSafe Recruitment, la plateforme de l'emploi et de la formation en sécurité privée."),
+          paragraph("Finalisez votre compte dans l'app pour accéder aux offres, aux formations et à votre espace."),
+          button("Ouvrir WeSafe", APP_LINK),
+        ],
+      })
       })
     });
     if (!resendRes.ok) {

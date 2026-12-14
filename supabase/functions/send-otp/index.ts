@@ -1,4 +1,5 @@
 import { serve } from "https://deno.land/std@0.177.0/http/server.ts";
+import { code, esc, note, paragraph, renderEmail } from "../_shared/email.ts";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY")!;
 const FROM_EMAIL = "noreply@wesafeapp.fr"; // doit être validé dans Resend
 serve(async (req)=>{
@@ -34,7 +35,18 @@ serve(async (req)=>{
         from: FROM_EMAIL,
         to,
         subject: "Confirmez votre adresse email",
-        html: `<p>Bonjour ${name || "👤"},<br>Le code est <strong>${otp}</strong></p>`
+        html: renderEmail({
+          preheader: `Votre code de vérification : ${otp}`,
+          eyebrow: { label: "Vérification", tone: "brand" },
+          title: "Confirmez votre adresse email",
+          blocks: [
+            paragraph(name ? `Bonjour ${esc(name)},` : "Bonjour,"),
+            paragraph("Voici votre code de vérification WeSafe :"),
+            code(String(otp)),
+            note("Si vous n'êtes pas à l'origine de cette demande, ignorez cet email."),
+          ],
+          transactional: true,
+        })
       })
     });
     if (!emailRes.ok) {

@@ -18,6 +18,14 @@
  * (l'appel vient du webhook, authentifié par le secret partagé).
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
+import {
+	APP_LINK,
+	button,
+	emailsDisabled as sharedEmailsDisabled,
+	esc,
+	paragraph,
+	renderEmail,
+} from "../_shared/email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const EMAIL_FROM = Deno.env.get("EMAIL_FROM") ?? "";
@@ -51,40 +59,19 @@ type WebhookPayload = {
 	record: Record<string, unknown>;
 };
 
-const escapeHtml = (v: string) =>
-	v
-		.replace(/&/g, "&amp;")
-		.replace(/</g, "&lt;")
-		.replace(/>/g, "&gt;")
-		.replace(/"/g, "&quot;");
-
-/** Gabarit sobre, lisible dans tous les clients mail. */
-const layout = (title: string, paragraphs: string[], cta?: string) => `
-<!DOCTYPE html>
-<html lang="fr">
-<body style="margin:0;padding:24px;background:#F5F5F7;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1C1C1E;">
-	<table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#FFFFFF;border-radius:12px;padding:32px;">
-		<tr><td>
-			<p style="margin:0 0 4px;font-size:13px;font-weight:600;color:#6D5EF8;">WeSafe Recruitment</p>
-			<h1 style="margin:0 0 16px;font-size:22px;line-height:28px;">${escapeHtml(title)}</h1>
-			${paragraphs
-				.map(
-					(p) =>
-						`<p style="margin:0 0 12px;font-size:15px;line-height:22px;">${escapeHtml(p)}</p>`,
-				)
-				.join("")}
-			${
-				cta && APP_URL
-					? `<p style="margin:24px 0 0;"><a href="${APP_URL}" style="display:inline-block;padding:12px 20px;border-radius:10px;background:#6D5EF8;color:#FFFFFF;font-weight:600;text-decoration:none;">${escapeHtml(cta)}</a></p>`
-					: ""
-			}
-		</td></tr>
-	</table>
-	<p style="max-width:560px;margin:16px auto 0;font-size:12px;color:#8E8E93;text-align:center;">
-		Vous recevez cet email car vous avez un compte WeSafe ou une invitation d'un centre de formation.
-	</p>
-</body>
-</html>`;
+/** Gabarit commun WeSafe : un titre, des paragraphes (texte brut) et un bouton. */
+const layout = (title: string, paragraphs: string[], cta?: string) =>
+	renderEmail({
+		preheader: paragraphs[0],
+		eyebrow: { label: "Formation", tone: "brand" },
+		title,
+		blocks: [
+			...paragraphs.map((p) => paragraph(esc(p))),
+			cta ? button(cta, APP_URL || APP_LINK) : "",
+		],
+		footerNote:
+			"Vous recevez cet email car vous avez un compte WeSafe ou une invitation d'un centre de formation.",
+	});
 
 const sendEmail = async (to: string, subject: string, html: string) => {
 	const res = await fetch("https://api.resend.com/emails", {
@@ -98,23 +85,7 @@ const sendEmail = async (to: string, subject: string, html: string) => {
 	if (!res.ok) throw new Error(`Resend ${res.status} : ${await res.text()}`);
 };
 
-/**
- * Le destinataire a-t-il coupé les emails (Paramètres > Notifications par
- * e-mail) ? La préférence est dans profiles, companies ou training_centers
- * selon le compte.
- */
-const emailsDisabled = async (userId: string) => {
-	const rows = await Promise.all(
-		["profiles", "companies", "training_centers"].map((table) =>
-			supabase
-				.from(table)
-				.select("email_notifications")
-				.eq("id", userId)
-				.maybeSingle(),
-		),
-	);
-	return rows.some((r) => r.data?.email_notifications === false);
-};
+const emailsDisabled = (userId: string) => sharedEmailsDisabled(supabase, userId);
 
 /** Email d'une notification de vérification / expiration. */
 const handleNotification = async (record: Record<string, unknown>) => {
