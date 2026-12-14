@@ -152,9 +152,14 @@ export const NotificationsProvider = ({ children }) => {
 		if (!accessToken || notifications.length === 0) return true;
 
 		const supabase = createSupabaseClient(accessToken);
-		const { error } = await supabase.rpc("mark_all_notifications_as_read", {
-			recipient_id: user.id,
-		}); // ou UPDATE direct
+		// Mise à jour directe (RLS : le destinataire modifie ses notifications),
+		// comme le panneau de notifications du site. La RPC
+		// mark_all_notifications_as_read n'existe pas avec ce paramètre.
+		const { error } = await supabase
+			.from("notifications")
+			.update({ is_read: true, read_at: new Date().toISOString() })
+			.eq("recipient_id", user.id)
+			.eq("is_read", false);
 
 		if (error) {
 			console.error("Erreur mark_all_notifications_as_read :", error);

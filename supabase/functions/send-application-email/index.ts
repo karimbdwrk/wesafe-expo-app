@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { Resend } from 'https://esm.sh/resend@1.1.0';
+import { minutesAgo, restSelect, userIdByEmail } from '../_shared/guards.ts';
 import { APP_LINK, button, details, esc, note, paragraph, renderEmail, emailOptedOut } from '../_shared/email.ts';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
@@ -59,6 +60,26 @@ serve(async (req) => {
         }),
         { status: 400, headers: { 'Content-Type': 'application/json' } },
       );
+    }
+
+    // Appelable sans session (anciennes versions de l'app) : on n'envoie que
+    // si une candidature de ce candidat vers cette entreprise vient d'être créée.
+    const [companyId, candidateId] = await Promise.all([
+      userIdByEmail(companyEmail),
+      userIdByEmail(applicantEmail),
+    ]);
+    const recent = companyId && candidateId
+      ? await restSelect(
+          'applications',
+          `candidate_id=eq.${candidateId}&company_id=eq.${companyId}&updated_at=gte.${encodeURIComponent(minutesAgo(30))}&select=id&limit=1`,
+        )
+      : [];
+    if (!recent.length) {
+      console.warn('send-application-email : aucune candidature récente correspondante, envoi refusé');
+      return new Response(JSON.stringify({ error: 'Candidature introuvable' }), {
+        status: 403,
+        headers: { 'Content-Type': 'application/json' },
+      });
     }
 
     // Le destinataire a coupé les emails (Paramètres > Notifications)

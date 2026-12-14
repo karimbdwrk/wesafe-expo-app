@@ -23,6 +23,16 @@ serve(async (req) => {
       metadata = null,
     } = await req.json();
 
+    // Session obligatoire : l'appelant ne peut notifier qu'en son nom
+    const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+    const { data: auth } = token ? await supabase.auth.getUser(token) : { data: { user: null } };
+    if (!auth?.user) {
+      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+    }
+    if (actorId !== auth.user.id) {
+      return new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 });
+    }
+
     if (!recipientId || !actorId || !type || !title || !body) {
       return new Response(
         JSON.stringify({ error: "Missing required fields" }),

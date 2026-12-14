@@ -42,6 +42,16 @@ serve(async (req)=>{
         }
       });
     }
+    // 2 bis. Formulaire public : formats et longueurs bornés (anti-abus)
+    const tooLong = String(name).length > 120 || String(email).length > 254 || String(subject).length > 200
+      || String(message).length > 5000 || (phone && String(phone).length > 30);
+    if (tooLong || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(email))) {
+      return new Response(JSON.stringify({ error: "Invalid fields." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
     // 3. Initialisation de l'instance Resend (avec la clé de l'environnement ou en dur pour le test)
     const resend = new Resend(RESEND_API_KEY);
     // 4. Préparation du contenu de l'email (HTML et texte brut)

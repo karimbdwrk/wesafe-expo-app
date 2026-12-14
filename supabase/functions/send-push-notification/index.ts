@@ -17,6 +17,24 @@ serve(async (req) => {
     return new Response("missing record", { status: 400 });
   }
 
+  // Appelée par le webhook de la table notifications, sans session : on ne
+  // fait pas confiance au payload, on relit la notification en base (créée
+  // il y a moins de 10 minutes) et on envoie son contenu réel.
+  if (!record.id) {
+    return new Response("missing notification id", { status: 400 });
+  }
+  const { data: stored, error: storedError } = await supabase
+    .from("notifications")
+    .select("id, recipient_id, title, body, type, entity_type, entity_id, metadata, created_at")
+    .eq("id", record.id)
+    .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString())
+    .maybeSingle();
+  if (storedError || !stored) {
+    console.warn("⛔ Notification introuvable ou trop ancienne:", record.id);
+    return new Response("unknown notification", { status: 403 });
+  }
+  Object.assign(record, stored);
+
   const { recipient_id, title, body: notifBody } = record;
   console.log("👤 recipient_id:", recipient_id);
   console.log("📌 title:", title);
