@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { ScrollView, View, RefreshControl } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import Animated, { FadeIn } from "react-native-reanimated";
+import Animated, {
+	FadeIn,
+	FadeOut,
+	LinearTransition,
+} from "react-native-reanimated";
 
 import { Bookmark } from "lucide-react-native";
 
@@ -61,6 +65,19 @@ const WishlistScreen = () => {
 			loadData();
 		}, [page]),
 	);
+
+	// Favori retiré depuis cette liste : la carte disparaît tout de suite,
+	// puis la page est rechargée pour remonter l'offre suivante
+	const handleWishlistChange = (jobId, isNowInWishlist) => {
+		if (isNowInWishlist) return;
+		setWishes((list) => list.filter((w) => w.job_id !== jobId));
+		setTotalCount((c) => Math.max(c - 1, 0));
+		if (wishes.length === 1 && page > 1) {
+			setPage((p) => p - 1);
+		} else if (totalCount > page * ITEMS_PER_PAGE) {
+			loadData();
+		}
+	};
 
 	const handleNext = () => {
 		setPage((prev) => prev + 1);
@@ -130,8 +147,14 @@ const WishlistScreen = () => {
 						{wishes.map((app) => {
 							const job = app.jobs;
 							return (
-								<JobCard
+								<Animated.View
 									key={app.job_id}
+									exiting={FadeOut.duration(200)}
+									layout={LinearTransition.springify()
+										.damping(26)
+										.stiffness(260)}>
+								<JobCard
+									onWishlistChange={handleWishlistChange}
 									id={app.job_id}
 									title={job?.title}
 									category={job?.category}
@@ -180,6 +203,7 @@ const WishlistScreen = () => {
 									end_date={job?.end_date}
 									sponsorship_date={job?.sponsorship_date}
 								/>
+								</Animated.View>
 							);
 						})}
 					</Animated.View>

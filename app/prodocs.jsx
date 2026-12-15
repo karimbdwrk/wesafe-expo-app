@@ -16,6 +16,7 @@ import {
 	Alert,
 	Keyboard,
 	Pressable,
+	Switch,
 	View,
 	useWindowDimensions,
 } from "react-native";
@@ -32,6 +33,7 @@ import {
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 import {
+	BellRing,
 	CheckCircle,
 	AlertCircle,
 	CreditCard,
@@ -636,6 +638,32 @@ const ProDocs = () => {
 	};
 
 	/* --- load --- */
+	// Alertes de recyclage (même réglage que dans Paramètres) ; null = colonne
+	// absente ou lecture impossible : la ligne est masquée
+	const [recyclingAlerts, setRecyclingAlerts] = useState(null);
+
+	const loadRecyclingAlerts = useCallback(async () => {
+		if (!user?.id) return;
+		const { data, error } = await createSupabaseClient(accessToken)
+			.from("profiles")
+			.select("recycling_alerts")
+			.eq("id", user.id)
+			.maybeSingle();
+		setRecyclingAlerts(error ? null : !!data?.recycling_alerts);
+	}, [user?.id, accessToken]);
+
+	const toggleRecyclingAlerts = async (value) => {
+		setRecyclingAlerts(value);
+		const { error } = await createSupabaseClient(accessToken)
+			.from("profiles")
+			.update({ recycling_alerts: value })
+			.eq("id", user.id);
+		if (error) {
+			console.error("recycling_alerts :", error);
+			setRecyclingAlerts(!value);
+		}
+	};
+
 	const loadDocs = useCallback(async () => {
 		if (!user?.id) return;
 		setLoadingDocs(true);
@@ -732,7 +760,8 @@ const ProDocs = () => {
 	useFocusEffect(
 		useCallback(() => {
 			loadDocs();
-		}, [loadDocs]),
+			loadRecyclingAlerts();
+		}, [loadDocs, loadRecyclingAlerts]),
 	);
 
 	/* --- image from camera context --- */
@@ -1565,6 +1594,40 @@ const ProDocs = () => {
 						);
 					})
 				)}
+
+				{recyclingAlerts !== null ? (
+					<FormSection
+						palette={palette}
+						title='Recyclage'
+						footer={
+							<FieldNote palette={palette}>
+								Quand votre carte CNAPS, votre SSIAP ou votre SST
+								expire dans les 2 mois, WeSafe vous signale les
+								sessions de recyclage près de chez vous. Les centres
+								de formation ne voient jamais qui est concerné.
+							</FieldNote>
+						}>
+						<ChoiceRow
+							palette={palette}
+							icon={BellRing}
+							title='Alertes de recyclage'
+							trailing={
+								<Switch
+									value={recyclingAlerts}
+									onValueChange={toggleRecyclingAlerts}
+									accessibilityLabel='Alertes de recyclage'
+									trackColor={{
+										false: palette.muted50,
+										true: palette.tint,
+									}}
+									thumbColor='#FFFFFF'
+									ios_backgroundColor={palette.muted50}
+								/>
+							}
+							last
+						/>
+					</FormSection>
+				) : null}
 			</>
 		);
 	};

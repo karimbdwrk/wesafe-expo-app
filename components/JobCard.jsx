@@ -66,6 +66,8 @@ const JobCard = ({
 	end_date,
 	sponsorship_date,
 	subscription_plan,
+	// Appelé après l'ajout ou le retrait du favori (ex. retirer la carte de la liste des favoris)
+	onWishlistChange,
 }) => {
 	const router = useRouter();
 	const { isDark } = useTheme();
@@ -126,6 +128,7 @@ const JobCard = ({
 		try {
 			const isNowInWishlist = await toggleWishlistJob(id, user.id);
 			setIsInWishlist(isNowInWishlist);
+			onWishlistChange?.(id, isNowInWishlist);
 			toast.success(
 				isNowInWishlist ? "Ajouté aux favoris" : "Retiré des favoris",
 				{
