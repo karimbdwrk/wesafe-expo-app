@@ -10,15 +10,25 @@ import React, { useEffect, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
+	Image,
+	Pressable,
 	View,
 } from "react-native";
 import KeyboardAwareScrollView, {
 	KeyboardAvoidingContainer,
 } from "@/components/KeyboardAwareScrollView";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Ban, ClipboardList, Lock, Trash2 } from "lucide-react-native";
+import {
+	Ban,
+	ChevronRight,
+	ClipboardList,
+	Lock,
+	Trash2,
+	User,
+} from "lucide-react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
+import * as FileSystem from "expo-file-system/legacy";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -26,6 +36,7 @@ import {
 	FieldNote,
 	FormRow,
 	FormSection,
+	Hairline,
 	RowInput,
 } from "@/components/FormKit";
 import { BottomActionBar, ChoiceRow } from "@/components/DocumentKit";
@@ -37,7 +48,7 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import Colors from "@/constants/Colors";
-import { SESSION_STATUS } from "@/constants/trainingCatalog";
+import { BOOKING_STATUS, SESSION_STATUS } from "@/constants/trainingCatalog";
 import { centerHasAttendanceSheet } from "@/constants/centerPlans";
 import {
 	attendanceFileName,
@@ -47,6 +58,89 @@ import { createSupabaseClient } from "@/lib/supabase";
 import { handlePlanLimitError } from "@/utils/planLimitToast";
 
 const fromISO = (iso) => (iso ? new Date(`${iso}T00:00:00`) : null);
+
+/** Inscrit d'une session : photo, nom, statut ; le toucher ouvre sa fiche. */
+const AttendeeRow = ({ palette, booking, onPress, last }) => {
+	const [broken, setBroken] = useState(false);
+	const p = booking.profiles || {};
+	const name =
+		[p.firstname, p.lastname].filter(Boolean).join(" ") || "Candidat";
+	const status = BOOKING_STATUS[booking.status];
+	return (
+		<View>
+			<Pressable
+				onPress={onPress}
+				accessibilityRole='button'
+				accessibilityLabel={`${name}, ${status?.label || ""}. Ouvrir le profil`}
+				style={({ pressed }) => ({
+					backgroundColor: pressed ? palette.muted20 : "transparent",
+				})}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+						minHeight: 56,
+						paddingLeft: 16,
+						paddingRight: 12,
+						paddingVertical: 10,
+					}}>
+					{p.avatar_url && !broken ? (
+						<Image
+							source={{ uri: p.avatar_url }}
+							onError={() => setBroken(true)}
+							accessibilityIgnoresInvertColors
+							style={{ width: 36, height: 36, borderRadius: 18 }}
+						/>
+					) : (
+						<View
+							style={{
+								width: 36,
+								height: 36,
+								borderRadius: 18,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: palette.info20,
+							}}>
+							<User size={18} color={palette.info} />
+						</View>
+					)}
+					<Text
+						numberOfLines={1}
+						style={{
+							flex: 1,
+							fontSize: 16,
+							lineHeight: 21,
+							color: palette.text,
+						}}>
+						{name}
+					</Text>
+					{status ? (
+						<View
+							style={{
+								paddingHorizontal: 8,
+								paddingVertical: 3,
+								borderRadius: 999,
+								backgroundColor: palette[`${status.tone}20`],
+							}}>
+							<Text
+								style={{
+									fontSize: 12,
+									lineHeight: 16,
+									fontFamily: "Inter_600SemiBold",
+									color: palette[status.tone],
+								}}>
+								{status.label}
+							</Text>
+						</View>
+					) : null}
+					<ChevronRight size={18} color={palette.muted} />
+				</View>
+			</Pressable>
+			{!last && <Hairline palette={palette} inset={16 + 36 + 12} />}
+		</View>
+	);
+};
 
 export default function TrainingSession() {
 	const { trainingId, id } = useLocalSearchParams();
@@ -66,6 +160,7 @@ export default function TrainingSession() {
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
 	const [exporting, setExporting] = useState(false);
+	const [attendees, setAttendees] = useState([]);
 
 	useEffect(() => {
 		if (!isEdit || !accessToken) return;
@@ -87,6 +182,16 @@ export default function TrainingSession() {
 				setDeadline(fromISO(data.registration_deadline));
 				setCapacity(String(data.capacity));
 				setSchedule(data.schedule_details || "");
+				// Inscrits (en attente et confirmés), affichés sous la session
+				const { data: bookings } = await createSupabaseClient(accessToken)
+					.from("training_bookings")
+					.select(
+						"id, candidate_id, status, profiles(firstname, lastname, avatar_url)",
+					)
+					.eq("session_id", id)
+					.in("status", ["pending", "confirmed"])
+					.order("created_at", { ascending: true });
+				setAttendees(bookings || []);
 			} catch (e) {
 				console.error("Chargement de la session :", e);
 				toast.error("Impossible de charger la session");
@@ -234,19 +339,28 @@ export default function TrainingSession() {
 				attendees,
 				trainerNames,
 			});
-			const { uri } = await Print.printToFileAsync({
+			// Le fichier temporaire d'impression n'est pas toujours lisible par
+			// l'app (Android, Expo Go) : on récupère le PDF en base64 et on
+			// l'écrit nous-mêmes dans le cache, sous un nom lisible
+			const { base64 } = await Print.printToFileAsync({
 				html,
 				width: 842,
 				height: 595,
+				base64: true,
+			});
+			const fileName = attendanceFileName(training, session);
+			const uri = `${FileSystem.cacheDirectory}${fileName}`;
+			await FileSystem.writeAsStringAsync(uri, base64, {
+				encoding: FileSystem.EncodingType.Base64,
 			});
 			if (await Sharing.isAvailableAsync()) {
 				await Sharing.shareAsync(uri, {
 					mimeType: "application/pdf",
 					UTI: "com.adobe.pdf",
-					dialogTitle: attendanceFileName(training, session),
+					dialogTitle: fileName,
 				});
 			} else {
-				await Print.printAsync({ uri });
+				await Print.printAsync({ html, width: 842, height: 595 });
 			}
 		} catch (e) {
 			console.error("Liste d'émargement :", e);
@@ -410,6 +524,33 @@ export default function TrainingSession() {
 						</FormRow>
 					</FormSection>
 				</View>
+
+				{isEdit && attendees.length ? (
+					<FormSection
+						palette={palette}
+						title={`Inscrits · ${attendees.length}`}
+						footer={
+							<FieldNote palette={palette}>
+								Confirmez ou refusez les demandes depuis
+								l'écran Réservations.
+							</FieldNote>
+						}>
+						{attendees.map((b, i) => (
+							<AttendeeRow
+								key={b.id}
+								palette={palette}
+								booking={b}
+								onPress={() =>
+									router.push({
+										pathname: "/profile",
+										params: { profile_id: b.candidate_id },
+									})
+								}
+								last={i === attendees.length - 1}
+							/>
+						))}
+					</FormSection>
+				) : null}
 
 				{isEdit && session?.status !== "cancelled" ? (
 					<FormSection

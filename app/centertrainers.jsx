@@ -1,19 +1,28 @@
 /**
  * Formateurs du centre de formation : formateurs rattachés (avec leurs
  * spécialités vérifiées), invitations en attente, et invitation par email.
- * Le centre ne voit jamais les documents d'un formateur, seulement ses statuts.
+ * Le centre ne voit jamais les documents de formateur, seulement leurs
+ * statuts ; le toucher d'un formateur ouvre sa fiche candidat (/profile).
  */
 import React, { useCallback, useState } from "react";
-import { Alert, RefreshControl, ScrollView, View } from "react-native";
+import {
+	Alert,
+	Image,
+	Pressable,
+	RefreshControl,
+	ScrollView,
+	View,
+} from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Briefcase, Mail, User } from "lucide-react-native";
+import { Briefcase, ChevronRight, Mail, User } from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
 import {
 	FieldNote,
 	FormRow,
+	Hairline,
 	FormSection,
 	PrimaryButton,
 	RowInput,
@@ -34,6 +43,94 @@ const shortDate = (iso) =>
 		day: "numeric",
 		month: "short",
 	});
+
+/**
+ * Ligne d'un formateur rattaché : photo, nom et spécialités ; le toucher ouvre
+ * son profil, le bouton « Retirer » met fin au rattachement.
+ */
+const TrainerRow = ({ palette, name, avatarUrl, subtitle, onOpen, onRemove, last }) => {
+	const [broken, setBroken] = useState(false);
+	return (
+		<View>
+			<Pressable
+				onPress={onOpen}
+				accessibilityRole='button'
+				accessibilityLabel={`${name}, ${subtitle}. Ouvrir le profil`}
+				style={({ pressed }) => ({
+					backgroundColor: pressed ? palette.muted20 : "transparent",
+				})}>
+				<View
+					style={{
+						flexDirection: "row",
+						alignItems: "center",
+						gap: 12,
+						minHeight: 60,
+						paddingLeft: 16,
+						paddingRight: 12,
+						paddingVertical: 10,
+					}}>
+					{avatarUrl && !broken ? (
+						<Image
+							source={{ uri: avatarUrl }}
+							onError={() => setBroken(true)}
+							accessibilityIgnoresInvertColors
+							style={{ width: 36, height: 36, borderRadius: 18 }}
+						/>
+					) : (
+						<View
+							style={{
+								width: 36,
+								height: 36,
+								borderRadius: 18,
+								alignItems: "center",
+								justifyContent: "center",
+								backgroundColor: palette.info20,
+							}}>
+							<User size={18} color={palette.info} />
+						</View>
+					)}
+					<View style={{ flex: 1 }}>
+						<Text
+							numberOfLines={1}
+							style={{ fontSize: 16, lineHeight: 21, color: palette.text }}>
+							{name}
+						</Text>
+						<Text
+							numberOfLines={2}
+							style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+							{subtitle}
+						</Text>
+					</View>
+					<Pressable
+						onPress={onRemove}
+						hitSlop={8}
+						accessibilityRole='button'
+						accessibilityLabel={`Retirer ${name}`}
+						style={({ pressed }) => ({
+							paddingHorizontal: 10,
+							paddingVertical: 6,
+							borderRadius: 999,
+							backgroundColor: pressed
+								? palette.danger20
+								: "transparent",
+						})}>
+						<Text
+							style={{
+								fontSize: 14,
+								lineHeight: 18,
+								fontFamily: "Inter_500Medium",
+								color: palette.danger,
+							}}>
+							Retirer
+						</Text>
+					</Pressable>
+					<ChevronRight size={18} color={palette.muted} />
+				</View>
+			</Pressable>
+			{!last && <Hairline palette={palette} inset={16 + 36 + 12} />}
+		</View>
+	);
+};
 
 export default function CenterTrainers() {
 	const router = useRouter();
@@ -60,7 +157,7 @@ export default function CenterTrainers() {
 				supabase
 					.from("center_trainers")
 					.select(
-						"trainer_id, status, started_at, trainers(id, profiles(firstname, lastname), trainer_category_status(category_code, status, expires_at))",
+						"trainer_id, status, started_at, trainers(id, profiles(firstname, lastname, avatar_url), trainer_category_status(category_code, status, expires_at))",
 					)
 					.eq("center_id", user.id)
 					.eq("status", "active")
@@ -242,8 +339,7 @@ export default function CenterTrainers() {
 				footer={
 					links.length ? (
 						<FieldNote palette={palette}>
-							Touchez un formateur pour le retirer de votre
-							centre.
+							Touchez un formateur pour ouvrir son profil.
 						</FieldNote>
 					) : null
 				}>
@@ -255,15 +351,19 @@ export default function CenterTrainers() {
 								.filter(Boolean)
 								.join(" ") || "Formateur";
 						return (
-							<ChoiceRow
+							<TrainerRow
 								key={link.trainer_id}
 								palette={palette}
-								icon={User}
-								tone='info'
-								title={name}
+								name={name}
+								avatarUrl={profile?.avatar_url}
 								subtitle={specialitiesOf(link.trainers)}
-								trailing={null}
-								onPress={() => endLink(link, name)}
+								onOpen={() =>
+									router.push({
+										pathname: "/profile",
+										params: { profile_id: link.trainer_id },
+									})
+								}
+								onRemove={() => endLink(link, name)}
 								last={i === links.length - 1}
 							/>
 						);
