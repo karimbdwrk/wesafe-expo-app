@@ -177,7 +177,7 @@ const JobScreen = () => {
 		const data = await getById(
 			"jobs",
 			id,
-			`*, companies(name, email, logo_url, subscription_status), applications(id, candidate_id, current_status, profiles(firstname, lastname))`,
+			`*, companies(name, email, logo_url, subscription_status), applications(id, candidate_id, current_status, profiles(firstname, lastname, avatar_url))`,
 		);
 		console.log("Fetched job data:", data);
 		setJob(data);
@@ -1091,6 +1091,11 @@ const JobScreen = () => {
 															<AvatarFallbackText>
 																{fullName || "?"}
 															</AvatarFallbackText>
+															{apply.profiles?.avatar_url ? (
+																<AvatarImage
+																	source={{ uri: apply.profiles.avatar_url }}
+																/>
+															) : null}
 														</Avatar>
 														<View style={{ flex: 1, gap: 6 }}>
 															<Text

@@ -42,6 +42,11 @@ import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { CNAPS_CARDS } from "@/constants/cnapscards";
+import { DIPLOMAS } from "@/constants/diplomas";
+import { CERTIFICATIONS } from "@/constants/certifications";
+import { JOB_REQUIREMENTS } from "@/constants/jobrequirements";
+import { getJobDocumentChecklist } from "@/utils/jobDocuments";
 
 /** Titre de groupe en petites capitales, au-dessus d'une liste groupée. */
 const GroupLabel = ({ palette, children }) => (
@@ -87,6 +92,10 @@ const IconTile = ({ palette, icon: IconCmp, accent = "tint" }) => (
 /** Statut d'un document : libellé, couleur sémantique et icône. */
 const docStatus = (status, expired) => {
 	if (expired) return { label: "Expiré", accent: "danger", icon: XCircle };
+	if (status === "missing")
+		return { label: "Manquant", accent: "danger", icon: XCircle };
+	if (status === "declared")
+		return { label: "Déclaré", accent: "info", icon: CheckCircle };
 	if (status === "verified")
 		return { label: "Vérifié", accent: "success", icon: CheckCircle };
 	if (status === "pending")
@@ -492,26 +501,6 @@ const ProfileScreen = () => {
 	};
 	const isExpired = (d) => (d ? new Date(d) < new Date() : false);
 
-	const CNAPS_LABELS = {
-		SURVEILLANCE_HUMAINE: "Surveillance Humaine",
-		PROTECTION_RAPPROCHEE: "Protection Rapprochée",
-		CYNOPHILE: "Cynophile",
-		SURVEILLANCE_ELECTRONIQUE: "Surveillance Électronique",
-		TRANSPORT_FONDS: "Transport de Fonds",
-	};
-	const DIPLOMA_LABELS = {
-		TFP_APS: "TFP APS",
-		TFP_APR: "TFP APR",
-		BTS_MSE: "BTS Métiers de la Sécurité",
-		CQP_APS: "CQP APS",
-	};
-	const CERT_LABELS = {
-		SST: "Sauveteur Secouriste du Travail (SST)",
-		PSC1: "PSC1",
-		HABILITATION_ELECTRIQUE: "Habilitation Électrique",
-		CACES: "CACES",
-	};
-
 	// ── Rendu
 	const palette = isDark ? Colors.dark : Colors.light;
 	const reduceMotion = useReducedMotion();
@@ -524,40 +513,50 @@ const ProfileScreen = () => {
 			: profile?.gender === "female"
 				? "Femme"
 				: profile?.gender;
-	const activeCnaps = cnapsCards.filter((c) => !isExpired(c.expires_at));
+	// Documents pro du candidat, au format attendu par utils/jobDocuments.js
+	const docs = [
+		...cnapsCards.map((d) => ({ ...d, _category: "cnaps" })),
+		...diplomas.map((d) => ({ ...d, _category: "diploma" })),
+		...certifications.map((d) => ({ ...d, _category: "certification" })),
+	];
+	const jobChecklist = getJobDocumentChecklist(
+		profile?.job_categories,
+		docs,
+		profile?.driving_licenses,
+	);
+	// Codes exigés par les métiers, pour ne pas les répéter dans « Autres documents »
+	const requiredCodes = new Set();
+	for (const jobId of profile?.job_categories || []) {
+		const req = JOB_REQUIREMENTS[jobId];
+		if (!req) continue;
+		for (const a of req.cnaps) {
+			const key = Object.keys(CNAPS_CARDS).find(
+				(k) => CNAPS_CARDS[k].acronym === a,
+			);
+			requiredCodes.add(`cnaps:${(key || a).toUpperCase()}`);
+		}
+		for (const c of req.diplomas) requiredCodes.add(`diploma:${c}`);
+		for (const c of req.certifications)
+			requiredCodes.add(`certification:${c}`);
+	}
+	const REF = { cnaps: CNAPS_CARDS, diploma: DIPLOMAS, certification: CERTIFICATIONS };
+	const otherDocs = docs
+		.filter(
+			(d) =>
+				d.status !== "rejected" &&
+				!requiredCodes.has(`${d._category}:${String(d.type).toUpperCase()}`),
+		)
+		.map((d) => {
+			const ref = REF[d._category]?.[String(d.type).toLowerCase()];
+			return {
+				...d,
+				_label:
+					d._category === "cnaps"
+						? `Carte CNAPS ${ref?.acronym || d.type}`
+						: ref?.acronym || ref?.name || d.type,
+			};
+		});
 	const hasInfo = !!(profile?.languages || profile?.driving_licenses);
-
-	/** Ligne d'un document pro : intitulé, numéro / expiration, statut. */
-	const renderDoc = (key, icon, accent, title, number, doc, last) => {
-		const expired = isExpired(doc.expires_at);
-		const details = [
-			number ? `N° ${number}` : null,
-			doc.expires_at
-				? `${expired ? "Expiré le" : "Expire le"} ${formatDate(doc.expires_at)}`
-				: null,
-		]
-			.filter(Boolean)
-			.join(" · ");
-		return (
-			<Row
-				key={key}
-				palette={palette}
-				icon={icon}
-				accent={accent}
-				label={title}
-				value={details || null}
-				valueTone={expired ? "danger" : null}
-				trailing={
-					<StatusChip
-						palette={palette}
-						status={doc.status}
-						expired={expired}
-					/>
-				}
-				last={last}
-			/>
-		);
-	};
 
 	return (
 		<View style={{ flex: 1, backgroundColor: palette.background }}>
@@ -861,66 +860,97 @@ const ProfileScreen = () => {
 						</View>
 					</View>
 
-					{/* ── Cartes CNAPS ── */}
-					{activeCnaps.length > 0 && (
+					{/* ── Métiers : documents attendus et leur état ── */}
+					<View>
+						<GroupLabel palette={palette}>
+							{jobChecklist.length > 1 ? "Métiers" : "Métier"}
+						</GroupLabel>
+						{jobChecklist.length === 0 ? (
+							<View style={groupCard(palette)}>
+								<Row
+									palette={palette}
+									icon={Briefcase}
+									accent='info'
+									label={
+										profile.is_beginner
+											? "Débute dans la sécurité"
+											: "Aucun métier renseigné"
+									}
+									value={
+										profile.is_beginner
+											? "Pas encore de document professionnel"
+											: null
+									}
+									last
+								/>
+							</View>
+						) : (
+							<View style={{ gap: 12 }}>
+								{jobChecklist.map((job) => (
+									<View key={job.id} style={groupCard(palette)}>
+										<Row
+											palette={palette}
+											icon={Briefcase}
+											accent='tint'
+											label={job.name || job.label}
+											value={job.name ? job.label : null}
+											last={job.items.length === 0}
+										/>
+										{job.items.map((item, i) => (
+											<Row
+												key={item.key}
+												palette={palette}
+												label={item.label}
+												multiline
+												trailing={
+													<StatusChip
+														palette={palette}
+														status={
+															item.state === "ok"
+																? "verified"
+																: item.state
+														}
+													/>
+												}
+												last={i === job.items.length - 1}
+											/>
+										))}
+									</View>
+								))}
+							</View>
+						)}
+					</View>
+
+					{/* ── Autres documents envoyés (hors exigences des métiers) ── */}
+					{otherDocs.length > 0 && (
 						<View>
 							<GroupLabel palette={palette}>
-								Cartes CNAPS
+								Autres documents
 							</GroupLabel>
 							<View style={groupCard(palette)}>
-								{activeCnaps.map((card, i) =>
-									renderDoc(
-										card.id,
-										ShieldCheck,
-										"tint",
-										CNAPS_LABELS[card.type] ?? card.type,
-										card.number,
-										card,
-										i === activeCnaps.length - 1,
-									),
-								)}
-							</View>
-						</View>
-					)}
-
-					{/* ── Diplômes ── */}
-					{diplomas.length > 0 && (
-						<View>
-							<GroupLabel palette={palette}>Diplômes</GroupLabel>
-							<View style={groupCard(palette)}>
-								{diplomas.map((d, i) =>
-									renderDoc(
-										d.id,
-										GraduationCap,
-										"tint",
-										DIPLOMA_LABELS[d.type] ?? d.type,
-										null,
-										d,
-										i === diplomas.length - 1,
-									),
-								)}
-							</View>
-						</View>
-					)}
-
-					{/* ── Certifications ── */}
-					{certifications.length > 0 && (
-						<View>
-							<GroupLabel palette={palette}>
-								Certifications
-							</GroupLabel>
-							<View style={groupCard(palette)}>
-								{certifications.map((c, i) =>
-									renderDoc(
-										c.id,
-										Award,
-										"tint",
-										CERT_LABELS[c.type] ?? c.type,
-										null,
-										c,
-										i === certifications.length - 1,
-									),
-								)}
+								{otherDocs.map((d, i) => (
+									<Row
+										key={d.id}
+										palette={palette}
+										icon={
+											d._category === "cnaps"
+												? ShieldCheck
+												: d._category === "diploma"
+													? GraduationCap
+													: Award
+										}
+										accent='tint'
+										label={d._label}
+										trailing={
+											<StatusChip
+												palette={palette}
+												status={d.status}
+												expired={isExpired(d.expires_at)}
+											/>
+										}
+										last={i === otherDocs.length - 1}
+									/>
+								))}
 							</View>
 						</View>
 					)}

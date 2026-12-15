@@ -252,3 +252,68 @@ export const getSuggestedJobs = (jobIds, docs) => {
 		.map(([jobId]) => CATEGORY.find((c) => c.id === jobId))
 		.filter(Boolean);
 };
+
+/**
+ * Fiche candidat vue par une entreprise ou un centre : pour chaque métier du
+ * candidat, les documents attendus avec leur état (« ok » vérifié, « declared » permis déclaré,
+ * « pending » en vérification, « missing » manquant, refusé ou expiré).
+ * Diplômes : une seule ligne, validée par n'importe lequel de la liste.
+ * @returns {{ id, label, name, items: { key, label, state }[] }[]}
+ */
+export const getJobDocumentChecklist = (jobIds, docs, drivingLicenses) => {
+	const licenses = parseLicenses(drivingLicenses);
+	return (jobIds || []).map((jobId) => {
+		const cat = CATEGORY.find((c) => c.id === jobId);
+		const req = JOB_REQUIREMENTS[jobId];
+		const items = [];
+		if (req) {
+			for (const acronym of req.cnaps) {
+				const code = cnapsKeyFromAcronym(acronym);
+				items.push({
+					key: `cnaps:${code}`,
+					label: `Carte CNAPS ${acronym}`,
+					state: docState(docs, "cnaps", code),
+				});
+			}
+			if (req.diplomas.length) {
+				const states = req.diplomas.map((c) => docState(docs, "diploma", c));
+				const names = req.diplomas.map((c) => docLabel(DIPLOMAS, c));
+				// Diplôme validé ou en vérification : on affiche celui du candidat
+				const heldIndex = states.indexOf("ok") >= 0
+					? states.indexOf("ok")
+					: states.indexOf("pending");
+				items.push({
+					key: "diploma",
+					label:
+						heldIndex >= 0
+							? `Diplôme ${names[heldIndex]}`
+							: names.length === 1
+								? `Diplôme ${names[0]}`
+								: `Diplôme : ${names.slice(0, -1).join(", ")} ou ${names[names.length - 1]}`,
+					state: heldIndex >= 0 ? states[heldIndex] : "missing",
+				});
+			}
+			for (const code of req.certifications) {
+				items.push({
+					key: `certification:${code}`,
+					label: docLabel(CERTIFICATIONS, code),
+					state: docState(docs, "certification", code),
+				});
+			}
+			for (const code of req.driving_licenses) {
+				items.push({
+					key: `license:${code}`,
+					label: `Permis ${code}`,
+					// Permis déclaré par le candidat, sans justificatif vérifié
+					state: licenses.includes(code.toUpperCase()) ? "declared" : "missing",
+				});
+			}
+		}
+		return {
+			id: jobId,
+			label: cat?.acronym || jobId,
+			name: cat?.name || null,
+			items,
+		};
+	});
+};
