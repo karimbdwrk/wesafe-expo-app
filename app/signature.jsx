@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import { signedOrOriginal } from "@/utils/signedStorageUrl";
 import Constants from "expo-constants";
 import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { ScrollView, View, Image as RNImage } from "react-native";
@@ -155,6 +156,18 @@ const SignatureScreen = () => {
 	const uploadedUrlRef = React.useRef(null);
 
 	const canEdit = signatureStatus !== "verified";
+
+	// Aperçu : lien temporaire (bucket privé) ; une image base64 reste telle quelle
+	const [signatureSrc, setSignatureSrc] = useState(null);
+	useEffect(() => {
+		let active = true;
+		signedOrOriginal(accessToken, signatureImg).then(
+			(url) => active && setSignatureSrc(url),
+		);
+		return () => {
+			active = false;
+		};
+	}, [signatureImg, accessToken]);
 
 	// Lire les nouvelles valeurs après chaque refresh du contexte
 	useEffect(() => {
@@ -328,7 +341,7 @@ const SignatureScreen = () => {
 									backgroundColor: "#FFFFFF",
 								}}>
 								<RNImage
-									source={{ uri: signatureImg }}
+									source={{ uri: signatureSrc || signatureImg }}
 									style={{ width: "100%", height: "100%" }}
 									resizeMode='contain'
 								/>

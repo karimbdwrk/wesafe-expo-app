@@ -40,6 +40,7 @@ import StampPreview from "@/components/StampPreview";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { STAMP_TAKE_PHOTO, STAMP_PICK_GALLERY } from "@/utils/activityEvents";
+import { signedOrOriginal } from "@/utils/signedStorageUrl";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
@@ -379,6 +380,17 @@ const StampScreen = () => {
 	const palette = isDark ? Colors.dark : Colors.light;
 	const insets = useSafeAreaInsets();
 	const stampUrl = userCompany?.stamp_url;
+	// Aperçu : lien temporaire (bucket privé)
+	const [stampSrc, setStampSrc] = useState(null);
+	useEffect(() => {
+		let active = true;
+		signedOrOriginal(accessToken, stampUrl).then(
+			(url) => active && setStampSrc(url),
+		);
+		return () => {
+			active = false;
+		};
+	}, [stampUrl, accessToken]);
 	const frameSize = Math.round(screenWidth * 0.88);
 
 	return (
@@ -448,7 +460,7 @@ const StampScreen = () => {
 							}}>
 							{stampUrl ? (
 								<RNImage
-									source={{ uri: stampUrl }}
+									source={{ uri: stampSrc || stampUrl }}
 									resizeMode='contain'
 									accessibilityLabel="Tampon de l'entreprise"
 									style={{ width: "80%", height: "80%" }}

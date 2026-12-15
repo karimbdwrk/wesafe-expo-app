@@ -6,7 +6,10 @@
  */
 import { createSupabaseClient } from "@/lib/supabase";
 
-const STORAGE_URL_RE = /storage\/v1\/object\/[^/]+\/([^/]+)\/([^?#]+)/;
+// …/storage/v1/object/[public|sign|authenticated/]<bucket>/<chemin> (les
+// tampons sont enregistrés sans « public/ »)
+const STORAGE_URL_RE =
+	/storage\/v1\/object\/(?:(?:public|sign|authenticated)\/)?([^/]+)\/([^?#]+)/;
 
 /** { bucket, path } d'une URL Supabase Storage, ou null. */
 export const parseStorageUrl = (url) => {
@@ -30,4 +33,30 @@ export const getSignedStorageUrl = async (accessToken, url, expiresIn = 600) => 
 		.createSignedUrl(parsed.path, expiresIn);
 	if (error) throw error;
 	return data.signedUrl;
+};
+
+/**
+ * Comme getSignedStorageUrl, mais renvoie l'URL d'origine si la signature
+ * échoue (bucket encore public sans règle de lecture, fichier absent…).
+ * Pour les signatures, tampons et contrats, qui passent en bucket privé.
+ */
+export const signedOrOriginal = async (accessToken, url, expiresIn = 3600) => {
+	if (!url) return url;
+	try {
+		return await getSignedStorageUrl(accessToken, url, expiresIn);
+	} catch {
+		return url;
+	}
+};
+
+/** Copie de `obj` dont les champs `keys` (URLs Storage) sont signés. */
+export const withSignedUrls = async (accessToken, obj, keys) => {
+	if (!obj) return obj;
+	const signed = await Promise.all(
+		keys.map((k) => signedOrOriginal(accessToken, obj[k])),
+	);
+	return {
+		...obj,
+		...Object.fromEntries(keys.map((k, i) => [k, signed[i] ?? obj[k]])),
+	};
 };

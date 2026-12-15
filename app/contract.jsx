@@ -47,6 +47,7 @@ import { useDataContext } from "@/context/DataContext";
 import { SEND_CONTRACT_OTP, SIGN_CONTRACT } from "@/utils/activityEvents";
 
 import { createSupabaseClient } from "@/lib/supabase";
+import { withSignedUrls } from "@/utils/signedStorageUrl";
 
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
@@ -1953,8 +1954,16 @@ const ContractScreen = () => {
 			"*,jobs(*), profiles(*), companies(*)",
 		);
 		setApply(response);
-		setCandidate(response.profiles);
-		setCompany(response.companies);
+		// Signatures et tampon : liens temporaires (buckets privés)
+		const [signedCandidate, signedCompany] = await Promise.all([
+			withSignedUrls(accessToken, response.profiles, ["signature_url"]),
+			withSignedUrls(accessToken, response.companies, [
+				"signature_url",
+				"stamp_url",
+			]),
+		]);
+		setCandidate(signedCandidate);
+		setCompany(signedCompany);
 		setJob(response.jobs);
 	};
 
