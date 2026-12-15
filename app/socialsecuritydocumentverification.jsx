@@ -40,6 +40,7 @@ import {
 } from "@/components/DocumentKit";
 
 import { useDataContext } from "@/context/DataContext";
+import { createSupabaseClient } from "@/lib/supabase";
 import { SUBMIT_SOCIAL_SECURITY_DOCUMENT } from "@/utils/activityEvents";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
@@ -99,6 +100,18 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 	const [socialSecurityNumber, setSocialSecurityNumber] = useState("");
 	const [ssnSaved, setSsnSaved] = useState(false);
 	const [ssnError, setSsnError] = useState(null);
+	// Numéro enregistré : table profile_sensitive (lisible par le titulaire seulement)
+	const [savedSsn, setSavedSsn] = useState(null);
+
+	const loadSavedSsn = useCallback(async () => {
+		if (!user?.id || !accessToken) return;
+		const { data } = await createSupabaseClient(accessToken)
+			.from("profile_sensitive")
+			.select("social_security_number")
+			.eq("id", user.id)
+			.maybeSingle();
+		setSavedSsn(data?.social_security_number || null);
+	}, [user?.id, accessToken]);
 
 	const scrollViewRef = useRef(null);
 	const [ssnInputY, setSsnInputY] = useState(0);
@@ -140,6 +153,7 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 	useFocusEffect(
 		useCallback(() => {
 			loadUserData(user.id, accessToken);
+			loadSavedSsn();
 		}, []),
 	);
 
@@ -243,6 +257,7 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 			});
 
 			loadUserData(user.id, accessToken);
+			loadSavedSsn();
 			setDocumentType(null);
 			setDocumentImage(null);
 			setSocialSecurityNumber("");
@@ -307,15 +322,13 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 									palette={palette}
 									label='Type'
 									value={docLabel(uploadedType)}
-									last={!userProfile?.social_security_number}
+									last={!savedSsn}
 								/>
-								{userProfile?.social_security_number && (
+								{savedSsn && (
 									<InfoRow
 										palette={palette}
 										label='Numéro'
-										value={formatSSN(
-											userProfile.social_security_number,
-										)}
+										value={formatSSN(savedSsn)}
 										last
 									/>
 								)}
