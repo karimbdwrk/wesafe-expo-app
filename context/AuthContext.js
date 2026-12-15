@@ -1,8 +1,10 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { AppState } from "react-native";
 import Constants from "expo-constants";
 import * as SecureStore from "expo-secure-store";
 import { useRouter } from "expo-router";
 import axios from "axios";
+import { toast } from "sonner-native";
 import { trackAuthActivity } from "../utils/trackAuthActivity";
 import { SIGN_IN, SIGN_UP } from "../utils/activityEvents";
 
@@ -457,6 +459,38 @@ export const AuthProvider = ({ children }) => {
 
 	useEffect(() => {
 		loadSession();
+	}, []);
+
+	// Session fermée ailleurs (ex. déconnexion sur le site, qui ferme toutes les
+	// sessions du compte) : le jeton reste lisible par PostgREST mais les Edge
+	// Functions le refusent. Au retour au premier plan, on vérifie la session ;
+	// si elle n'existe plus et ne peut pas être rafraîchie, retour à la connexion.
+	const tokenRef = useRef(null);
+	tokenRef.current = accessToken;
+	useEffect(() => {
+		const sub = AppState.addEventListener("change", async (state) => {
+			const token = tokenRef.current;
+			if (state !== "active" || !token) return;
+			try {
+				await axios.get(`${SUPABASE_URL}/auth/v1/user`, {
+					headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_API_KEY },
+				});
+			} catch (err) {
+				const status = err.response?.status;
+				if (status !== 401 && status !== 403) return; // réseau : on ne déconnecte pas
+				try {
+					const newAccessToken = await refreshToken();
+					setAccessToken(newAccessToken);
+				} catch (refreshErr) {
+					if (refreshErr?.response?.status !== 400) return;
+					await signOut();
+					toast.error("Session fermée", {
+						description: "Vous avez été déconnecté. Reconnectez-vous pour continuer.",
+					});
+				}
+			}
+		});
+		return () => sub.remove();
 	}, []);
 
 	// --- Modifié: checkSubscription pour prendre company_id et token en arguments ---
