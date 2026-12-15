@@ -60,6 +60,17 @@ import { sendRecruitmentStatusEmail } from "@/utils/sendRecruitmentStatusEmail";
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const SUPABASE_STORAGE_BUCKET = "contracts";
 
+// Erreurs de verify-contract-otp → messages affichés
+const OTP_ERROR_MESSAGES = {
+	"Code incorrect": "Code incorrect",
+	"OTP expiré": "Code expiré. Demandez un nouveau code.",
+	"OTP non trouvé pour ce contrat": "Aucun code en cours. Demandez un nouveau code.",
+	"Trop de tentatives": "Trop de tentatives. Demandez un nouveau code.",
+	"Invalid contract_id or otp format": "Le code doit contenir 6 chiffres",
+	"Non authentifié": "Session expirée. Reconnectez-vous.",
+	Forbidden: "Ce contrat ne vous concerne pas",
+};
+
 // Formater le SIRET avec des espaces : 123 456 789 00013
 const formatSiret = (value) => {
 	if (!value) return value;
@@ -2018,8 +2029,6 @@ const ContractScreen = () => {
 
 	const handleConfirm = async () => {
 		trackActivity(SEND_CONTRACT_OTP, { apply_id });
-		console.log("Confirmer avec OTP:", otp);
-		console.log("Contract ID:", contractId);
 		if (otp.length !== 6) {
 			setError("Code invalide");
 			return;
@@ -2034,9 +2043,7 @@ const ContractScreen = () => {
 				confirmSign();
 			}
 		} catch (error) {
-			console.error("Erreur vérification OTP:", error);
-
-			// Afficher un message plus clair selon le type d'erreur
+			// Code faux ou expiré : cas attendu, message à l'écran sans log d'erreur
 			let errorMessage = "Code invalide ou expiré";
 			if (error.message) {
 				errorMessage = error.message;
@@ -2083,27 +2090,19 @@ const ContractScreen = () => {
 		);
 
 		if (error) {
-			console.error("Erreur Edge Function:", error);
-			console.error("Status:", error.context?.status);
-
-			// Erreur 404 = fonction non trouvée
 			if (error.context?.status === 404) {
-				throw new Error(
-					"La fonction de vérification OTP n'est pas déployée",
-				);
+				throw new Error("La vérification du code est indisponible");
 			}
-
-			// Lire le body de l'erreur pour les autres cas
-			let errorMessage = "Erreur lors de la vérification";
+			let serverMessage = "";
 			try {
 				const errorBody = await error.context.json();
-				console.error("Error body:", errorBody);
-				errorMessage =
-					errorBody.error || errorBody.message || errorMessage;
-			} catch (parseError) {
-				console.error("Could not parse error body");
+				serverMessage = errorBody?.error || errorBody?.message || "";
+			} catch {
+				// corps illisible : message par défaut
 			}
-
+			const errorMessage =
+				OTP_ERROR_MESSAGES[serverMessage] ||
+				"Vérification impossible. Réessayez.";
 			throw new Error(errorMessage);
 		}
 		// console.log("✅ OTP vérifié:", data);
