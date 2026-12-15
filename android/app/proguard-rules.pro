@@ -12,3 +12,6 @@
 -keep class com.facebook.react.turbomodule.** { *; }
 
 # Add any project specific keep options here:
+
+# pdfbox-android : décodeur JPEG 2000 optionnel, non embarqué
+-dontwarn com.gemalto.jp2.**
