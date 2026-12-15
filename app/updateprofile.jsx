@@ -62,6 +62,10 @@ import { regions } from "@/constants/regions";
 import { sendPhoneOtp, verifyPhoneOtp } from "@/services/twilioApi";
 import useAfterKeyboard from "@/utils/useAfterKeyboard";
 
+// Vérification du téléphone par SMS (Twilio Verify) : désactivée pour cette version.
+// Le code reste en place ; passer à true pour réafficher le bouton.
+const PHONE_SMS_VERIFICATION = false;
+
 const GENDER_OPTIONS = [
 	{ label: "Homme", value: "male" },
 	{ label: "Femme", value: "female" },
@@ -575,7 +579,9 @@ const UpdateProfile = () => {
 		</FieldNote>
 	) : phoneStatus === "available" && !otpSent ? (
 		<FieldNote palette={palette} tone='success' icon={Check}>
-			Numéro disponible, confirmez-le par SMS
+			{PHONE_SMS_VERIFICATION
+				? "Numéro disponible, confirmez-le par SMS"
+				: "Numéro disponible"}
 		</FieldNote>
 	) : phoneStatus === "available" && otpSent ? (
 		<View style={{ gap: 6 }}>
@@ -740,7 +746,13 @@ const UpdateProfile = () => {
 									palette={palette}
 									label='Mobile'
 									rowRef={phoneRef}
-									last={!(phoneStatus === "available" && !phoneVerified)}>
+									last={
+										!(
+											PHONE_SMS_VERIFICATION &&
+											phoneStatus === "available" &&
+											!phoneVerified
+										)
+									}>
 									<Text style={{ fontSize: 16, color: palette.muted }}>
 										+33
 									</Text>
@@ -770,7 +782,9 @@ const UpdateProfile = () => {
 								</FormRow>
 
 								{/* Vérification par SMS */}
-								{phoneStatus === "available" && !phoneVerified && (
+								{PHONE_SMS_VERIFICATION &&
+									phoneStatus === "available" &&
+									!phoneVerified && (
 									<Animated.View
 										entering={FadeIn.duration(200)}
 										style={{ padding: 12 }}>
