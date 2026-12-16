@@ -82,7 +82,7 @@ const HomePro = ({ refreshKey = 0 }) => {
 					getAll(
 						"jobs",
 						"id,title,category,city,postcode,isLastMinute,start_date",
-						`&company_id=eq.${user.id}&is_archived=eq.false&start_date=gte.${todayStr}&start_date=lt.${tomorrowStr}`,
+						`&company_id=eq.${user.id}&status=neq.archived&start_date=gte.${todayStr}&start_date=lt.${tomorrowStr}`,
 						1,
 						50,
 						"start_date.asc",

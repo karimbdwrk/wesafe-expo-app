@@ -32,7 +32,7 @@ import { HStack } from "@/components/ui/hstack";
 import { VStack } from "@/components/ui/vstack";
 import { Text } from "@/components/ui/text";
 import { Icon } from "@/components/ui/icon";
-import { Modal, ModalBackdrop, ModalContent } from "@/components/ui/modal";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import {
 	Actionsheet,
 	ActionsheetBackdrop,
@@ -313,110 +313,6 @@ const LinkRow = ({
 			/>
 		)}
 	</RNPressable>
-);
-
-/** Fenêtre de confirmation : pastille d'icône, titre, message, Annuler / Confirmer. */
-const ConfirmDialog = ({
-	palette,
-	isOpen,
-	onClose,
-	icon: IconCmp,
-	accent,
-	title,
-	message,
-	confirmLabel,
-	onConfirm,
-}) => (
-	<Modal isOpen={isOpen} onClose={onClose}>
-		<ModalBackdrop />
-		<ModalContent
-			style={{
-				maxWidth: 400,
-				backgroundColor: palette.cardBackground,
-				borderRadius: 20,
-				borderWidth: 1,
-				borderColor: palette.border,
-				padding: 24,
-			}}>
-			<View style={{ alignItems: "center", gap: 8 }}>
-				<View
-					style={{
-						width: 56,
-						height: 56,
-						borderRadius: 28,
-						backgroundColor: palette[`${accent}20`],
-						alignItems: "center",
-						justifyContent: "center",
-						marginBottom: 8,
-					}}>
-					<IconCmp size={26} color={palette[accent]} />
-				</View>
-				<Text
-					style={{
-						fontSize: 20,
-						lineHeight: 24,
-						letterSpacing: -0.2,
-						fontFamily: "Inter_600SemiBold",
-						color: palette.text,
-						textAlign: "center",
-					}}>
-					{title}
-				</Text>
-				<Text
-					style={{
-						fontSize: 15,
-						lineHeight: 21,
-						color: palette.muted,
-						textAlign: "center",
-					}}>
-					{message}
-				</Text>
-			</View>
-			<View style={{ flexDirection: "row", gap: 12, marginTop: 24 }}>
-				<PressableScale
-					onPress={onClose}
-					accessibilityRole='button'
-					style={{
-						flex: 1,
-						height: 48,
-						borderRadius: 12,
-						alignItems: "center",
-						justifyContent: "center",
-						backgroundColor: palette.muted20,
-					}}>
-					<Text
-						style={{
-							fontSize: 16,
-							fontFamily: "Inter_600SemiBold",
-							color: palette.text,
-						}}>
-						Annuler
-					</Text>
-				</PressableScale>
-				<PressableScale
-					onPress={onConfirm}
-					accessibilityRole='button'
-					style={{
-						flex: 1,
-						height: 48,
-						borderRadius: 12,
-						alignItems: "center",
-						justifyContent: "center",
-						backgroundColor: palette[accent],
-					}}>
-					<Text
-						numberOfLines={1}
-						style={{
-							fontSize: 16,
-							fontFamily: "Inter_600SemiBold",
-							color: "#FFFFFF",
-						}}>
-						{confirmLabel}
-					</Text>
-				</PressableScale>
-			</View>
-		</ModalContent>
-	</Modal>
 );
 
 const ApplicationScreen = () => {
@@ -1872,7 +1768,6 @@ const ApplicationScreen = () => {
 
 			{/* Confirmation — sélection */}
 			<ConfirmDialog
-				palette={palette}
 				isOpen={showSelectModal}
 				onClose={() => setShowSelectModal(false)}
 				icon={UserCheck}
@@ -1885,7 +1780,6 @@ const ApplicationScreen = () => {
 
 			{/* Confirmation — mission (plan standard) */}
 			<ConfirmDialog
-				palette={palette}
 				isOpen={showConfirmMissionModal}
 				onClose={() => setShowConfirmMissionModal(false)}
 				icon={CheckCircle}
@@ -1898,7 +1792,6 @@ const ApplicationScreen = () => {
 
 			{/* Confirmation — refus */}
 			<ConfirmDialog
-				palette={palette}
 				isOpen={showRejectModal}
 				onClose={() => setShowRejectModal(false)}
 				icon={XCircle}

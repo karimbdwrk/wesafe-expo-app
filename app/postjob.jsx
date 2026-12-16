@@ -1632,7 +1632,6 @@ const PostJob = () => {
 						: [],
 				),
 				company_id: user.id,
-				is_archived: false,
 				start_date_asap: formData.start_date_asap,
 				status: "published",
 			});

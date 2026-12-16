@@ -49,7 +49,7 @@ const ApplicationsScreen = () => {
 			const { data, totalCount } = await getAll(
 				"applications",
 				"*,jobs(*), companies(*)",
-				`&jobs.is_archived=eq.FALSE&jobs=not.is.null&candidate_id=eq.${user.id}`,
+				`&jobs.status=neq.archived&jobs=not.is.null&candidate_id=eq.${user.id}`,
 				page,
 				ITEMS_PER_PAGE,
 				"updated_at.desc.nullslast,created_at.desc",

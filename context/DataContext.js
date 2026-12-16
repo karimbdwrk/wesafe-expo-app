@@ -241,10 +241,13 @@ export const DataProvider = ({ children }) => {
 			console.log("Email send result:", emailResult);
 			return applyRes.data;
 		} catch (err) {
-			console.error(
-				"Error applying to job:",
-				err.response?.data || err.message,
-			);
+			// Refus métier de la base (P0001) : message affiché à l'utilisateur, pas d'erreur console
+			if (err.response?.data?.code !== "P0001") {
+				console.error(
+					"Error applying to job:",
+					err.response?.data || err.message,
+				);
+			}
 			throw err;
 		}
 	};
@@ -363,25 +366,19 @@ export const DataProvider = ({ children }) => {
 		}
 	};
 
-	const archiveJob = async (jobId) => {
-		console.log("jobID for archive :", jobId);
+	// Archive (status "archived") ou remet en ligne (status "published") une offre.
+	// Renvoie true si la mise à jour a bien porté sur l'offre.
+	const setJobArchived = async (jobId, archived) => {
 		try {
 			const res = await axiosInstance.patch(
 				`/jobs?id=eq.${jobId}`,
-				{
-					is_archived: true,
-				},
-				{
-					headers: {
-						Prefer: "return=representation", // Optional, but helpful for confirmation
-					},
-				},
+				{ status: archived ? "archived" : "published" },
+				{ headers: { Prefer: "return=representation" } },
 			);
-			console.log("Archived job:", res.data);
-			return res.data;
+			return Array.isArray(res.data) && res.data.length > 0;
 		} catch (err) {
 			console.error(
-				"Error archiving to job:",
+				"Error updating job status:",
 				err.response?.data || err.message,
 			);
 			throw err;
@@ -391,7 +388,7 @@ export const DataProvider = ({ children }) => {
 	const isJobArchived = async (jobId) => {
 		try {
 			const res = await axiosInstance.get(
-				`/jobs?id=eq.${jobId}&is_archived=eq.true`,
+				`/jobs?id=eq.${jobId}&status=eq.archived`,
 			);
 
 			return res.data.length > 0; // true if applied
@@ -776,7 +773,7 @@ export const DataProvider = ({ children }) => {
 				applyToJob,
 				isJobApplied,
 				updateApplicationStatus,
-				archiveJob,
+				setJobArchived,
 				isJobArchived,
 				confirmApplication,
 				selectApplication,

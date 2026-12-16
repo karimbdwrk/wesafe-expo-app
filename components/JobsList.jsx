@@ -400,7 +400,7 @@ export default function JobsList({
 			const { data, totalCount } = await getAll(
 				"jobs",
 				"*,companies(logo_url, name, subscription_status)",
-				`&status=eq.published&is_archived=eq.false${filters}&isLastMinute=eq.${isLastMinute}${lmFilters}`,
+				`&status=eq.published${filters}&isLastMinute=eq.${isLastMinute}${lmFilters}`,
 				page,
 				itemsPerPage,
 				"created_at.desc",

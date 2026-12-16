@@ -313,7 +313,7 @@ export const useProStats = (refreshKey = 0) => {
 			// Récupère TOUS les jobs (archivés ou non) pour avoir l'historique complet du chart
 			const [jobsRes, appsRes, filledAppsRes] = await Promise.all([
 				axios.get(
-					`${base}/jobs?company_id=eq.${user.id}&select=id,created_at,category,is_archived,isLastMinute,start_date`,
+					`${base}/jobs?company_id=eq.${user.id}&select=id,created_at,category,status,isLastMinute,start_date`,
 					{ headers },
 				),
 				axios.get(
@@ -331,7 +331,7 @@ export const useProStats = (refreshKey = 0) => {
 			const filledApps = filledAppsRes.data ?? [];
 
 			// KPI : jobs actifs uniquement (hors Last Minute)
-			const activeJobs = jobs.filter((j) => !j.is_archived);
+			const activeJobs = jobs.filter((j) => j.status !== "archived");
 			const nonLmJobs = activeJobs.filter((j) => !j.isLastMinute);
 			const nonLmJobIds = new Set(nonLmJobs.map((j) => j.id));
 			const jobsTotal = nonLmJobs.length;
@@ -366,7 +366,7 @@ export const useProStats = (refreshKey = 0) => {
 					: 0;
 
 			// Stats Last Minute
-			const lmJobs = jobs.filter((j) => !j.is_archived && j.isLastMinute);
+			const lmJobs = jobs.filter((j) => j.status !== "archived" && j.isLastMinute);
 
 			// Missions réellement actives : < 7j ET start_date null ou <= aujourd'hui
 			const now = new Date();

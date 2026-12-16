@@ -13,6 +13,7 @@ export const VIEW_JOB = "view_job";
 export const APPLY_JOB = "apply_job";
 export const TOGGLE_WISHLIST_JOB = "toggle_wishlist_job";
 export const ARCHIVE_JOB = "archive_job";
+export const UNARCHIVE_JOB = "unarchive_job";
 export const POST_JOB = "post_job";
 export const JOB_PUBLISHED = "job_published";
 

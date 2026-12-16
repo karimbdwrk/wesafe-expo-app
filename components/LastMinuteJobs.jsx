@@ -59,7 +59,7 @@ const LastMinuteJobs = () => {
 			const { data: jobs } = await getAll(
 				"jobs",
 				"*, companies(name, logo_url, subscription_status)",
-				`&is_archived=eq.false&category=in.(${inList})${regionFilter}&isLastMinute=eq.true&created_at=gte.${limit7d}&or=(start_date.is.null,start_date.gte.${todayISO})`,
+				`&status=eq.published&category=in.(${inList})${regionFilter}&isLastMinute=eq.true&created_at=gte.${limit7d}&or=(start_date.is.null,start_date.gte.${todayISO})`,
 				1,
 				3,
 				"sponsorship_date.desc.nullslast,created_at.desc",

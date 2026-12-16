@@ -190,7 +190,7 @@ export default function Tab1() {
 			const { data: jobs } = await getAll(
 				"jobs",
 				"*, companies(name, logo_url, subscription_status)",
-				`&status=eq.published&is_archived=eq.false&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
+				`&status=eq.published&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
 				1,
 				3,
 				"created_at.desc",
@@ -238,7 +238,7 @@ export default function Tab1() {
 				const { data: jobs, totalCount: jobsCount } = await getAll(
 					"jobs",
 					"*",
-					`&company_id=eq.${user.id}&is_archived=eq.false`,
+					`&company_id=eq.${user.id}&status=neq.archived`,
 					1,
 					100,
 					"created_at.desc",
@@ -307,7 +307,7 @@ export default function Tab1() {
 				const { data: jobs } = await getAll(
 					"jobs",
 					"*, companies(name, logo_url, subscription_status)",
-					`&status=eq.published&is_archived=eq.false`,
+					`&status=eq.published`,
 					1,
 					5,
 					"created_at.desc",
@@ -1663,7 +1663,7 @@ export default function Tab1() {
 									}
 									salary_annual_min={job?.salary_annual_min}
 									salary_annual_max={job?.salary_annual_max}
-									isArchived={job.is_archived}
+									isArchived={job.status === "archived"}
 									isLastMinute={job.isLastMinute}
 									vacations={job?.vacations}
 									date_mode={job?.date_mode}

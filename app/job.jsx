@@ -21,11 +21,16 @@ import { Modal, ModalBackdrop, ModalContent } from "@/components/ui/modal";
 
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
-import { TOGGLE_WISHLIST_JOB, ARCHIVE_JOB } from "@/utils/activityEvents";
+import {
+	TOGGLE_WISHLIST_JOB,
+	ARCHIVE_JOB,
+	UNARCHIVE_JOB,
+} from "@/utils/activityEvents";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import ConfirmDialog from "@/components/ConfirmDialog";
 import PressableScale from "@/components/PressableScale";
 import { Skeleton } from "@/components/HomeSection";
 
@@ -46,6 +51,7 @@ import {
 	AlertTriangle,
 	ShieldCheck,
 	Archive,
+	ArchiveRestore,
 } from "lucide-react-native";
 
 // Tableau des catégories métiers
@@ -97,7 +103,7 @@ const JobScreen = () => {
 		isJobInWishlist,
 		isJobApplied,
 		applyToJob,
-		archiveJob,
+		setJobArchived,
 		isJobArchived,
 		getById,
 		getAll,
@@ -164,6 +170,9 @@ const JobScreen = () => {
 	const [isInWishlist, setIsInWishlist] = useState(false);
 	const [isApplied, setIsApplied] = useState(false);
 	const [isArchived, setIsArchived] = useState(false);
+	const [showArchiveDialog, setShowArchiveDialog] = useState(false);
+	// Offre archivée (jobs.status) : plus de candidature possible
+	const jobArchived = job?.status === "archived";
 	const [showApplyModal, setShowApplyModal] = useState(false);
 	const [wishlistCount, setWishlistCount] = useState(0);
 
@@ -225,16 +234,32 @@ const JobScreen = () => {
 	};
 
 	const confirmApply = async () => {
-		const isNowApplied = await applyToJob(
-			user.id,
-			id,
-			job?.company_id ?? company_id,
-			job.companies.name,
-			job.companies.email,
-			job.title,
-			`${userProfile.firstname} ${userProfile.lastname}`,
-			userProfile.email,
-		);
+		let isNowApplied;
+		try {
+			isNowApplied = await applyToJob(
+				user.id,
+				id,
+				job?.company_id ?? company_id,
+				job.companies.name,
+				job.companies.email,
+				job.title,
+				`${userProfile.firstname} ${userProfile.lastname}`,
+				userProfile.email,
+			);
+		} catch (err) {
+			// Refus de la base (offre archivée entre-temps, profil débutant…) :
+			// on affiche le message renvoyé, sinon un message générique
+			setShowApplyModal(false);
+			toast.error("Candidature impossible", {
+				description:
+					err?.response?.data?.message ||
+					"Une erreur est survenue. Réessayez dans un instant.",
+			});
+			if (err?.response?.data?.message?.includes("plus disponible")) {
+				setJob((prev) => (prev ? { ...prev, status: "archived" } : prev));
+			}
+			return;
+		}
 		trackActivity("apply_job");
 
 		setIsApplied(
@@ -268,7 +293,7 @@ const JobScreen = () => {
 
 	const handleApply = () => {
 		// Offre archivée : plus de candidature possible
-		if (job?.is_archived) return;
+		if (jobArchived) return;
 		// Débutant : pas de candidature sans carte professionnelle (bloqué aussi en base)
 		if (role === "candidat" && !canApplyToJobs(userProfile)) {
 			Alert.alert(
@@ -306,11 +331,36 @@ const JobScreen = () => {
 		setShowApplyModal(true);
 	};
 
-	const handleArchive = async () => {
-		const isNowArchived = await archiveJob(id);
-		trackActivity(ARCHIVE_JOB, { job_id: id });
-		setIsArchived(isNowArchived);
+	// Archive ou remet en ligne l'offre (jobs.status), puis met l'écran à jour
+	const updateArchived = async (archived) => {
+		try {
+			const done = await setJobArchived(id, archived);
+			if (!done) throw new Error("Offre introuvable");
+			trackActivity(archived ? ARCHIVE_JOB : UNARCHIVE_JOB, { job_id: id });
+			setIsArchived(archived);
+			setJob((prev) =>
+				prev ? { ...prev, status: archived ? "archived" : "published" } : prev,
+			);
+			toast.success(archived ? "Offre archivée" : "Offre remise en ligne", {
+				description: archived
+					? "Elle n'est plus visible par les candidats."
+					: "Elle est de nouveau visible et ouverte aux candidatures.",
+			});
+		} catch {
+			toast.error("Action impossible", {
+				description: "Une erreur est survenue. Réessayez dans un instant.",
+			});
+		}
 	};
+
+	const handleArchive = () => setShowArchiveDialog(true);
+
+	const confirmArchive = async () => {
+		setShowArchiveDialog(false);
+		await updateArchived(true);
+	};
+
+	const handleRepublish = () => updateArchived(false);
 
 	const checkWishlist = async () => {
 		const inWishlist = await isJobInWishlist(id, user.id);
@@ -326,7 +376,7 @@ const JobScreen = () => {
 
 	const checkArchive = async () => {
 		const archived = await isJobArchived(id);
-		setIsArchived(archived);
+		setIsArchived(Boolean(archived));
 	};
 
 	useFocusEffect(
@@ -605,7 +655,7 @@ const JobScreen = () => {
 					<Animated.View entering={FadeIn.duration(200)} style={{ gap: 32 }}>
 						{/* === En-tête de l'offre === */}
 						<View style={{ gap: 16 }}>
-							{(job?.isLastMinute || isSponsored || job?.is_archived) && (
+							{(job?.isLastMinute || isSponsored || jobArchived) && (
 								<View
 									style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
 									{job?.isLastMinute && (
@@ -622,7 +672,7 @@ const JobScreen = () => {
 											accent='tint'
 										/>
 									)}
-									{job?.is_archived && (
+									{jobArchived && (
 										<StatusChip
 											icon={Archive}
 											label='Archivée'
@@ -1142,10 +1192,8 @@ const JobScreen = () => {
 						{/* === Archivage (pro propriétaire) === */}
 						{isOwner && (
 							<PressableScale
-								disabled={isArchived}
-								onPress={handleArchive}
+								onPress={isArchived ? handleRepublish : handleArchive}
 								accessibilityRole='button'
-								accessibilityState={{ disabled: isArchived }}
 								style={{
 									...cardStyle,
 									flexDirection: "row",
@@ -1154,17 +1202,18 @@ const JobScreen = () => {
 									gap: 8,
 									height: 52,
 								}}>
-								<Archive
-									size={18}
-									color={isArchived ? palette.muted : palette.danger}
-								/>
+								{isArchived ? (
+									<ArchiveRestore size={18} color={palette.tint} />
+								) : (
+									<Archive size={18} color={palette.danger} />
+								)}
 								<Text
 									style={{
 										fontSize: 16,
 										fontFamily: "Inter_600SemiBold",
-										color: isArchived ? palette.muted : palette.danger,
+										color: isArchived ? palette.tint : palette.danger,
 									}}>
-									{isArchived ? "Offre archivée" : "Archiver l'offre"}
+									{isArchived ? "Remettre en ligne" : "Archiver l'offre"}
 								</Text>
 							</PressableScale>
 						)}
@@ -1188,10 +1237,10 @@ const JobScreen = () => {
 						borderTopColor: palette.border,
 					}}>
 					<PressableScale
-						disabled={isApplied || isLoading || job?.is_archived}
+						disabled={Boolean(isApplied || isLoading || jobArchived)}
 						onPress={handleApply}
 						accessibilityRole='button'
-						accessibilityState={{ disabled: isApplied || job?.is_archived }}
+						accessibilityState={{ disabled: Boolean(isApplied || jobArchived) }}
 						style={{
 							height: 52,
 							borderRadius: 12,
@@ -1201,14 +1250,14 @@ const JobScreen = () => {
 							gap: 8,
 							backgroundColor: isApplied
 								? palette.success20
-								: job?.is_archived
+								: jobArchived
 									? palette.cardBackground
 									: palette.tint,
 						}}>
 						{isApplied && (
 							<Check size={18} color={palette.success} strokeWidth={2.5} />
 						)}
-						{!isApplied && job?.is_archived && (
+						{!isApplied && jobArchived && (
 							<Archive size={18} color={palette.muted} strokeWidth={2} />
 						)}
 						<Text
@@ -1217,19 +1266,31 @@ const JobScreen = () => {
 								fontFamily: "Inter_600SemiBold",
 								color: isApplied
 									? palette.success
-									: job?.is_archived
+									: jobArchived
 										? palette.muted
 										: "#FFFFFF",
 							}}>
 							{isApplied
 								? "Vous avez déjà postulé"
-								: job?.is_archived
+								: jobArchived
 									? "Offre archivée"
 									: "Postuler"}
 						</Text>
 					</PressableScale>
 				</View>
 			)}
+
+			{/* Confirmation — archivage (pro propriétaire) */}
+			<ConfirmDialog
+				isOpen={showArchiveDialog}
+				onClose={() => setShowArchiveDialog(false)}
+				icon={Archive}
+				accent='danger'
+				title='Archiver cette offre ?'
+				message='Êtes-vous sûr de vouloir archiver cette offre ? Elle ne sera plus visible par les candidats et ne recevra plus de candidatures. Vous pourrez la remettre en ligne à tout moment.'
+				confirmLabel='Archiver'
+				onConfirm={confirmArchive}
+			/>
 
 			{/* Modal de confirmation pour postuler */}
 			<Modal isOpen={showApplyModal} onClose={() => setShowApplyModal(false)}>

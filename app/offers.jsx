@@ -153,7 +153,7 @@ const OffersScreen = () => {
 								logo={offer?.companies?.logo_url}
 								company_name={offer?.companies?.name}
 								subscription_plan={offer?.companies?.subscription_status}
-								isArchived={!offer.is_archived ? false : true}
+								isArchived={offer.status === "archived"}
 								contract_type={offer?.contract_type}
 								working_time={offer?.work_time}
 								salary_hourly={offer?.salary_hourly}
