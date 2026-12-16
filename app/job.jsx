@@ -267,6 +267,8 @@ const JobScreen = () => {
 	};
 
 	const handleApply = () => {
+		// Offre archivée : plus de candidature possible
+		if (job?.is_archived) return;
 		// Débutant : pas de candidature sans carte professionnelle (bloqué aussi en base)
 		if (role === "candidat" && !canApplyToJobs(userProfile)) {
 			Alert.alert(
@@ -1186,10 +1188,10 @@ const JobScreen = () => {
 						borderTopColor: palette.border,
 					}}>
 					<PressableScale
-						disabled={isApplied || isLoading}
+						disabled={isApplied || isLoading || job?.is_archived}
 						onPress={handleApply}
 						accessibilityRole='button'
-						accessibilityState={{ disabled: isApplied }}
+						accessibilityState={{ disabled: isApplied || job?.is_archived }}
 						style={{
 							height: 52,
 							borderRadius: 12,
@@ -1197,18 +1199,33 @@ const JobScreen = () => {
 							alignItems: "center",
 							justifyContent: "center",
 							gap: 8,
-							backgroundColor: isApplied ? palette.success20 : palette.tint,
+							backgroundColor: isApplied
+								? palette.success20
+								: job?.is_archived
+									? palette.cardBackground
+									: palette.tint,
 						}}>
 						{isApplied && (
 							<Check size={18} color={palette.success} strokeWidth={2.5} />
+						)}
+						{!isApplied && job?.is_archived && (
+							<Archive size={18} color={palette.muted} strokeWidth={2} />
 						)}
 						<Text
 							style={{
 								fontSize: 17,
 								fontFamily: "Inter_600SemiBold",
-								color: isApplied ? palette.success : "#FFFFFF",
+								color: isApplied
+									? palette.success
+									: job?.is_archived
+										? palette.muted
+										: "#FFFFFF",
 							}}>
-							{isApplied ? "Vous avez déjà postulé" : "Postuler"}
+							{isApplied
+								? "Vous avez déjà postulé"
+								: job?.is_archived
+									? "Offre archivée"
+									: "Postuler"}
 						</Text>
 					</PressableScale>
 				</View>

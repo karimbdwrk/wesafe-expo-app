@@ -190,7 +190,7 @@ export default function Tab1() {
 			const { data: jobs } = await getAll(
 				"jobs",
 				"*, companies(name, logo_url, subscription_status)",
-				`&is_archived=eq.false&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
+				`&status=eq.published&is_archived=eq.false&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
 				1,
 				3,
 				"created_at.desc",
@@ -307,7 +307,7 @@ export default function Tab1() {
 				const { data: jobs } = await getAll(
 					"jobs",
 					"*, companies(name, logo_url, subscription_status)",
-					`&is_archived=eq.false`,
+					`&status=eq.published&is_archived=eq.false`,
 					1,
 					5,
 					"created_at.desc",
