@@ -324,17 +324,6 @@ function RootLayoutNav() {
 			<StatusBar style={colorMode === "dark" ? "light" : "dark"} />
 			<SafeAreaProvider>
 				<GluestackUIProvider mode={colorMode}>
-					<Toaster
-						theme={colorMode}
-						position='top-center'
-						swipeToDismissDirection='up'
-						gap={8}
-						toastOptions={buildToasterOptions(
-							Colors[colorMode],
-							colorMode === "dark",
-						)}
-						icons={buildToasterIcons(Colors[colorMode])}
-					/>
 					<ThemeProvider
 						value={colorMode === "dark" ? NAV_THEME_DARK : NAV_THEME_LIGHT}>
 						<Stack
@@ -818,6 +807,20 @@ function RootLayoutNav() {
 							</Fab>
 						)}
 					</ThemeProvider>
+					{/* Après la navigation : sur Android, sonner-native affiche les
+					    toasts dans l'arbre (pas de FullWindowOverlay comme sur iOS),
+					    placé avant le Stack il serait recouvert par les écrans. */}
+					<Toaster
+						theme={colorMode}
+						position='top-center'
+						swipeToDismissDirection='up'
+						gap={8}
+						toastOptions={buildToasterOptions(
+							Colors[colorMode],
+							colorMode === "dark",
+						)}
+						icons={buildToasterIcons(Colors[colorMode])}
+					/>
 				</GluestackUIProvider>
 			</SafeAreaProvider>
 		</>
