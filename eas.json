@@ -31,8 +31,10 @@
       "autoIncrement": true,
       "android": {
         "env": {
-          "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
-        }
+          "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a",
+          "GRADLE_OPTS": "-Dorg.gradle.jvmargs=\"-Xmx3g -XX:MaxMetaspaceSize=768m -Dfile.encoding=UTF-8\" -Dorg.gradle.parallel=false -Dorg.gradle.daemon=false"
+        },
+        "gradleCommand": ":app:bundleRelease --no-parallel --max-workers=2"
       }
     }
   },
