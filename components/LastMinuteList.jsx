@@ -3,6 +3,7 @@ import { View } from "react-native";
 import { Zap } from "lucide-react-native";
 
 import JobsList from "@/components/JobsList";
+import { useAuth } from "@/context/AuthContext";
 import { Text } from "@/components/ui/text";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -10,6 +11,7 @@ import Colors from "@/constants/Colors";
 /** Introduction au-dessus de la liste : ce que sont les offres Last Minute. */
 const LastMinuteIntro = () => {
 	const { isDark } = useTheme();
+	const { role } = useAuth();
 	const palette = isDark ? Colors.dark : Colors.light;
 	return (
 		<View
@@ -51,7 +53,9 @@ const LastMinuteIntro = () => {
 						lineHeight: 19,
 						color: palette.muted,
 					}}>
-					Ces offres démarrent très bientôt : postulez sans attendre.
+					{role === "pro"
+						? "Ces offres démarrent très bientôt : les missions urgentes publiées sur WeSafe."
+						: "Ces offres démarrent très bientôt : postulez sans attendre."}
 				</Text>
 			</View>
 		</View>

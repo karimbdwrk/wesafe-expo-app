@@ -260,14 +260,10 @@ export default function TabLayout({ theme = "light" }) {
 				tabBar={(props) => (
 					<AppTabBar
 						{...props}
-						// « Last Minute » et « Formations » : candidats seulement.
-						// Centre de formation : pas d'onglet « Offres » non plus.
+						// Candidat et entreprise : tous les onglets.
+						// Centre de formation : ni offres, ni Last Minute, ni catalogue.
 						hiddenRoutes={
-							role === "candidat"
-								? []
-								: role === "center"
-									? ["tab2", "tab3", "tab4"]
-									: ["tab3", "tab4"]
+							role === "center" ? ["tab2", "tab3", "tab4"] : []
 						}
 						centerAction={
 							role === "pro" && userCompany

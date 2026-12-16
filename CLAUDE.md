@@ -32,7 +32,7 @@ Pas d'Expo Go : l'app utilise des modules natifs → **dev build** obligatoire. 
 app/                 Écrans (1 fichier = 1 route expo-router, navigation Stack)
   _layout.jsx        Providers + garde d'auth/redirections + deep links des notifs
   tabs/(tabs)/       Barre d'onglets : tab1 (Accueil, contenu selon rôle), tab2 (Offres hors Last Minute),
-                     tab3 (Last Minute) et tab4 (Formations) : candidats seulement (`hiddenRoutes`)
+                     tab3 (Last Minute) et tab4 (Formations) : candidats et entreprises, masqués pour les centres (`hiddenRoutes`)
 components/          Composants métier (JobsList, JobCard, ApplyCard, MessageThread, HomePro, ProCardForm…)
 components/ui/       Composants gluestack générés — ne pas modifier sauf besoin réel
 context/             AuthContext, DataContext, NotificationsContext, ThemeContext, ImageContext
