@@ -1,4 +1,7 @@
 -- =============================================================================
+-- Depuis la migration 20270104090000_demo_sandbox, la démo se pilote depuis le
+-- site (super admin > Démo) : activer, désactiver, réinitialiser (demo_reset()).
+-- Ce fichier reste la référence du jeu de données (copié dans demo_seed()).
 -- Données de démo pour les captures d'écran App Store / Play Store
 -- =============================================================================
 -- À exécuter dans le SQL Editor de Supabase (rôle postgres).

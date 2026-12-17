@@ -1,4 +1,6 @@
 -- =============================================================================
+-- Depuis la migration 20270104090000_demo_sandbox : préférer « Désactiver » ou
+-- « Réinitialiser » depuis le site (super admin > Démo).
 -- Suppression des données de démo (captures App Store / Play Store)
 -- =============================================================================
 -- À exécuter dans le SQL Editor de Supabase après les captures.
