@@ -126,6 +126,57 @@ export const BOOKING_STATUS = {
 	cancelled: { tone: "muted", label: "Annulée" },
 };
 
+/**
+ * Règlement d'une inscription (training_bookings.payment_status), renseigné
+ * par le centre : suivi déclaratif, aucun paiement ne passe par l'app.
+ * Miroir de booking_payment_status_label en base.
+ */
+export const PAYMENT_STATUS = {
+	unpaid: { tone: "muted", label: "À régler" },
+	funding_pending: { tone: "warning", label: "Financement en cours" },
+	funding_refused: { tone: "danger", label: "Financement refusé" },
+	partially_paid: { tone: "info", label: "Partiellement réglé" },
+	paid: { tone: "success", label: "Payé" },
+	funded: { tone: "success", label: "Financé" },
+};
+
+/** Ordre d'affichage des statuts de règlement dans la feuille du centre. */
+export const PAYMENT_STATUS_ORDER = [
+	"unpaid",
+	"funding_pending",
+	"funding_refused",
+	"partially_paid",
+	"paid",
+	"funded",
+];
+
+/** Statuts qui concernent un financeur (libellé « Financeur » plutôt que « Réglé par »). */
+export const FUNDING_PAYMENT_STATUSES = [
+	"funding_pending",
+	"funding_refused",
+	"funded",
+];
+
+/**
+ * Moyen de règlement / financeur (training_bookings.payment_method).
+ * `label` côté centre, `candidateLabel` côté candidat.
+ */
+export const PAYMENT_METHODS = [
+	{ code: "self", label: "Le candidat (autofinancement)", candidateLabel: "Vous-même" },
+	{ code: "cpf", label: "CPF", candidateLabel: "CPF" },
+	{ code: "france_travail", label: "France Travail", candidateLabel: "France Travail" },
+	{ code: "opco", label: "OPCO", candidateLabel: "OPCO" },
+	{ code: "employer", label: "Employeur du candidat", candidateLabel: "Votre employeur" },
+	{ code: "region", label: "Région / collectivité", candidateLabel: "Région / collectivité" },
+	{ code: "other", label: "Autre financeur", candidateLabel: "Autre financeur" },
+];
+
+export const paymentMethodLabel = (code, { candidate = false } = {}) => {
+	const m = PAYMENT_METHODS.find((x) => x.code === code);
+	if (!m) return null;
+	return candidate ? m.candidateLabel : m.label;
+};
+
 /** Places restantes d'une session. */
 export const seatsLeft = (s) =>
 	Math.max((s?.capacity || 0) - (s?.seats_taken || 0), 0);

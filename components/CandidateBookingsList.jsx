@@ -1,12 +1,14 @@
 /**
  * « Mes formations » du candidat : réservations à venir (en attente ou
  * confirmées) et historique, avec annulation et contact du centre.
+ * Suivi du règlement renseigné par le centre (payé, financé…) et son historique.
  */
 import React, { useCallback, useState } from "react";
 import {
 	ActivityIndicator,
 	Alert,
 	Linking,
+	Pressable,
 	RefreshControl,
 	ScrollView,
 	View,
@@ -20,6 +22,7 @@ import { toast } from "sonner-native";
 import { Text } from "@/components/ui/text";
 import { FieldNote, PrimaryButton } from "@/components/FormKit";
 import PressableScale from "@/components/PressableScale";
+import { PaymentHistory, PaymentSummary } from "@/components/BookingPayment";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -83,6 +86,8 @@ export default function CandidateBookingsList() {
 	const [refreshing, setRefreshing] = useState(false);
 	// Conversations ouvertes par les centres : { booking_id: non lus }
 	const [conversations, setConversations] = useState({});
+	// Réservation dont l'historique du règlement est déplié
+	const [historyOpen, setHistoryOpen] = useState(null);
 
 	const load = useCallback(async () => {
 		if (!accessToken || !user?.id) return;
@@ -90,7 +95,7 @@ export default function CandidateBookingsList() {
 			const { data, error } = await createSupabaseClient(accessToken)
 				.from("training_bookings")
 				.select(
-					"id, status, cancelled_by, created_at, training_sessions(id, start_date, end_date, schedule_details, trainings(id, title, location_type, city, training_centers(name, phone)))",
+					"id, status, cancelled_by, created_at, payment_status, payment_method, payment_note, payment_updated_at, training_sessions(id, start_date, end_date, schedule_details, trainings(id, title, location_type, city, training_centers(name, phone)))",
 				)
 				.eq("candidate_id", user.id)
 				.order("created_at", { ascending: false });
@@ -272,6 +277,63 @@ export default function CandidateBookingsList() {
 							<FieldNote palette={palette}>
 								En attente de confirmation par le centre.
 							</FieldNote>
+						) : null}
+						{active ||
+						(b.payment_status && b.payment_status !== "unpaid") ? (
+							<View
+								style={{
+									gap: 10,
+									padding: 12,
+									borderRadius: 10,
+									borderCurve: "continuous",
+									backgroundColor: palette.muted20,
+								}}>
+								<PaymentSummary
+									palette={palette}
+									booking={b}
+									candidate
+								/>
+								{b.payment_updated_at ? (
+									<Pressable
+										onPress={() =>
+											setHistoryOpen((cur) =>
+												cur === b.id ? null : b.id,
+											)
+										}
+										hitSlop={8}
+										accessibilityRole='button'
+										accessibilityState={{
+											expanded: historyOpen === b.id,
+										}}
+										style={({ pressed }) => ({
+											opacity: pressed ? 0.5 : 1,
+										})}>
+										<Text
+											style={{
+												fontSize: 14,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.tint,
+											}}>
+											{historyOpen === b.id
+												? "Masquer le suivi"
+												: "Voir le suivi du règlement"}
+										</Text>
+									</Pressable>
+								) : (
+									<FieldNote palette={palette}>
+										Le règlement se fait directement auprès du
+										centre, qui indiquera ici son avancement.
+									</FieldNote>
+								)}
+								{historyOpen === b.id ? (
+									<PaymentHistory
+										palette={palette}
+										accessToken={accessToken}
+										bookingId={b.id}
+										candidate
+									/>
+								) : null}
+							</View>
 						) : null}
 						{b.id in conversations ? (
 							<View style={{ flexDirection: "row" }}>

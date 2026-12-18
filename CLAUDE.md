@@ -201,6 +201,7 @@ Extension du SaaS WESAFE Recruitment (marketplace recrutement sécurité privée
 - **Réservée aux candidats** (un pro ou un centre ne réserve pas).
 - **Paiement directement au centre** pour l'instant : aucun paiement dans l'app ni via le site (les financements CPF / France Travail se gèrent avec le centre).
 - Statuts de réservation : `pending` → `confirmed` | `cancelled` (confirmation/refus par le centre), avec gestion des places disponibles.
+- **Suivi du règlement** (migration `20270112090000`, déclaratif) : le centre renseigne `training_bookings.payment_status` (`unpaid` → `funding_pending` | `funding_refused` | `partially_paid` | `paid` | `funded`), `payment_method` (`self`, `cpf`, `france_travail`, `opco`, `employer`, `region`, `other`, obligatoire hors `unpaid`) et `payment_note` (visible du candidat), sur une inscription en attente ou confirmée ; le candidat ne peut rien modifier (trigger `payment_guard`). Chaque changement est historisé dans `training_booking_payment_events` (lecture : candidat, centre) et notifie le candidat (`training_booking_update`, `metadata.kind = "payment"` → email via `send-training-email`). UI : `components/BookingPayment.jsx` (feuille du centre dans `CenterBookingsList`, résumé + historique dans `CandidateBookingsList`), libellés dans `constants/trainingCatalog.js` (`PAYMENT_STATUS`, `PAYMENT_METHODS`).
 
 ### Modèle de données (à créer côté Supabase)
 

@@ -2,6 +2,7 @@
  * Réservations reçues par le centre : demandes à traiter (confirmer /
  * refuser), inscriptions confirmées (appeler, annuler) et historique.
  * Le contrôle des places est fait en base au moment de la confirmation.
+ * Suivi du règlement (payé, financé…) par inscription : BookingPaymentSheet.
  */
 import React, { useCallback, useState } from "react";
 import {
@@ -27,6 +28,7 @@ import { toast } from "sonner-native";
 import { Text } from "@/components/ui/text";
 import { SegmentedControl } from "@/components/DocumentKit";
 import PressableScale from "@/components/PressableScale";
+import BookingPaymentSheet, { PaymentSummary } from "@/components/BookingPayment";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -142,6 +144,7 @@ export default function CenterBookingsList() {
 	const [refreshing, setRefreshing] = useState(false);
 	const [filter, setFilter] = useState("pending");
 	const [busyId, setBusyId] = useState(null);
+	const [paymentBooking, setPaymentBooking] = useState(null);
 
 	const load = useCallback(async () => {
 		if (!accessToken) return;
@@ -150,7 +153,7 @@ export default function CenterBookingsList() {
 			const { data, error } = await createSupabaseClient(accessToken)
 				.from("training_bookings")
 				.select(
-					"id, candidate_id, status, cancelled_by, candidate_message, created_at, profiles(firstname, lastname, phone), training_sessions(id, start_date, end_date, capacity, seats_taken, trainings(id, title))",
+					"id, candidate_id, status, cancelled_by, candidate_message, created_at, payment_status, payment_method, payment_note, profiles(firstname, lastname, phone), training_sessions(id, start_date, end_date, capacity, seats_taken, trainings(id, title))",
 				)
 				.order("created_at", { ascending: false });
 			if (error) throw error;
@@ -465,6 +468,47 @@ export default function CenterBookingsList() {
 										« {b.candidate_message} »
 									</Text>
 								) : null}
+								{filter === "history" ? (
+									b.payment_status &&
+									b.payment_status !== "unpaid" ? (
+										<PaymentSummary
+											palette={palette}
+											booking={b}
+										/>
+									) : null
+								) : (
+									<PressableScale
+										onPress={() =>
+											setPaymentBooking({ ...b, name })
+										}
+										accessibilityRole='button'
+										accessibilityLabel={`Règlement de ${name}`}
+										accessibilityHint='Modifier le statut du règlement'
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 8,
+											padding: 12,
+											borderRadius: 10,
+											borderCurve: "continuous",
+											backgroundColor: palette.muted20,
+										}}>
+										<View style={{ flex: 1 }}>
+											<PaymentSummary
+												palette={palette}
+												booking={b}
+											/>
+										</View>
+										<Text
+											style={{
+												fontSize: 14,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.tint,
+											}}>
+											Modifier
+										</Text>
+									</PressableScale>
+								)}
 								{filter === "pending" ? (
 									<View
 										style={{
@@ -542,6 +586,15 @@ export default function CenterBookingsList() {
 					);
 				})
 			)}
+			<BookingPaymentSheet
+				palette={palette}
+				accessToken={accessToken}
+				visible={!!paymentBooking}
+				booking={paymentBooking}
+				candidateName={paymentBooking?.name}
+				onClose={() => setPaymentBooking(null)}
+				onSaved={load}
+			/>
 		</ScrollView>
 	);
 }

@@ -77,6 +77,15 @@ const getNotificationVisual = (notification) => {
 		type === "trainer_job_application_update"
 	) {
 		const status = notification.metadata?.status;
+		// Suivi du règlement d'une inscription (payé, financé…)
+		if (notification.metadata?.kind === "payment") {
+			const payment = notification.metadata?.payment_status;
+			if (payment === "paid" || payment === "funded")
+				return { icon: GraduationCap, accent: "success" };
+			if (payment === "funding_refused")
+				return { icon: GraduationCap, accent: "danger" };
+			return { icon: GraduationCap, accent: "warning" };
+		}
 		if (status === "confirmed" || status === "selected")
 			return { icon: GraduationCap, accent: "success" };
 		if (status === "rejected") return { icon: GraduationCap, accent: "danger" };

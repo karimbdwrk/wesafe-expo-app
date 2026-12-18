@@ -48,7 +48,12 @@ import {
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 import Colors from "@/constants/Colors";
-import { BOOKING_STATUS, SESSION_STATUS } from "@/constants/trainingCatalog";
+import {
+	BOOKING_STATUS,
+	PAYMENT_STATUS,
+	SESSION_STATUS,
+	paymentMethodLabel,
+} from "@/constants/trainingCatalog";
 import { centerHasAttendanceSheet } from "@/constants/centerPlans";
 import {
 	attendanceFileName,
@@ -66,12 +71,19 @@ const AttendeeRow = ({ palette, booking, onPress, last }) => {
 	const name =
 		[p.firstname, p.lastname].filter(Boolean).join(" ") || "Candidat";
 	const status = BOOKING_STATUS[booking.status];
+	// Règlement renseigné par le centre (modifiable depuis Réservations)
+	const payment = PAYMENT_STATUS[booking.payment_status];
+	const paymentText = payment
+		? [payment.label, paymentMethodLabel(booking.payment_method)]
+				.filter(Boolean)
+				.join(" · ")
+		: null;
 	return (
 		<View>
 			<Pressable
 				onPress={onPress}
 				accessibilityRole='button'
-				accessibilityLabel={`${name}, ${status?.label || ""}. Ouvrir le profil`}
+				accessibilityLabel={`${name}, ${status?.label || ""}${paymentText ? `, règlement : ${paymentText}` : ""}. Ouvrir le profil`}
 				style={({ pressed }) => ({
 					backgroundColor: pressed ? palette.muted20 : "transparent",
 				})}>
@@ -105,16 +117,28 @@ const AttendeeRow = ({ palette, booking, onPress, last }) => {
 							<User size={18} color={palette.info} />
 						</View>
 					)}
-					<Text
-						numberOfLines={1}
-						style={{
-							flex: 1,
-							fontSize: 16,
-							lineHeight: 21,
-							color: palette.text,
-						}}>
-						{name}
-					</Text>
+					<View style={{ flex: 1, gap: 2 }}>
+						<Text
+							numberOfLines={1}
+							style={{
+								fontSize: 16,
+								lineHeight: 21,
+								color: palette.text,
+							}}>
+							{name}
+						</Text>
+						{paymentText ? (
+							<Text
+								numberOfLines={1}
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									color: palette[payment.tone] || palette.muted,
+								}}>
+								Règlement : {paymentText}
+							</Text>
+						) : null}
+					</View>
 					{status ? (
 						<View
 							style={{
@@ -186,7 +210,7 @@ export default function TrainingSession() {
 				const { data: bookings } = await createSupabaseClient(accessToken)
 					.from("training_bookings")
 					.select(
-						"id, candidate_id, status, profiles(firstname, lastname, avatar_url)",
+						"id, candidate_id, status, payment_status, payment_method, profiles(firstname, lastname, avatar_url)",
 					)
 					.eq("session_id", id)
 					.in("status", ["pending", "confirmed"])
