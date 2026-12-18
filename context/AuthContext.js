@@ -462,35 +462,61 @@ export const AuthProvider = ({ children }) => {
 	}, []);
 
 	// Session fermée ailleurs (ex. déconnexion sur le site, qui ferme toutes les
-	// sessions du compte) : le jeton reste lisible par PostgREST mais les Edge
-	// Functions le refusent. Au retour au premier plan, on vérifie la session ;
-	// si elle n'existe plus et ne peut pas être rafraîchie, retour à la connexion.
+	// sessions du compte) ou compte désactivé (ex. démo désactivée par le super
+	// admin : compte banni et sessions supprimées) : le jeton reste lisible par
+	// PostgREST jusqu'à son expiration. On vérifie donc la session au retour au
+	// premier plan et toutes les minutes tant que l'app est ouverte ; si elle
+	// n'est plus valable, retour à la connexion.
 	const tokenRef = useRef(null);
 	tokenRef.current = accessToken;
+	const checkingSessionRef = useRef(false);
 	useEffect(() => {
-		const sub = AppState.addEventListener("change", async (state) => {
+		const isBanned = (u) => {
+			if (!u?.banned_until) return false;
+			const until = Date.parse(u.banned_until);
+			return Number.isNaN(until) || until > Date.now();
+		};
+		const endSession = async () => {
+			await signOut();
+			toast.error("Session fermée", {
+				description: "Vous avez été déconnecté. Reconnectez-vous pour continuer.",
+			});
+		};
+		const verifySession = async () => {
 			const token = tokenRef.current;
-			if (state !== "active" || !token) return;
+			if (!token || checkingSessionRef.current) return;
+			checkingSessionRef.current = true;
 			try {
-				await axios.get(`${SUPABASE_URL}/auth/v1/user`, {
+				const { data } = await axios.get(`${SUPABASE_URL}/auth/v1/user`, {
 					headers: { Authorization: `Bearer ${token}`, apikey: SUPABASE_API_KEY },
 				});
+				if (isBanned(data)) await endSession();
 			} catch (err) {
 				const status = err.response?.status;
-				if (status !== 401 && status !== 403) return; // réseau : on ne déconnecte pas
+				if (status !== 401 && status !== 403) return; // réseau ou serveur : on ne déconnecte pas
 				try {
 					const newAccessToken = await refreshToken();
 					setAccessToken(newAccessToken);
 				} catch (refreshErr) {
-					if (refreshErr?.response?.status !== 400) return;
-					await signOut();
-					toast.error("Session fermée", {
-						description: "Vous avez été déconnecté. Reconnectez-vous pour continuer.",
-					});
+					const refreshStatus = refreshErr?.response?.status;
+					// 4xx : jeton de rafraîchissement refusé (session supprimée, compte banni)
+					if (refreshStatus >= 400 && refreshStatus < 500) await endSession();
 				}
+			} finally {
+				checkingSessionRef.current = false;
 			}
+		};
+
+		const sub = AppState.addEventListener("change", (state) => {
+			if (state === "active") verifySession();
 		});
-		return () => sub.remove();
+		const interval = setInterval(() => {
+			if (AppState.currentState === "active") verifySession();
+		}, 60000);
+		return () => {
+			sub.remove();
+			clearInterval(interval);
+		};
 	}, []);
 
 	// --- Modifié: checkSubscription pour prendre company_id et token en arguments ---
