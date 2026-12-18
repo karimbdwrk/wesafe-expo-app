@@ -13,7 +13,7 @@ export const PUBLIC_TRAINING_SELECT =
 
 export const fetchPublicTrainings = async (
 	accessToken,
-	{ categoryCode = null, limit = null } = {},
+	{ categoryCode = null, centerId = null, limit = null } = {},
 ) => {
 	let query = createSupabaseClient(accessToken)
 		.from("trainings")
@@ -21,6 +21,7 @@ export const fetchPublicTrainings = async (
 		.eq("status", "published")
 		.eq("is_publishable", true);
 	if (categoryCode) query = query.eq("category_code", categoryCode);
+	if (centerId) query = query.eq("center_id", centerId);
 	const { data, error } = await query;
 	if (error) throw error;
 

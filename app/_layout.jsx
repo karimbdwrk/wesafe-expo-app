@@ -479,6 +479,17 @@ function RootLayoutNav() {
 								}}
 							/>
 							<Stack.Screen
+								name='companyprofile'
+								options={{ headerShown: true, headerTitle: "Entreprise" }}
+							/>
+							<Stack.Screen
+								name='centerprofile'
+								options={{
+									headerShown: true,
+									headerTitle: "Centre de formation",
+								}}
+							/>
+							<Stack.Screen
 								name='trainingbookings'
 								options={{
 									headerShown: true,

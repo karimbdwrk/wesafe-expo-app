@@ -15,9 +15,9 @@ import {
 	TextInput,
 	View,
 } from "react-native";
-import { Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarDays, Globe, Info, Phone } from "lucide-react-native";
+import { CalendarDays, Globe, GraduationCap, Info, Phone } from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -67,6 +67,7 @@ const Paragraph = ({ palette, title, children }) => (
 
 export default function TrainingScreen() {
 	const { id } = useLocalSearchParams();
+	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const { user, role, accessToken } = useAuth();
 	const { isDark } = useTheme();
@@ -473,6 +474,25 @@ export default function TrainingScreen() {
 					<Paragraph palette={palette} title='Prérequis'>
 						{training.prerequisites}
 					</Paragraph>
+				) : null}
+
+				{/* Page du centre */}
+				{training.center_id ? (
+					<FormSection palette={palette} title='Centre de formation'>
+						<ChoiceRow
+							palette={palette}
+							icon={GraduationCap}
+							title={center?.name || "Le centre"}
+							subtitle='Voir le centre et ses formations'
+							onPress={() =>
+								router.push({
+									pathname: "/centerprofile",
+									params: { id: training.center_id },
+								})
+							}
+							last
+						/>
+					</FormSection>
 				) : null}
 
 				{/* Contact du centre */}

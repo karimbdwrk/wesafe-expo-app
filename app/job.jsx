@@ -186,7 +186,7 @@ const JobScreen = () => {
 		const data = await getById(
 			"jobs",
 			id,
-			`*, companies(name, email, logo_url, subscription_status), applications(id, candidate_id, current_status, profiles(firstname, lastname, avatar_url))`,
+			`*, companies(name, email, logo_url, description, subscription_status), applications(id, candidate_id, current_status, profiles(firstname, lastname, avatar_url))`,
 		);
 		console.log("Fetched job data:", data);
 		setJob(data);
@@ -1087,6 +1087,36 @@ const JobScreen = () => {
 											</Text>
 										</Animated.View>
 									)}
+									{hairline()}
+									<PressableScale
+										pressedScale={0.98}
+										onPress={() =>
+											router.push({
+												pathname: "/companyprofile",
+												params: { id: job.company_id },
+											})
+										}
+										accessibilityRole='button'
+										accessibilityLabel={`Voir la page de ${job.companies.name} et ses offres`}
+										style={{
+											flexDirection: "row",
+											alignItems: "center",
+											gap: 12,
+											paddingHorizontal: 16,
+											paddingVertical: 14,
+										}}>
+										<Text
+											style={{
+												flex: 1,
+												fontSize: 15,
+												lineHeight: 21,
+												fontFamily: "Inter_600SemiBold",
+												color: palette.tint,
+											}}>
+											Voir l'entreprise et ses offres
+										</Text>
+										<ChevronRight size={18} color={palette.muted} />
+									</PressableScale>
 								</View>
 							</View>
 						)}
