@@ -81,6 +81,7 @@ import { width } from "dom-helpers";
 import { Spinner } from "@/components/ui/spinner";
 import HomePro from "../../../components/HomePro";
 import TrainingsSuggestions from "@/components/TrainingsSuggestions";
+import HomeAdsCarousel from "@/components/HomeAdsCarousel";
 import {
 	fetchHasProDoc,
 	getProfileChecklist,
@@ -1063,6 +1064,9 @@ export default function Tab1() {
 									</Animated.View>
 								</PressableScale>
 							</HStack>
+
+							{/* Encarts publicitaires (super admin, ciblés en base) */}
+							<HomeAdsCarousel />
 
 							{/* Statut du profil */}
 							{statusBanner && (
