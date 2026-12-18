@@ -39,6 +39,7 @@ import {
 } from "lucide-react-native";
 
 import { useAuth } from "@/context/AuthContext";
+import { canUseDirectory } from "@/utils/companyPlan";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -309,10 +310,11 @@ const ProfileSkeleton = ({ palette }) => (
 );
 
 const ProfileScreen = () => {
-	const { accessToken, signOut, user, role } = useAuth();
-	// Répertoire de profils : entreprises uniquement (un centre ouvre ce profil
-	// depuis une réservation de formation)
-	const isPro = role === "pro";
+	const { accessToken, signOut, user, role, userCompany } = useAuth();
+	// Répertoire de profils : entreprises Standard+ et Premium (un centre ouvre ce
+	// profil depuis une réservation de formation)
+	const hasDirectory =
+		role === "pro" && canUseDirectory(userCompany?.subscription_status);
 	const { getById, getAll, create, remove } = useDataContext();
 	const { isDark } = useTheme();
 	const { profile_id } = useLocalSearchParams();
@@ -396,7 +398,7 @@ const ProfileScreen = () => {
 	useFocusEffect(
 		useCallback(() => {
 			loadData();
-			user && profile_id && isPro && loadList();
+			user && profile_id && hasDirectory && loadList();
 		}, []),
 	);
 
@@ -747,7 +749,7 @@ const ProfileScreen = () => {
 					</View>
 
 					{/* ── Coordonnées + répertoire ── */}
-					{profile.phone || profile.email || isPro ? (
+					{profile.phone || profile.email || hasDirectory ? (
 					<View>
 						<View style={groupCard(palette)}>
 							{profile.phone ? (
@@ -757,7 +759,7 @@ const ProfileScreen = () => {
 									label='Téléphone'
 									value={formatPhone(profile.phone)}
 									onPress={handleCall}
-									last={!isPro && !profile.email}
+									last={!hasDirectory && !profile.email}
 								/>
 							) : null}
 							{profile.email ? (
@@ -767,10 +769,10 @@ const ProfileScreen = () => {
 									label='E-mail'
 									value={profile.email}
 									onPress={handleEmail}
-									last={!isPro}
+									last={!hasDirectory}
 								/>
 							) : null}
-							{isPro ? (
+							{hasDirectory ? (
 							<Row
 								palette={palette}
 								icon={isAdded ? UserCheck : UserPlus}

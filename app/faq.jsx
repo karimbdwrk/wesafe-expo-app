@@ -120,7 +120,7 @@ const FAQScreen = () => {
 				{
 					id: "apply-2",
 					question: "Quelles sont les étapes d'une candidature ?",
-					answer: "Une candidature suit ce parcours : En attente → Profil sélectionné → Contrat envoyé → Contrat signé → Mission confirmée. Si votre candidature n'est pas retenue à une étape, vous en êtes notifié immédiatement.",
+					answer: "Une candidature suit ce parcours : En attente → Profil sélectionné → Mission confirmée. Si l'entreprise vous envoie un contrat, vous le signez avant la confirmation de la mission. Si votre candidature n'est pas retenue à une étape, vous en êtes notifié immédiatement.",
 				},
 				{
 					id: "apply-3",

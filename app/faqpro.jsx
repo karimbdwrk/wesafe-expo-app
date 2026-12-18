@@ -99,7 +99,7 @@ const FAQProScreen = () => {
 				{
 					id: "jobs-4",
 					question: "Mes offres sont-elles mises en avant ?",
-					answer: "Oui, les plans Standard+ et Premium incluent le statut 'Annonce prioritaire' qui améliore la visibilité de vos offres dans les résultats. Le plan Standard ne bénéficie pas de cette mise en avant.",
+					answer: "Oui, les plans Standard+ et Premium incluent le statut 'Annonce prioritaire' qui améliore la visibilité de vos offres dans les résultats ; avec Premium, elles passent en tête. Le plan Standard ne bénéficie pas de cette mise en avant.",
 				},
 			],
 		},
@@ -116,12 +116,12 @@ const FAQProScreen = () => {
 				{
 					id: "apply-2",
 					question: "Quelles sont les étapes d'une candidature ?",
-					answer: "Le processus se déroule ainsi : En attente → Profil sélectionné → Contrat envoyé → Contrat signé → Mission confirmée. Le candidat est notifié à chaque étape. Vous pouvez également refuser une candidature à tout moment.",
+					answer: "Le processus se déroule ainsi : En attente → Profil sélectionné → Mission confirmée. Avec Premium, la confirmation passe par le contrat : Contrat envoyé → Contrat signé → Mission confirmée. Le candidat est notifié à chaque étape. Vous pouvez également refuser une candidature à tout moment.",
 				},
 				{
 					id: "apply-3",
 					question: "Comment générer et envoyer un contrat ?",
-					answer: "Une fois un profil sélectionné, touchez 'Générer un contrat' dans la candidature. Le contrat est créé automatiquement avec les informations de la mission et de l'entreprise (signature + tampon inclus). Il est ensuite envoyé au candidat pour signature électronique.",
+					answer: "La génération de contrats est incluse dans le plan Premium. Une fois un profil sélectionné, touchez 'Générer le contrat' dans la candidature. Le contrat est créé automatiquement avec les informations de la mission et de l'entreprise (signature + tampon inclus). Il est ensuite envoyé au candidat pour signature électronique.",
 				},
 				{
 					id: "apply-4",
@@ -138,7 +138,7 @@ const FAQProScreen = () => {
 				{
 					id: "sub-1",
 					question: "Quels sont les plans disponibles ?",
-					answer: "WeSafe propose 3 plans : Standard (gratuit, 3 offres/mois), Standard+ (19€/mois ou 199€/an, 10 offres/mois + messagerie + annonces prioritaires + répertoire candidats) et Premium (25€/mois ou 249€/an, offres illimitées + toutes les fonctionnalités).",
+					answer: "WeSafe propose 3 plans : Standard (gratuit, 3 offres/mois), Standard+ (19€/mois ou 199€/an, 10 offres/mois, annonces prioritaires, messagerie avec les candidats, répertoire des candidats scannés, badge entreprise vérifiée, support prioritaire) et Premium (25€/mois ou 249€/an : tout Standard+, plus les offres illimitées, la génération et signature de contrats et les annonces en tête des résultats). Sans contrat généré, vous confirmez simplement la mission au candidat retenu.",
 				},
 				{
 					id: "sub-2",

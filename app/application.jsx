@@ -74,6 +74,11 @@ import { useTheme } from "@/context/ThemeContext";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 
+import {
+	canGenerateContracts,
+	canMessageCandidates,
+	hasVerifiedBadge,
+} from "@/utils/companyPlan";
 import { sendRecruitmentStatusEmail } from "@/utils/sendRecruitmentStatusEmail";
 import { getCategoryLabel } from "@/constants/categories";
 import { formatSalary } from "@/constants/salary";
@@ -1094,10 +1099,12 @@ const ApplicationScreen = () => {
 			return steps;
 		}
 
-		// Choisir l'ordre selon le plan d'abonnement
-		const isStandard =
-			application?.companies?.subscription_status === "standard";
-		const order = isStandard ? STATUS_ORDER_STANDARD : STATUS_ORDER;
+		// Choisir l'ordre selon le plan d'abonnement (contrats : Premium seulement ;
+		// un contrat déjà engagé garde son parcours)
+		const withContract =
+			canGenerateContracts(application?.companies?.subscription_status) ||
+			STATUS_ORDER.slice(2).includes(lastStatus);
+		const order = withContract ? STATUS_ORDER : STATUS_ORDER_STANDARD;
 
 		// Trouver le statut suivant
 		const currentIndex = order.indexOf(lastStatus);
@@ -1163,9 +1170,9 @@ const ApplicationScreen = () => {
 
 	const job = application?.jobs;
 	const companyName = application?.companies?.name || job?.company_name;
-	const isVerifiedCompany =
-		application?.companies?.subscription_status === "standard_plus" ||
-		application?.companies?.subscription_status === "premium";
+	const isVerifiedCompany = hasVerifiedBadge(
+		application?.companies?.subscription_status,
+	);
 	const candidateName = [
 		application?.profiles?.firstname,
 		application?.profiles?.lastname,
@@ -1203,7 +1210,7 @@ const ApplicationScreen = () => {
 	const canMessage =
 		currentStatus !== "applied" &&
 		currentStatus !== "" &&
-		application?.companies?.subscription_status !== "standard";
+		canMessageCandidates(application?.companies?.subscription_status);
 	const showContract =
 		contractGenerated || (role === "pro" && draftContractExists);
 	const contractSubtitle =
@@ -1223,7 +1230,7 @@ const ApplicationScreen = () => {
 	if (role === "pro" && currentStatus === "applied") {
 		proPrimary = { label: "Sélectionner", onPress: () => handleSelect() };
 	} else if (role === "pro" && currentStatus === "selected") {
-		if (application?.companies?.subscription_status === "standard") {
+		if (!canGenerateContracts(application?.companies?.subscription_status)) {
 			proPrimary = {
 				label: "Confirmer la mission",
 				onPress: () => setShowConfirmMissionModal(true),

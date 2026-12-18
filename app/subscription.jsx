@@ -45,6 +45,9 @@ import {
 } from "@/utils/activityEvents";
 
 // accent : clé de token de couleur (constants/Colors.ts)
+// Chaque formule ne liste que ce qu'elle ajoute à la précédente (intro « Tout …, plus : »).
+// Mêmes libellés que le site (wesafe-dashboard/src/lib/pricing-data.ts) ; règles dans
+// utils/companyPlan.js.
 const PLANS = [
 	{
 		key: "standard",
@@ -69,13 +72,14 @@ const PLANS = [
 		accent: "info",
 		priceMonthly: 19,
 		priceYearly: 199,
+		intro: "Tout Standard, plus :",
 		features: [
 			"10 offres publiées par mois",
 			"Annonces prioritaires",
-			"Suivi des candidatures",
-			"Messagerie interne candidatures",
-			"Messagerie de support prioritaire",
+			"Messagerie avec les candidats",
+			"Répertoire des candidats scannés",
 			"Badge entreprise vérifiée",
+			"Support prioritaire",
 		],
 	},
 	{
@@ -86,15 +90,11 @@ const PLANS = [
 		accent: "success",
 		priceMonthly: 25,
 		priceYearly: 249,
+		intro: "Tout Standard+, plus :",
 		features: [
-			"Annonces illimitées",
-			"Annonces prioritaires",
-			"Suivi des candidatures",
-			"Messagerie interne candidatures",
-			"Génération de contrats",
-			"Répertoire candidats",
-			"Messagerie de support prioritaire",
-			"Badge entreprise vérifiée",
+			"Offres illimitées",
+			"Génération et signature de contrats",
+			"Annonces en tête des résultats",
 		],
 	},
 ];
@@ -682,6 +682,17 @@ const SubscriptionScreen = () => {
 
 							{/* Fonctionnalités */}
 							<View style={{ gap: 8 }}>
+								{plan.intro ? (
+									<Text
+										style={{
+											fontSize: 15,
+											lineHeight: 21,
+											fontWeight: "600",
+											color: palette.muted,
+										}}>
+										{plan.intro}
+									</Text>
+								) : null}
 								{plan.features.map((feat, i) => (
 									<View
 										key={i}
