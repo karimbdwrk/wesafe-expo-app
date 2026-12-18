@@ -495,7 +495,7 @@ const AccountScreen = () => {
 			.length ?? 0;
 	const { image } = useImage();
 	const router = useRouter();
-	const { openSupport } = useLocalSearchParams();
+	const { openSupport, openQr: openQrParam } = useLocalSearchParams();
 
 	const [loading, setLoading] = useState(true);
 	const [profile, setProfile] = useState(null);
@@ -755,6 +755,11 @@ const AccountScreen = () => {
 		setShowQRModal(true);
 		trackActivity(OPEN_QR_MODAL);
 	};
+
+	// Raccourci « Mon QR code » (appui long sur l'icône de l'app)
+	useEffect(() => {
+		if (openQrParam === "true") openQr();
+	}, [openQrParam]);
 
 	const profileStatus = PROFILE_STATUS[profile?.profile_status];
 	const signatureStatus = profile?.signature_url

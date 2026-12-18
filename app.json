@@ -97,7 +97,18 @@
           "backgroundColor": "#ffffff"
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-quick-actions",
+        {
+          "androidIcons": {
+            "shortcut_qr": {
+              "foregroundImage": "./assets/images/shortcut-qr.png",
+              "backgroundColor": "#FFFFFF"
+            }
+          }
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true

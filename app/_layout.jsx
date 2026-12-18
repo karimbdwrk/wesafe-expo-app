@@ -24,7 +24,7 @@ import {
 	DefaultTheme,
 	ThemeProvider,
 } from "expo-router";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import { Fab, FabIcon } from "@/components/ui/fab";
 import { MoonIcon, SunIcon } from "@/components/ui/icon";
 
@@ -41,6 +41,7 @@ import { ToastIconTile } from "@/components/CustomToast";
 
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Toaster } from "sonner-native";
+import * as QuickActions from "expo-quick-actions";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { AuthProvider, useAuth } from "@/context/AuthContext";
@@ -160,6 +161,16 @@ export default function RootLayout() {
 // Stocke la navigation en attente depuis une notification (cold start)
 const pendingNotificationNav = { current: null };
 
+// Raccourci « Mon QR code » (appui long sur l'icône), candidats seulement
+const QR_QUICK_ACTION_SCREEN = "account?openQr=true";
+const QR_QUICK_ACTION = {
+	id: "qr_code",
+	title: "Mon QR code",
+	subtitle: "À présenter à un recruteur",
+	icon: Platform.OS === "ios" ? "symbol:qrcode" : "shortcut_qr",
+	params: { screen: QR_QUICK_ACTION_SCREEN },
+};
+
 function RootLayoutNav() {
 	const pathname = usePathname();
 	const { user, role, loading: authLoading } = useAuth();
@@ -183,6 +194,33 @@ function RootLayoutNav() {
 			}
 		});
 	}, []);
+
+	// Raccourci lancé app fermée : traité comme une notification en attente
+	React.useEffect(() => {
+		if (QuickActions.initial?.params?.screen) {
+			pendingNotificationNav.current = {
+				screen: QuickActions.initial.params.screen,
+			};
+		}
+	}, []);
+
+	// Raccourci lancé app en arrière-plan
+	React.useEffect(() => {
+		const subscription = QuickActions.addListener((action) => {
+			if (action?.params?.screen && user && role === "candidat") {
+				router.push(`/${action.params.screen}`);
+			}
+		});
+		return () => subscription?.remove();
+	}, [user, role]);
+
+	// Raccourci proposé aux candidats connectés uniquement
+	React.useEffect(() => {
+		if (authLoading) return;
+		QuickActions.setItems(
+			user && role === "candidat" ? [QR_QUICK_ACTION] : [],
+		).catch(() => {});
+	}, [authLoading, user, role]);
 
 	// Vide les notifications et le badge quand l'app revient au premier plan
 	React.useEffect(() => {
