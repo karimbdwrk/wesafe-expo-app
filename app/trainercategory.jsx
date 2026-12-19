@@ -1,6 +1,7 @@
 /**
  * Une spécialité du formateur (?code=<training_categories.code>) : état de la
- * vérification et documents exigés pour cette catégorie de formation.
+ * vérification et documents exigés pour cette catégorie de formation. Une
+ * catégorie groupée (MAC SST…) ouvre la spécialité de son groupe.
  */
 import React, { useCallback, useState } from "react";
 import { RefreshControl, ScrollView, View } from "react-native";
@@ -30,6 +31,7 @@ import {
 	getTrainerIdentity,
 	getTrainerRequirements,
 	getTrainerSpecialityState,
+	toTrainerSpecialty,
 } from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 
@@ -82,7 +84,8 @@ export default function TrainerCategory() {
 		}, []),
 	);
 
-	const category = byCode[code];
+	// Spécialité groupée (SST et MAC SST…) : catégorie de tête, libellé du groupe
+	const category = toTrainerSpecialty(byCode[code], byCode);
 	if (!category || !userTrainer) {
 		return (
 			<View style={{ flex: 1, backgroundColor: palette.background }} />

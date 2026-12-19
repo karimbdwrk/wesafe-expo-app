@@ -19,6 +19,7 @@ import {
 	TRAINING_FAMILIES,
 	getTrainerRequirements,
 	getTrainerSpecialityState,
+	toTrainerSpecialties,
 } from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 
@@ -28,7 +29,8 @@ export default function TrainerCategoryPicker() {
 	const { accessToken, userTrainer } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
-	const { categories, loading, error } = useTrainingCategories(accessToken);
+	const { categories, byCode, loading, error } =
+		useTrainingCategories(accessToken);
 
 	const added = new Set(
 		(userTrainer?.trainer_category_status || []).map(
@@ -77,8 +79,10 @@ export default function TrainerCategoryPicker() {
 			) : null}
 
 			{TRAINING_FAMILIES.map((family) => {
-				const items = categories.filter(
-					(c) => c.family === family.code,
+				// Catégories aux justificatifs identiques regroupées (SST et MAC SST…)
+				const items = toTrainerSpecialties(
+					categories.filter((c) => c.family === family.code),
+					byCode,
 				);
 				if (!items.length) return null;
 				return (

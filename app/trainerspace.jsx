@@ -41,6 +41,7 @@ import Colors from "@/constants/Colors";
 import {
 	getTrainerIdentity,
 	getTrainerSpecialityState,
+	toTrainerSpecialties,
 } from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
@@ -281,10 +282,13 @@ export default function TrainerSpace() {
 	// ─── Données affichées ───────────────────────────────────────
 	// Même pièce d'identité que le profil candidat : pas de second envoi
 	const identity = getTrainerIdentity(userProfile, userTrainer);
-	const specialities = (userTrainer?.trainer_category_status || [])
-		.map((row) => byCode[row.category_code])
-		.filter(Boolean)
-		.sort((a, b) => a.sort_order - b.sort_order);
+	// Une ligne par spécialité (SST et MAC SST regroupés)
+	const specialities = toTrainerSpecialties(
+		(userTrainer?.trainer_category_status || [])
+			.map((row) => byCode[row.category_code])
+			.filter(Boolean),
+		byCode,
+	);
 	const verifiedCount = specialities.filter(
 		(c) => getTrainerSpecialityState(userTrainer, c).status === "verified",
 	).length;

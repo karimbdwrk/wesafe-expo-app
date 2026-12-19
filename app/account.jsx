@@ -87,6 +87,7 @@ import { getProfileChecklist } from "@/utils/profileCompletion";
 import {
 	getTrainerCategoryStatus,
 	getTrainerIdentity,
+	trainerSpecialtyLeader,
 } from "@/constants/trainingRequirements";
 import {
 	OPEN_SUPPORT_CHAT,
@@ -775,9 +776,10 @@ const AccountScreen = () => {
 				: null;
 
 	// Espace formateur : spécialités vérifiées et actions en attente
-	const trainerStatuses = (userTrainer?.trainer_category_status || []).map(
-		getTrainerCategoryStatus,
-	);
+	// Une spécialité groupée (SST et MAC SST…) ne compte qu'une fois
+	const trainerStatuses = (userTrainer?.trainer_category_status || [])
+		.filter((s) => trainerSpecialtyLeader(s.category_code) === s.category_code)
+		.map(getTrainerCategoryStatus);
 	const trainerVerified = trainerStatuses.filter(
 		(st) => st === "verified",
 	).length;

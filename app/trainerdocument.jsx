@@ -38,6 +38,7 @@ import {
 	TRAINING_DOCUMENTS_BUCKET,
 	getCurrentTrainerDocument,
 	isSharedTrainerDoc,
+	trainerSpecialtyLeader,
 } from "@/constants/trainingRequirements";
 import {
 	getTrainingFileUrl,
@@ -49,7 +50,8 @@ const { SUPERADMIN_ID } = Constants.expoConfig.extra;
 
 export default function TrainerDocument() {
 	const { type, category, categoryLabel } = useLocalSearchParams();
-	const categoryCode = category || null;
+	// Spécialité groupée : pièces rangées sous la catégorie de tête (comme en base)
+	const categoryCode = category ? trainerSpecialtyLeader(category) : null;
 	// Document commun à toutes les spécialités : enregistré sans catégorie
 	const shared = isSharedTrainerDoc(type);
 	const docCategory = shared ? null : categoryCode;

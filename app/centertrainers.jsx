@@ -31,7 +31,10 @@ import { ChoiceRow } from "@/components/DocumentKit";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
-import { getTrainerCategoryStatus } from "@/constants/trainingRequirements";
+import {
+	getTrainerCategoryStatus,
+	toTrainerSpecialties,
+} from "@/constants/trainingRequirements";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
 import { handlePlanLimitError } from "@/utils/planLimitToast";
@@ -291,9 +294,14 @@ export default function CenterTrainers() {
 	// Résumé des spécialités vérifiées d'un formateur
 	const specialitiesOf = (trainer) => {
 		const rows = trainer?.trainer_category_status || [];
-		const verified = rows
-			.filter((r) => getTrainerCategoryStatus(r) === "verified")
-			.map((r) => byCode[r.category_code]?.label || r.category_code);
+		// Spécialités groupées affichées une fois (« SST et MAC SST »)
+		const verified = toTrainerSpecialties(
+			rows
+				.filter((r) => getTrainerCategoryStatus(r) === "verified")
+				.map((r) => byCode[r.category_code])
+				.filter(Boolean),
+			byCode,
+		).map((s) => s.label);
 		const pending = rows.filter((r) => r.status === "pending").length;
 		if (verified.length) return `Vérifié : ${verified.join(", ")}`;
 		if (pending) return "Vérification en cours";

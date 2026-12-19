@@ -257,6 +257,60 @@ export const getTrainerRequirements = (category) =>
 			[]
 		: [];
 
+/**
+ * Spécialités groupées : catégories qui exigent exactement les mêmes
+ * justificatifs du formateur. Le formateur les choisit en une fois et envoie
+ * ses pièces une fois (rangées sous `leader`) ; la base recopie la décision de
+ * l'admin sur chaque catégorie. Miroir de la table trainer_specialty_groups
+ * (migration 20270113090000) : garder alignés.
+ * PSC1 reste à part : un formateur PSC1 (FPSC) n'enseigne pas le PSE.
+ */
+export const TRAINER_SPECIALTY_GROUPS = [
+	{ leader: "sst", label: "SST et MAC SST", members: ["sst", "mac_sst"] },
+	{
+		leader: "tfp_aps",
+		label: "APS : TFP, MAC et modules complémentaires",
+		members: ["tfp_aps", "mac_aps", "aps_modules"],
+	},
+	{ leader: "pse1", label: "PSE1 et PSE2", members: ["pse1", "pse2"] },
+];
+
+const specialtyGroupOf = (code) =>
+	TRAINER_SPECIALTY_GROUPS.find((g) => g.members.includes(code)) || null;
+
+/** Catégorie de tête de la spécialité (la catégorie elle-même si non groupée). */
+export const trainerSpecialtyLeader = (code) =>
+	specialtyGroupOf(code)?.leader || code;
+
+/**
+ * Spécialité du formateur pour une catégorie : la catégorie de tête avec le
+ * libellé du groupe ({ code, family, label, sort_order, members }).
+ * `byCode` : catégories par code (useTrainingCategories).
+ */
+export const toTrainerSpecialty = (category, byCode = {}) => {
+	if (!category) return null;
+	const group = specialtyGroupOf(category.code);
+	if (!group) return { ...category, members: [category.code] };
+	const leader = byCode[group.leader] || category;
+	return {
+		...leader,
+		code: group.leader,
+		label: group.label,
+		members: group.members,
+	};
+};
+
+/**
+ * Spécialités distinctes d'une liste de catégories (une par groupe), triées.
+ */
+export const toTrainerSpecialties = (categories = [], byCode = {}) => {
+	const seen = new Set();
+	return categories
+		.map((c) => toTrainerSpecialty(c, byCode))
+		.filter((s) => s && !seen.has(s.code) && seen.add(s.code))
+		.sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+};
+
 /** Document envoyé une seule fois pour toutes les spécialités ? */
 export const isSharedTrainerDoc = (docType) =>
 	docType === "identity" || !!TRAINER_DOC_TYPES[docType]?.shared;
