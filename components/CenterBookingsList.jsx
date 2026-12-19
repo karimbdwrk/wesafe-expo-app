@@ -45,22 +45,33 @@ const EMPTY = {
 	history: "Aucune réservation passée.",
 };
 
-const ActionButton = ({ palette, label, tone, filled, onPress, disabled }) => (
+const ActionButton = ({
+	palette,
+	label,
+	accessibilityLabel,
+	tone,
+	filled,
+	onPress,
+	disabled,
+}) => (
 	<PressableScale
 		onPress={onPress}
 		disabled={disabled}
 		accessibilityRole='button'
+		accessibilityLabel={accessibilityLabel || label}
 		accessibilityState={{ disabled }}
 		style={{ flex: 1, opacity: disabled ? 0.5 : 1 }}>
 		<View
 			style={{
 				height: 38,
+				paddingHorizontal: 8,
 				borderRadius: 10,
 				alignItems: "center",
 				justifyContent: "center",
 				backgroundColor: filled ? palette[tone] : palette[`${tone}20`],
 			}}>
 			<Text
+				numberOfLines={1}
 				style={{
 					fontSize: 15,
 					fontFamily: "Inter_600SemiBold",
@@ -566,7 +577,8 @@ export default function CenterBookingsList() {
 										) : null}
 										<ActionButton
 											palette={palette}
-											label="Annuler l'inscription"
+											label='Annuler'
+											accessibilityLabel={`Annuler l'inscription de ${name}`}
 											tone='danger'
 											disabled={busy}
 											onPress={() =>
