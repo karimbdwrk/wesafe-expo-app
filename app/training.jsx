@@ -17,7 +17,14 @@ import {
 } from "react-native";
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CalendarDays, Globe, GraduationCap, Info, Phone } from "lucide-react-native";
+import {
+	CalendarDays,
+	Globe,
+	GraduationCap,
+	Info,
+	MessagesSquare,
+	Phone,
+} from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -40,6 +47,7 @@ import {
 } from "@/constants/trainingCatalog";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
+import { centerHasMessaging } from "@/constants/centerPlans";
 
 const shortDate = (iso) =>
 	new Date(`${iso}T00:00:00`).toLocaleDateString("fr-FR", {
@@ -76,6 +84,8 @@ export default function TrainingScreen() {
 
 	const [training, setTraining] = useState(null);
 	const [bookings, setBookings] = useState([]);
+	// Messages non lus du centre, par réservation
+	const [unreadByBooking, setUnreadByBooking] = useState({});
 	const [notFound, setNotFound] = useState(false);
 	const [bookingSession, setBookingSession] = useState(null);
 	const [message, setMessage] = useState("");
@@ -111,6 +121,20 @@ export default function TrainingScreen() {
 						data.training_sessions.map((s) => s.id),
 					);
 				setBookings(mine || []);
+				const ids = (mine || []).map((b) => b.id);
+				if (ids.length) {
+					const { data: unread } = await supabase
+						.from("training_booking_messages")
+						.select("booking_id")
+						.in("booking_id", ids)
+						.neq("sender_id", user.id)
+						.eq("is_read", false);
+					const counts = {};
+					(unread || []).forEach((m) => {
+						counts[m.booking_id] = (counts[m.booking_id] || 0) + 1;
+					});
+					setUnreadByBooking(counts);
+				}
 			}
 		} catch (e) {
 			console.error("Fiche formation :", e);
@@ -169,6 +193,17 @@ export default function TrainingScreen() {
 		.sort((a, b) => a.start_date.localeCompare(b.start_date));
 	const activeBookingFor = (sessionId) =>
 		bookings.find((b) => b.session_id === sessionId && isBookingActive(b));
+	// Inscriptions actives du candidat, avec la messagerie du centre (Plus / Premium)
+	const messagingBookings = centerHasMessaging(center?.subscription_status)
+		? bookings
+				.filter(isBookingActive)
+				.map((b) => ({
+					...b,
+					session: (training.training_sessions || []).find(
+						(s) => s.id === b.session_id,
+					),
+				}))
+		: [];
 	const location =
 		training.location_type === "remote"
 			? "À distance"
@@ -474,6 +509,71 @@ export default function TrainingScreen() {
 					<Paragraph palette={palette} title='Prérequis'>
 						{training.prerequisites}
 					</Paragraph>
+				) : null}
+
+				{/* Échanges avec le centre, comme la messagerie des candidatures */}
+				{isCandidate && messagingBookings.length ? (
+					<FormSection
+						palette={palette}
+						title='Échanges avec le centre'
+						footer={
+							messagingBookings.some((b) => b.status === "pending")
+								? "Vous pourrez écrire au centre dès qu'il aura confirmé votre inscription."
+								: null
+						}>
+						{messagingBookings.map((b, i) => (
+							<ChoiceRow
+								key={b.id}
+								palette={palette}
+								icon={MessagesSquare}
+								title='Messagerie'
+								subtitle={[
+									`Discuter avec ${center?.name || "le centre"}`,
+									messagingBookings.length > 1 && b.session
+										? formatSessionDates(
+												b.session.start_date,
+												b.session.end_date,
+											)
+										: null,
+								]
+									.filter(Boolean)
+									.join(" · ")}
+								trailing={
+									unreadByBooking[b.id] ? (
+										<View
+											style={{
+												minWidth: 22,
+												height: 22,
+												paddingHorizontal: 6,
+												borderRadius: 11,
+												alignItems: "center",
+												justifyContent: "center",
+												backgroundColor: palette.tint,
+											}}>
+											<Text
+												style={{
+													fontSize: 12,
+													fontFamily: "Inter_600SemiBold",
+													color: "#FFFFFF",
+													fontVariant: ["tabular-nums"],
+												}}>
+												{unreadByBooking[b.id] > 99
+													? "99+"
+													: unreadByBooking[b.id]}
+											</Text>
+										</View>
+									) : undefined
+								}
+								onPress={() =>
+									router.push({
+										pathname: "/bookingchat",
+										params: { id: b.id },
+									})
+								}
+								last={i === messagingBookings.length - 1}
+							/>
+						))}
+					</FormSection>
 				) : null}
 
 				{/* Page du centre */}

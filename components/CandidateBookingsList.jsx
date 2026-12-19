@@ -32,6 +32,7 @@ import {
 	isBookingActive,
 } from "@/constants/trainingCatalog";
 import { createSupabaseClient } from "@/lib/supabase";
+import { centerHasMessaging } from "@/constants/centerPlans";
 
 const SectionTitle = ({ palette, children }) => (
 	<Text
@@ -95,7 +96,7 @@ export default function CandidateBookingsList() {
 			const { data, error } = await createSupabaseClient(accessToken)
 				.from("training_bookings")
 				.select(
-					"id, status, cancelled_by, created_at, payment_status, payment_method, payment_note, payment_updated_at, training_sessions(id, start_date, end_date, schedule_details, trainings(id, title, location_type, city, training_centers(name, phone)))",
+					"id, status, cancelled_by, created_at, payment_status, payment_method, payment_note, payment_updated_at, training_sessions(id, start_date, end_date, schedule_details, trainings(id, title, location_type, city, training_centers(name, phone, subscription_status)))",
 				)
 				.eq("candidate_id", user.id)
 				.order("created_at", { ascending: false });
@@ -335,14 +336,18 @@ export default function CandidateBookingsList() {
 								) : null}
 							</View>
 						) : null}
-						{b.id in conversations ? (
+						{/* Messagerie : conversation existante, ou inscription active
+						    chez un centre qui a la messagerie (Plus / Premium) */}
+						{b.id in conversations ||
+						(active &&
+							centerHasMessaging(center?.subscription_status)) ? (
 							<View style={{ flexDirection: "row" }}>
 							<SmallButton
 								palette={palette}
 								label={
 									conversations[b.id]
-										? `Messages du centre (${conversations[b.id]})`
-										: "Messages du centre"
+										? `Messagerie avec le centre (${conversations[b.id]})`
+										: "Messagerie avec le centre"
 								}
 								onPress={() =>
 									router.push({

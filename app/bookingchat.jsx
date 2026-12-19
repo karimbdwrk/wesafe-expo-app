@@ -1,6 +1,8 @@
 /**
  * Messagerie centre ↔ inscrit d'une réservation (offres centre Plus et
- * Premium). Le centre ouvre la conversation, le candidat répond ensuite.
+ * Premium). Le candidat écrit dès que son inscription est confirmée (comme
+ * pour les candidatures aux offres) ; avant, il répond une fois que le centre
+ * a écrit (migration 20270114090000).
  * Règles appliquées en base (migration 20261219090000) : l'écran ne fait
  * qu'expliquer pourquoi la saisie est indisponible.
  * Temps réel sur training_booking_messages ; présence dans user_presence
@@ -22,7 +24,10 @@ import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
-import { KeyboardAvoidingContainer } from "@/components/KeyboardAwareScrollView";
+import {
+	KeyboardAvoidingContainer,
+	useKeyboardVisible,
+} from "@/components/KeyboardAwareScrollView";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -93,6 +98,9 @@ export default function BookingChat() {
 	const { id } = useLocalSearchParams();
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
+	// Clavier ouvert : il recouvre déjà la zone de la barre système, pas de
+	// marge en plus sous la saisie (sinon gros écart sur Android)
+	const keyboardVisible = useKeyboardVisible();
 	const { user, role, accessToken, userTrainingCenter } = useAuth();
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
@@ -255,7 +263,9 @@ export default function BookingChat() {
 		: center?.subscription_status;
 	const planOk = centerHasMessaging(centerPlan);
 	const centerHasWritten = messages.some((m) => m.sender_id === centerId);
-	const canWrite = planOk && (isCenter || centerHasWritten);
+	const canWrite =
+		planOk &&
+		(isCenter || centerHasWritten || booking?.status === "confirmed");
 
 	const send = async () => {
 		const body = draft.trim();
@@ -301,7 +311,9 @@ export default function BookingChat() {
 		? isCenter
 			? "La messagerie avec vos inscrits est incluse dans les offres Plus et Premium."
 			: "La messagerie n'est pas disponible pour ce centre."
-		: "Le centre vous écrira ici. Vous pourrez alors lui répondre.";
+		: booking?.status === "pending"
+			? "Vous pourrez écrire au centre dès qu'il aura confirmé votre inscription, ou lui répondre s'il vous écrit avant."
+			: "Cette inscription n'est plus active : la conversation est en lecture seule.";
 
 	let lastDay = null;
 
@@ -415,7 +427,7 @@ export default function BookingChat() {
 				style={{
 					paddingHorizontal: 12,
 					paddingTop: 8,
-					paddingBottom: Math.max(insets.bottom, 8),
+					paddingBottom: keyboardVisible ? 8 : Math.max(insets.bottom, 8),
 					borderTopWidth: 1,
 					borderTopColor: palette.border,
 					backgroundColor: palette.background,
