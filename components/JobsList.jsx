@@ -384,18 +384,9 @@ export default function JobsList({
 	const loadDataJobs = useCallback(async () => {
 		setIsLoading(true);
 		try {
-			// Limite max : 7 jours après création
-			const limit7d = new Date(
-				Date.now() - 7 * 24 * 60 * 60 * 1000,
-			).toISOString();
-			// Pour les annonces LM avec une start_date : masquer dès le lendemain de la mission
-			const today = new Date();
-			today.setHours(0, 0, 0, 0);
-			const todayISO = today.toISOString().split("T")[0];
-
-			const lmFilters = isLastMinute
-				? `&created_at=gte.${limit7d}&or=(start_date.is.null,start_date.gte.${todayISO})`
-				: "";
+			// Last Minute : 7 jours après publication et jusqu'au jour de début,
+			// règle calculée en base (jobs.is_listed, migration 20270115090000)
+			const lmFilters = "&is_listed=is.true";
 
 			const { data, totalCount } = await getAll(
 				"jobs",

@@ -50,7 +50,8 @@ export default function CompanyProfileScreen() {
 				getAll(
 					"jobs",
 					"*,companies(logo_url, name, subscription_status)",
-					`&company_id=eq.${id}&status=eq.published`,
+					// Sans les Last Minute périmées (règle en base)
+					`&company_id=eq.${id}&status=eq.published&is_listed=is.true`,
 					1,
 					50,
 					"created_at.desc",

@@ -191,7 +191,8 @@ export default function Tab1() {
 			const { data: jobs } = await getAll(
 				"jobs",
 				"*, companies(name, logo_url, subscription_status)",
-				`&status=eq.published&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
+				// is_listed : sans les Last Minute périmées (règle en base)
+				`&status=eq.published&is_listed=is.true&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
 				1,
 				3,
 				"created_at.desc",
@@ -308,7 +309,8 @@ export default function Tab1() {
 				const { data: jobs } = await getAll(
 					"jobs",
 					"*, companies(name, logo_url, subscription_status)",
-					`&status=eq.published`,
+					// Sans les Last Minute périmées (règle en base)
+					`&status=eq.published&is_listed=is.true`,
 					1,
 					5,
 					"created_at.desc",

@@ -460,7 +460,7 @@ const DateSheet = ({
 );
 
 const PostJob = () => {
-	const { user, accessToken, userCompany } = useAuth();
+	const { user, accessToken, userCompany, refreshUser } = useAuth();
 	const { isDark } = useTheme();
 	const { create, getAll, update, trackActivity } = useDataContext();
 	const router = useRouter();
@@ -1656,29 +1656,9 @@ const PostJob = () => {
 				setJobCount((prev) => (prev ?? 0) + 1);
 			}
 
-			// Décrémenter les crédits Last Minute si utilisés
-			if (
-				formData.isLastMinute &&
-				(userCompany?.last_minute_credits ?? 0) > 0
-			) {
-				const newCredits = userCompany.last_minute_credits - 1;
-				await update("companies", userCompany.id, {
-					last_minute_credits: newCredits,
-				});
-				// Enregistrer la transaction de déduction
-				await create("transactions", {
-					company_id: userCompany.id,
-					amount: 0,
-					currency: "TOKEN",
-					transaction_type: "credit_usage",
-					credits_added: 0,
-					credits_deducted: 1,
-					description: `Déduction d'1 crédit Last Minute pour l'annonce "${formData.title}"`,
-					event_type: "last_minute_credit_used",
-				});
-				// Mise à jour locale immédiate
-				userCompany.last_minute_credits = newCredits;
-			}
+			// Crédit Last Minute : débité en base à la publication (migration
+			// 20270115090000) ; on recharge le solde affiché
+			if (formData.isLastMinute) refreshUser();
 
 			// Email de confirmation de publication
 			try {
@@ -1776,11 +1756,18 @@ const PostJob = () => {
 			// Rediriger vers la liste des offres
 			router.back();
 		} catch (error) {
-			console.error("Erreur lors de la publication:", error);
-			showError(
-				"Erreur",
-				"Une erreur est survenue lors de la publication de l'offre",
-			);
+			// Refus métier de la base (crédit Last Minute épuisé, limite de formule…)
+			const dbError = error?.response?.data;
+			if (dbError?.code === "P0001" && dbError.message) {
+				console.warn("Publication refusée :", dbError.message);
+				showError("Publication impossible", dbError.message);
+			} else {
+				console.error("Erreur lors de la publication:", error);
+				showError(
+					"Erreur",
+					"Une erreur est survenue lors de la publication de l'offre",
+				);
+			}
 		} finally {
 			setLoading(false);
 		}

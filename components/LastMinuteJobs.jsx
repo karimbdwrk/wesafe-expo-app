@@ -42,15 +42,6 @@ const LastMinuteJobs = () => {
 				return;
 			}
 
-			// Limite max : 7 jours après création
-			const limit7d = new Date(
-				Date.now() - 7 * 24 * 60 * 60 * 1000,
-			).toISOString();
-			// Pour les annonces LM avec une start_date : masquer dès le lendemain de la mission
-			const today = new Date();
-			today.setHours(0, 0, 0, 0);
-			const todayISO = today.toISOString().split("T")[0];
-
 			// Récupérer les offres actives correspondant aux métiers du candidat
 			const inList = eligibleCategories.map((c) => `"${c}"`).join(",");
 			const regionFilter = userProfile?.region_code
@@ -59,7 +50,7 @@ const LastMinuteJobs = () => {
 			const { data: jobs } = await getAll(
 				"jobs",
 				"*, companies(name, logo_url, subscription_status)",
-				`&status=eq.published&category=in.(${inList})${regionFilter}&isLastMinute=eq.true&created_at=gte.${limit7d}&or=(start_date.is.null,start_date.gte.${todayISO})`,
+				`&status=eq.published&category=in.(${inList})${regionFilter}&isLastMinute=eq.true&is_listed=is.true`,
 				1,
 				3,
 				"sponsorship_date.desc.nullslast,created_at.desc",
