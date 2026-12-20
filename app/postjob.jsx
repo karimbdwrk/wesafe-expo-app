@@ -1919,12 +1919,13 @@ const PostJob = () => {
 						onValueChange={(value) =>
 							updateField("isLastMinute", value)
 						}
+						accessibilityLabel='Offre Last Minute'
 						trackColor={{
-							false: isDark
-								? Colors.dark.border
-								: Colors.light.border,
+							false: palette.muted50,
 							true: palette.tint,
 						}}
+						thumbColor='#FFFFFF'
+						ios_backgroundColor={palette.muted50}
 					/>
 				</View>
 			</View>
@@ -3472,9 +3473,11 @@ const PostJob = () => {
 																	)
 																}
 																trackColor={{
-																	false: palette.border,
+																	false: palette.muted50,
 																	true: palette.tint,
 																}}
+																thumbColor='#FFFFFF'
+																ios_backgroundColor={palette.muted50}
 															/>
 														</FormRow>
 													)}
@@ -5132,9 +5135,11 @@ const PostJob = () => {
 																)
 															}
 															trackColor={{
-																false: palette.border,
+																false: palette.muted50,
 																true: palette.tint,
 															}}
+															thumbColor='#FFFFFF'
+															ios_backgroundColor={palette.muted50}
 														/>
 													</View>
 													{idx === 0 && (
