@@ -60,6 +60,11 @@
               "scheme": "https",
               "host": "wesafeapp.fr",
               "pathPrefix": "/formations"
+            },
+            {
+              "scheme": "https",
+              "host": "wesafeapp.fr",
+              "pathPrefix": "/go/"
             }
           ],
           "category": [

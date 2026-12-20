@@ -272,6 +272,10 @@ function RootLayoutNav() {
 
 		if (!user) {
 			console.log("❌ pas connecté, pathname:", pathname);
+			// Lien d'un email (/go/…) : rouvert après la connexion
+			if (pathname?.startsWith("/go/")) {
+				pendingNotificationNav.current = { screen: pathname.slice(1) };
+			}
 			// Pas connecté → rediriger vers connexion
 			if (
 				pathname !== "/connexion" &&

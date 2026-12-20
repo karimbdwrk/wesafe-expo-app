@@ -1,4 +1,4 @@
-import { APP_LINK, button, callout, details, esc, paragraph, renderEmail, emailOptedOut } from "../_shared/email.ts";
+import { goLink, button, callout, details, esc, paragraph, renderEmail, emailOptedOut } from "../_shared/email.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -109,7 +109,7 @@ function buildHtml(p: Payload): string {
             "Sponsoring",
           )
         : "",
-      button("Suivre mes candidatures", APP_LINK),
+      button("Suivre mes candidatures", goLink("candidatures")),
     ],
     footerNote: "Vous recevez cet email car vous avez publié une offre sur WeSafe.",
   });

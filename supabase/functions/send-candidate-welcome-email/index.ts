@@ -1,4 +1,4 @@
-import { APP_LINK, button, callout, esc, heading, paragraph, renderEmail, steps } from "../_shared/email.ts";
+import { goLink, button, callout, esc, heading, paragraph, renderEmail, steps } from "../_shared/email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,7 +26,7 @@ function buildHtml(firstName: string): string {
         "Ajoutez votre justificatif de sécurité sociale",
         "Ajoutez votre carte professionnelle CNAPS, vos diplômes et certifications",
       ]),
-      button("Compléter mon profil", APP_LINK),
+      button("Compléter mon profil", goLink("profil")),
     ],
     footerNote: "Vous recevez cet email car vous venez de créer un compte candidat sur WeSafe.",
   });

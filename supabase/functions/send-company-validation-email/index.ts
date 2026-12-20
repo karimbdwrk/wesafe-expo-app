@@ -1,4 +1,4 @@
-import { APP_LINK, button, callout, esc, heading, paragraph, renderEmail, steps } from "../_shared/email.ts";
+import { goLink, button, callout, esc, heading, paragraph, renderEmail, steps } from "../_shared/email.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -26,7 +26,7 @@ function buildHtml(companyName: string): string {
         "Complétez la fiche de votre entreprise : logo, description, coordonnées",
         "Préparez votre première offre en brouillon",
       ]),
-      button("Ouvrir WeSafe", APP_LINK),
+      button("Ouvrir WeSafe", goLink("accueil")),
     ],
     footerNote: "Vous recevez cet email car vous venez de créer un compte entreprise sur WeSafe.",
   });

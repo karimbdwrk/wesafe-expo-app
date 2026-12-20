@@ -11,7 +11,7 @@
  *
  * Variables d'environnement (Edge Functions > Secrets) :
  *   RESEND_API_KEY, EMAIL_FROM (ex. « WeSafe <noreply@domaine.fr> »),
- *   WEBHOOK_SECRET, APP_URL (lien vers l'app ou le site, facultatif).
+ *   WEBHOOK_SECRET. Les boutons pointent vers /go/… (app si installée, sinon site).
  *   SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournies par Supabase.
  *
  * Déploiement : supabase functions deploy send-training-email --no-verify-jwt
@@ -19,8 +19,8 @@
  */
 import { createClient } from "npm:@supabase/supabase-js@2";
 import {
-	APP_LINK,
 	button,
+	goLink,
 	emailsDisabled as sharedEmailsDisabled,
 	esc,
 	paragraph,
@@ -30,7 +30,6 @@ import {
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const EMAIL_FROM = Deno.env.get("EMAIL_FROM") ?? "";
 const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET") ?? "";
-const APP_URL = Deno.env.get("APP_URL") ?? "";
 
 const supabase = createClient(
 	Deno.env.get("SUPABASE_URL") ?? "",
@@ -60,14 +59,14 @@ type WebhookPayload = {
 };
 
 /** Gabarit commun WeSafe : un titre, des paragraphes (texte brut) et un bouton. */
-const layout = (title: string, paragraphs: string[], cta?: string) =>
+const layout = (title: string, paragraphs: string[], cta?: string, url = goLink("accueil")) =>
 	renderEmail({
 		preheader: paragraphs[0],
 		eyebrow: { label: "Formation", tone: "brand" },
 		title,
 		blocks: [
 			...paragraphs.map((p) => paragraph(esc(p))),
-			cta ? button(cta, APP_URL || APP_LINK) : "",
+			cta ? button(cta, url) : "",
 		],
 		footerNote:
 			"Vous recevez cet email car vous avez un compte WeSafe ou une invitation d'un centre de formation.",
@@ -100,7 +99,7 @@ const handleNotification = async (record: Record<string, unknown>) => {
 	await sendEmail(
 		data.user.email,
 		title,
-		layout(title, [String(record.body ?? "")], "Ouvrir WeSafe"),
+		layout(title, [String(record.body ?? "")], "Voir le détail", goLink(`notification/${String(record.id)}`)),
 	);
 	return "sent";
 };
@@ -119,7 +118,7 @@ const handleInvitation = async (record: Record<string, unknown>) => {
 	];
 	if (record.message) paragraphs.push(`« ${String(record.message)} »`);
 	paragraphs.push(
-		`Pour répondre, connectez-vous à l'app WeSafe avec cette adresse (${String(record.email)}), puis ouvrez Compte > Espace formateur. Pas encore de compte ? Créez un profil candidat avec cette même adresse. L'invitation est valable 30 jours.`,
+		`Pour répondre, connectez-vous à WeSafe (app ou site) avec cette adresse (${String(record.email)}) : l'invitation vous attend dans votre Espace formateur. Pas encore de compte ? Créez un profil candidat avec cette même adresse. L'invitation est valable 30 jours.`,
 	);
 	await sendEmail(
 		String(record.email),
@@ -127,7 +126,8 @@ const handleInvitation = async (record: Record<string, unknown>) => {
 		layout(
 			"Invitation d'un centre de formation",
 			paragraphs,
-			"Ouvrir WeSafe",
+			"Voir l'invitation",
+			goLink("formateur"),
 		),
 	);
 	return "sent";

@@ -7,6 +7,7 @@
  *   /jobs/<id>              → /job?id=<id>
  *   /formations/<id>        → /training?id=<id>
  *   /formations?categorie=x → /trainings?category=x
+ *   /go/<cible>[/<id>]      → /go/… (liens des emails, utils/goLinks.js)
  *
  * Les autres liens (schéma wesafe-app://, notifications) passent tels quels.
  */
@@ -20,6 +21,8 @@ export function redirectSystemPath({ path }: { path: string; initial: boolean })
 
 		const [section, id] = url.pathname.split("/").filter(Boolean);
 
+		// Liens des emails : écran app/go/[...path].jsx
+		if (section === "go") return url.pathname;
 		if (section === "jobs" && id) {
 			return `/job?id=${encodeURIComponent(id)}`;
 		}

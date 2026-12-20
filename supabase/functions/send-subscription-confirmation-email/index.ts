@@ -1,4 +1,4 @@
-import { APP_LINK, SITE_URL, bullets, button, callout, details, esc, heading, note, paragraph, renderEmail } from "../_shared/email.ts";
+import { goLink, SITE_URL, bullets, button, callout, details, esc, heading, note, paragraph, renderEmail } from "../_shared/email.ts";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -134,7 +134,7 @@ function buildHtml(p: Payload): string {
       ]),
       heading("Inclus dans votre offre"),
       bullets(cfg.features),
-      button("Ouvrir WeSafe", APP_LINK),
+      button("Voir mon abonnement", goLink("abonnement")),
       note("Gérez votre abonnement et vos factures depuis votre espace sur wesafeapp.fr."),
     ],
     footerNote: "Vous recevez cet email suite à la souscription d'un abonnement WeSafe.",

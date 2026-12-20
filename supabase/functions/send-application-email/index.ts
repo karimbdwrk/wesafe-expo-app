@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { Resend } from 'https://esm.sh/resend@1.1.0';
 import { minutesAgo, restSelect, userIdByEmail } from '../_shared/guards.ts';
-import { APP_LINK, button, details, esc, note, paragraph, renderEmail, emailOptedOut } from '../_shared/email.ts';
+import { button, goLink, details, esc, note, paragraph, renderEmail, emailOptedOut } from '../_shared/email.ts';
 
 const RESEND_API_KEY = Deno.env.get('RESEND_API_KEY');
 if (!RESEND_API_KEY) {
@@ -15,6 +15,7 @@ function buildHtml(
   applicantEmail: string,
   offerTitle: string,
   companyName: string,
+  applicationId: string,
 ): string {
   return renderEmail({
     preheader: `${applicantName} a postulé à « ${offerTitle} »`,
@@ -28,8 +29,8 @@ function buildHtml(
         ['Candidat', applicantName],
         ['Email', applicantEmail],
       ]),
-      button('Voir la candidature', APP_LINK),
-      note('Sélectionnez, refusez ou échangez avec le candidat depuis l\'onglet Candidatures de l\'app.'),
+      button('Voir la candidature', goLink(`candidature/${applicationId}`)),
+      note('Sélectionnez, refusez ou échangez avec le candidat depuis l\'app WeSafe ou votre espace sur le site.'),
     ],
     footerNote: 'Vous recevez cet email car un candidat a postulé à l\'une de vos offres sur WeSafe.',
   });
@@ -94,7 +95,7 @@ serve(async (req) => {
       from: 'WeSafe <noreply@wesafeapp.fr>',
       to: [companyEmail],
       subject: `Nouvelle candidature pour : ${offerTitle}`,
-      html: buildHtml(applicantName, applicantEmail, offerTitle, companyName),
+      html: buildHtml(applicantName, applicantEmail, offerTitle, companyName, String(recent[0].id)),
     });
 
     if (error) {

@@ -24,6 +24,15 @@
 
 export const SITE_URL = "https://wesafeapp.fr";
 export const APP_LINK = SITE_URL;
+
+/**
+ * Lien d'email vers une page précise : ouvre l'app si elle est installée
+ * (lien universel), sinon la page équivalente du site, après connexion si
+ * besoin. Cibles : wesafe-app/utils/goLinks.js et wesafe-dashboard/src/lib/go-links.js
+ * (candidature/<id>, candidatures, offre/<id>, offres, publier, documents,
+ * profil, abonnement, formations, formateur, notification/<id>, accueil).
+ */
+export const goLink = (target: string) => `${SITE_URL}/go/${target}`;
 const LOGO_URL = `${SITE_URL}/email/wesafe-logo.png`;
 const SUPPORT_EMAIL = "support@wesafeapp.fr";
 

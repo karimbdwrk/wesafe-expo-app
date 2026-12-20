@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
-import { APP_LINK, BRAND, button, callout, details, esc, paragraph, renderEmail, type Tone, emailOptedOut } from "../_shared/email.ts";
+import { restSelect, userIdByEmail } from "../_shared/guards.ts";
+import { BRAND, button, goLink, callout, details, esc, paragraph, renderEmail, type Tone, emailOptedOut } from "../_shared/email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
 
@@ -220,6 +221,7 @@ function buildHtml(
   actorName: string,
   jobTitle: string,
   status: string,
+  link: string,
 ): string {
   return renderEmail({
     preheader: config.subject,
@@ -234,10 +236,37 @@ function buildHtml(
       ]),
       config.bannerHtml,
       config.activeStep > 0 ? buildTimeline(config.activeStep) : "",
-      button("Ouvrir WeSafe", APP_LINK),
+      button("Suivre la candidature", link),
     ],
     footerNote: "Vous recevez cet email car vous suivez un recrutement sur WeSafe.",
   });
+}
+
+/**
+ * Lien vers la candidature concernée. Les versions de l'app n'envoient pas
+ * son identifiant : c'est la dernière candidature modifiée du destinataire
+ * pour cette offre (le statut vient de changer). À défaut, la liste.
+ */
+async function applicationLink(
+  recipientEmail: string,
+  recipientType: RecipientType,
+  jobTitle: string,
+  applicationId?: string,
+): Promise<string> {
+  if (applicationId && /^[0-9a-f-]{36}$/i.test(applicationId)) return goLink(`candidature/${applicationId}`);
+  try {
+    const userId = await userIdByEmail(recipientEmail);
+    if (!userId) return goLink("candidatures");
+    const column = recipientType === "company" ? "company_id" : "candidate_id";
+    const rows = await restSelect<{ id: string }>(
+      "applications",
+      `${column}=eq.${userId}&jobs.title=eq.${encodeURIComponent(jobTitle)}&select=id,jobs!inner(title)&order=updated_at.desc&limit=1`,
+    );
+    return rows[0]?.id ? goLink(`candidature/${rows[0].id}`) : goLink("candidatures");
+  } catch (e) {
+    console.warn("Lien de candidature introuvable :", e);
+    return goLink("candidatures");
+  }
 }
 
 serve(async (req) => {
@@ -253,6 +282,7 @@ serve(async (req) => {
       status,
       jobTitle,
       recipientType,
+      applicationId,
     }: {
       recipientEmail: string;
       recipientName: string;
@@ -260,12 +290,13 @@ serve(async (req) => {
       status: string;
       jobTitle: string;
       recipientType: RecipientType;
+      applicationId?: string;
     } = await req.json();
 
     console.log("Envoi email statut:", { recipientEmail, status, recipientType });
 
     const config = getConfig(status, recipientType, actorName, jobTitle);
-    const html = buildHtml(config, recipientName, actorName, jobTitle, status);
+    const html = buildHtml(config, recipientName, actorName, jobTitle, status, await applicationLink(recipientEmail, recipientType, jobTitle, applicationId));
 
     // Le destinataire a coupé les emails (Paramètres > Notifications)
     if (await emailOptedOut(recipientEmail)) {
