@@ -20,6 +20,7 @@ import { Text } from "@/components/ui/text";
 import { Modal, ModalBackdrop, ModalContent } from "@/components/ui/modal";
 
 import { useAuth } from "@/context/AuthContext";
+import { openWebsite } from "@/utils/openWebsite";
 import { useDataContext } from "@/context/DataContext";
 import {
 	TOGGLE_WISHLIST_JOB,
@@ -52,6 +53,7 @@ import {
 	ShieldCheck,
 	Archive,
 	ArchiveRestore,
+	ExternalLink,
 } from "lucide-react-native";
 
 // Tableau des catégories métiers
@@ -93,7 +95,7 @@ const mapWorkHoursType = (value) => {
 
 const JobScreen = () => {
 	const { id, title, company_id, category } = useLocalSearchParams();
-	const { user, role, userProfile } = useAuth();
+	const { user, role, userProfile, accessToken, refreshToken } = useAuth();
 	const { isDark } = useTheme();
 	const profileToast = useToast();
 	const navigation = useNavigation();
@@ -1217,6 +1219,70 @@ const JobScreen = () => {
 									</Text>
 								)}
 							</View>
+						)}
+
+						{/* === Sponsoring (pro propriétaire) : achat sur le site === */}
+						{isOwner && job && !job.isLastMinute && !isArchived && (
+							<PressableScale
+								disabled={Boolean(isSponsored)}
+								onPress={() =>
+									openWebsite(
+										accessToken,
+										`/dashboard/my-jobs?sponsor=${job.id}`,
+										{ refreshToken, returnTo: `job?id=${job.id}` },
+									)
+								}
+								accessibilityRole={isSponsored ? "text" : "link"}
+								accessibilityLabel={
+									isSponsored
+										? `Offre sponsorisée jusqu'au ${new Date(job.sponsorship_date).toLocaleDateString("fr-FR")}`
+										: "Sponsoriser l'offre sur le site WeSafe"
+								}
+								accessibilityHint={isSponsored ? undefined : "Ouvre le navigateur"}
+								style={{
+									...cardStyle,
+									flexDirection: "row",
+									alignItems: "center",
+									gap: 12,
+									paddingHorizontal: 16,
+									paddingVertical: 14,
+								}}>
+								<View
+									style={{
+										width: 36,
+										height: 36,
+										borderRadius: 10,
+										alignItems: "center",
+										justifyContent: "center",
+										backgroundColor: palette.tint20,
+									}}>
+									<Sparkles size={18} color={palette.tint} />
+								</View>
+								<View style={{ flex: 1, gap: 2 }}>
+									<Text
+										style={{
+											fontSize: 16,
+											lineHeight: 22,
+											fontFamily: "Inter_600SemiBold",
+											color: palette.text,
+										}}>
+										{isSponsored ? "Offre sponsorisée" : "Sponsoriser l'offre"}
+									</Text>
+									<Text
+										style={{
+											fontSize: 13,
+											lineHeight: 18,
+											color: palette.muted,
+										}}>
+										{isSponsored
+											? `En tête des résultats jusqu'au ${new Date(job.sponsorship_date).toLocaleDateString("fr-FR")}`
+											: "Placez-la en tête des résultats, sur le site WeSafe"}
+									</Text>
+								</View>
+								{!isSponsored && (
+									<ExternalLink size={18} color={palette.muted} />
+								)}
+							</PressableScale>
 						)}
 
 						{/* === Archivage (pro propriétaire) === */}
