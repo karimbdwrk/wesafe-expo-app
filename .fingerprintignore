@@ -3,3 +3,9 @@
 # dans les builds faits depuis le dépôt (EAS) : sans cette exclusion, l'empreinte
 # calculée par « eas update » sur ce poste ne correspondrait pas au build.
 ios/*.xcodeproj/project.xcworkspace/**
+
+# Sommes de contrôle recalculées par « pod install » selon les versions de Ruby
+# et de CocoaPods : elles diffèrent entre ce poste et EAS, qui refuse alors le
+# build (« Runtime version … not equal »). Les modules natifs restent suivis via
+# node_modules, Podfile et project.pbxproj.
+ios/Podfile.lock
