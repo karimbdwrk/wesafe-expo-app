@@ -1,8 +1,9 @@
 /**
  * Edge Function send-training-email — emails de la feature « formation ».
  *
- * Déclenchée par deux Database Webhooks (Supabase > Database > Webhooks),
- * méthode POST, avec l'en-tête x-webhook-secret = WEBHOOK_SECRET :
+ * Déclenchée par deux triggers pg_net (migration 20270119090200 : le projet
+ * n'a pas les anciens Database Webhooks), méthode POST, avec l'en-tête
+ * x-webhook-secret = WEBHOOK_SECRET :
  *   1. table public.notifications, événement INSERT
  *      → email au destinataire pour les décisions de vérification, les
  *        expirations, les rappels, les réservations et les relances des
