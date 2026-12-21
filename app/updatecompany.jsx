@@ -128,6 +128,7 @@ const UpdateCompany = () => {
 	const [street, setStreet] = useState("");
 	const [postcode, setPostcode] = useState("");
 	const [city, setCity] = useState("");
+	const [complement, setComplement] = useState("");
 	const [addressQuery, setAddressQuery] = useState("");
 	const [addressResults, setAddressResults] = useState([]);
 	const [selectedAddress, setSelectedAddress] = useState(null);
@@ -142,6 +143,7 @@ const UpdateCompany = () => {
 	const legalFirstnameInputRef = useRef(null);
 	const legalLastnameInputRef = useRef(null);
 	const addressInputRef = useRef(null);
+	const complementInputRef = useRef(null);
 
 	// Formater le SIRET avec des espaces : 123 456 789 00013
 	const formatSiret = (value) => {
@@ -231,6 +233,7 @@ const UpdateCompany = () => {
 				// siret: siret,
 				email: email,
 				street: street,
+				address_complement: complement.trim() || null,
 				postcode: postcode,
 				city: city,
 				description: description,
@@ -291,7 +294,7 @@ const UpdateCompany = () => {
 					const companyData = await getById(
 						"companies",
 						user.id,
-						"name,siret,email,street,postcode,city,description,legal_representative_firstname,legal_representative_lastname",
+						"name,siret,email,street,address_complement,postcode,city,description,legal_representative_firstname,legal_representative_lastname",
 					);
 
 					if (companyData) {
@@ -304,6 +307,7 @@ const UpdateCompany = () => {
 						setStreet(savedAddress);
 						setPostcode(savedPostcode);
 						setCity(savedCity);
+						setComplement(companyData.address_complement || "");
 						setAddressQuery("");
 						if (savedAddress) {
 							setSelectedAddress({
@@ -625,6 +629,27 @@ const UpdateCompany = () => {
 										/>
 									</View>
 								))}
+
+								{/* Complément : bâtiment, étage, porte… */}
+								<Hairline palette={palette} />
+								<FormRow
+									palette={palette}
+									label='Complément'
+									rowRef={complementInputRef}
+									last>
+									<RowInput
+										palette={palette}
+										placeholder='Bâtiment, étage, porte…'
+										value={complement}
+										onChangeText={setComplement}
+										onFocus={() =>
+											scrollToInput(complementInputRef)
+										}
+										maxLength={120}
+										textContentType='streetAddressLine2'
+										autoComplete='address-line2'
+									/>
+								</FormRow>
 							</View>
 						</FormSection>
 

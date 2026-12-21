@@ -2,6 +2,8 @@
  * Champ d'adresse avec suggestions (api-adresse.data.gouv.fr) à placer dans
  * une FormSection. La valeur est un objet { label, street, city, postcode,
  * department_code, latitude, longitude } ou null.
+ * Avec `onComplementChange`, ajoute la ligne « Complément » (bâtiment, étage…,
+ * colonne address_complement, migration 20270120090000).
  */
 import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
@@ -54,6 +56,8 @@ export default function AddressField({
 	onChange,
 	label = "Adresse",
 	required,
+	complement,
+	onComplementChange,
 }) {
 	const [addrQuery, setAddrQuery] = useState("");
 	const [addrResults, setAddrResults] = useState([]);
@@ -207,6 +211,22 @@ export default function AddressField({
 					</View>
 				</>
 			)}
+			{onComplementChange ? (
+				<>
+					<Hairline palette={palette} />
+					<FormRow palette={palette} label='Complément' last>
+						<RowInput
+							palette={palette}
+							value={complement ?? ""}
+							onChangeText={onComplementChange}
+							placeholder='Bâtiment, étage, porte…'
+							maxLength={120}
+							textContentType='streetAddressLine2'
+							autoComplete='address-line2'
+						/>
+					</FormRow>
+				</>
+			) : null}
 		</>
 	);
 }

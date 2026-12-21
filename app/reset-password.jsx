@@ -25,6 +25,9 @@ import { EyeIcon, EyeOffIcon } from "@/components/ui/icon";
 import { ChevronLeft } from "lucide-react-native";
 
 import { useTheme } from "@/context/ThemeContext";
+import Colors from "@/constants/Colors";
+import PasswordChecklist from "@/components/PasswordChecklist";
+import { IOS_PASSWORD_RULES, passwordError } from "@/utils/passwordRules";
 import { trackAuthActivity } from "@/utils/trackAuthActivity";
 import { PASSWORD_RESET_COMPLETED } from "@/utils/activityEvents";
 
@@ -33,6 +36,7 @@ const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 export default function ResetPassword() {
 	const router = useRouter();
 	const { isDark } = useTheme();
+	const palette = isDark ? Colors.dark : Colors.light;
 	const { access_token: tokenParam, link_error: linkErrorParam } =
 		useLocalSearchParams();
 
@@ -91,15 +95,9 @@ export default function ResetPassword() {
 	}, [tokenParam, linkErrorParam]);
 
 	const handleReset = async () => {
-		if (password.length < 8) {
-			Alert.alert("Mot de passe trop court", "Minimum 8 caractères.");
-			return;
-		}
-		if (password !== confirmPassword) {
-			Alert.alert(
-				"Mots de passe différents",
-				"Les deux champs ne correspondent pas.",
-			);
+		const invalid = passwordError(password, confirmPassword);
+		if (invalid) {
+			Alert.alert("Mot de passe", invalid);
 			return;
 		}
 		setSubmitting(true);
@@ -309,7 +307,10 @@ export default function ResetPassword() {
 											borderRadius: 10,
 										}}>
 										<InputField
-											placeholder='Minimum 8 caractères'
+											placeholder='Choisissez un mot de passe'
+											textContentType='newPassword'
+											passwordRules={IOS_PASSWORD_RULES}
+											autoComplete='new-password'
 											placeholderTextColor={
 												isDark ? "#6b7280" : "#9ca3af"
 											}
@@ -333,6 +334,11 @@ export default function ResetPassword() {
 											/>
 										</InputSlot>
 									</Input>
+									<PasswordChecklist
+										palette={palette}
+										password={password}
+										style={{ marginHorizontal: 0 }}
+									/>
 								</VStack>
 
 								{/* Confirmer mot de passe */}

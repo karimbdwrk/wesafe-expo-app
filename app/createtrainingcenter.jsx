@@ -65,6 +65,9 @@ export default function CreateTrainingCenter() {
 	const [nda, setNda] = useState(center?.nda_number || "");
 
 	const [address, setAddress] = useState(() => addressFromRow(center));
+	const [complement, setComplement] = useState(
+		center?.address_complement || "",
+	);
 
 	const [submitting, setSubmitting] = useState(false);
 	const [error, setError] = useState("");
@@ -87,6 +90,7 @@ export default function CreateTrainingCenter() {
 					phone: phone.trim() || null,
 					website: website.trim() || null,
 					street: address.street,
+					address_complement: complement.trim() || null,
 					postcode: address.postcode,
 					city: address.city,
 					department_code: address.department_code,
@@ -120,6 +124,7 @@ export default function CreateTrainingCenter() {
 					siret,
 					nda_number: nda,
 					street: address.street,
+					address_complement: complement.trim() || null,
 					postcode: address.postcode,
 					city: address.city,
 					department_code: address.department_code,
@@ -319,6 +324,8 @@ export default function CreateTrainingCenter() {
 						value={address}
 						onChange={setAddress}
 						required
+						complement={complement}
+						onComplementChange={setComplement}
 					/>
 				</FormSection>
 

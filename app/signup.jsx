@@ -27,6 +27,12 @@ import {
 	TextLink,
 	fieldGroup,
 } from "@/components/AuthKit";
+import PasswordChecklist from "@/components/PasswordChecklist";
+import {
+	IOS_PASSWORD_RULES,
+	isPasswordStrong,
+	passwordError,
+} from "@/utils/passwordRules";
 import { PrimaryButton } from "@/components/FormKit";
 
 import { useAuth } from "../context/AuthContext";
@@ -136,8 +142,9 @@ const SignUpScreen = () => {
 			Alert.alert("Erreur", "Merci de remplir tous les champs");
 			return;
 		}
-		if (password !== password2) {
-			Alert.alert("Erreur", "Les mots de passe ne correspondent pas");
+		const invalid = passwordError(password, password2);
+		if (invalid) {
+			Alert.alert("Mot de passe", invalid);
 			return;
 		}
 		setSubmitting(true);
@@ -193,7 +200,8 @@ const SignUpScreen = () => {
 
 	const palette = isDark ? Colors.dark : Colors.light;
 	const passwordsMismatch = !!password2 && password !== password2;
-	const canSubmitStep2 = !!password && !!password2 && !passwordsMismatch;
+	const canSubmitStep2 =
+		isPasswordStrong(password) && !!password2 && !passwordsMismatch;
 
 	const closeOtp = () => {
 		setShowModal(false);
@@ -339,6 +347,7 @@ const SignUpScreen = () => {
 									}
 									autoCapitalize='none'
 									textContentType='newPassword'
+									passwordRules={IOS_PASSWORD_RULES}
 									autoComplete='new-password'
 									returnKeyType='next'
 									onSubmitEditing={() =>
@@ -370,6 +379,10 @@ const SignUpScreen = () => {
 									last
 								/>
 							</View>
+							<PasswordChecklist
+								palette={palette}
+								password={password}
+							/>
 							{passwordsMismatch && (
 								<FieldHint palette={palette} tone='danger'>
 									Les mots de passe ne correspondent pas.

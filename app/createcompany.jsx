@@ -123,6 +123,7 @@ const CreateCompany = () => {
 
 	// Étape 3
 	const [addrSelected, setAddrSelected] = useState(null);
+	const [complement, setComplement] = useState("");
 
 	// ─── KBIS picker ─────────────────────────────────────────────
 	const handlePickDocument = async () => {
@@ -186,6 +187,7 @@ const CreateCompany = () => {
 				...(legalForm && { legal_form: legalForm }),
 				...(addrSelected && {
 					street: addrSelected.street,
+					address_complement: complement.trim() || null,
 					city: addrSelected.city,
 					postcode: addrSelected.postcode,
 					department: addrSelected.department,
@@ -583,6 +585,8 @@ const CreateCompany = () => {
 											withAdministrativeArea(a),
 										)
 									}
+									complement={complement}
+									onComplementChange={setComplement}
 								/>
 							</FormSection>
 						)}
