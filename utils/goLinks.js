@@ -27,6 +27,9 @@ export const notificationRoute = (n) => {
 		};
 	if (n.entity_type === "job" && n.entity_id)
 		return { pathname: "/job", params: { id: n.entity_id } };
+	// Relance d'un dossier incomplet : écran où compléter
+	if (n.type === "onboarding_reminder" && n.metadata?.screen)
+		return { pathname: `/${n.metadata.screen}` };
 	return getTrainingNotificationRoute(n) ?? HOME;
 };
 

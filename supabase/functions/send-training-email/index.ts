@@ -5,7 +5,8 @@
  * méthode POST, avec l'en-tête x-webhook-secret = WEBHOOK_SECRET :
  *   1. table public.notifications, événement INSERT
  *      → email au destinataire pour les décisions de vérification, les
- *        expirations, les rappels et les réservations (types ci-dessous) ;
+ *        expirations, les rappels, les réservations et les relances des
+ *        dossiers d'inscription incomplets (types ci-dessous) ;
  *   2. table public.trainer_invitations, événement INSERT
  *      → email d'invitation à l'adresse invitée, même sans compte WeSafe.
  *
@@ -26,6 +27,7 @@ import {
 	paragraph,
 	renderEmail,
 } from "../_shared/email.ts";
+import { onboardingReminderEmail } from "../_shared/onboarding-email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const EMAIL_FROM = Deno.env.get("EMAIL_FROM") ?? "";
@@ -47,6 +49,8 @@ const EMAIL_NOTIFICATION_TYPES = new Set([
 	"training_booking_update",
 	"trainer_job_application",
 	"trainer_job_application_update",
+	// Relance d'un dossier d'inscription incomplet (candidat, entreprise, centre)
+	"onboarding_reminder",
 ]);
 // trainer_invitation : l'email part du webhook trainer_invitations (couvre
 // aussi les adresses sans compte), pas de doublon ici.
@@ -94,6 +98,19 @@ const handleNotification = async (record: Record<string, unknown>) => {
 		String(record.recipient_id),
 	);
 	if (error || !data?.user?.email) return "no-email";
+
+	if (record.type === "onboarding_reminder") {
+		// Contenu relu en base (le payload du webhook n'est pas une source sûre)
+		const { data: stored } = await supabase
+			.from("notifications")
+			.select("id, type, title, metadata")
+			.eq("id", record.id)
+			.maybeSingle();
+		if (!stored || stored.type !== "onboarding_reminder") return "unknown";
+		const { subject, html } = onboardingReminderEmail(stored);
+		await sendEmail(data.user.email, subject, html);
+		return "sent";
+	}
 
 	const title = String(record.title ?? "WeSafe");
 	await sendEmail(

@@ -65,6 +65,9 @@ const getNotificationVisual = (notification) => {
 		type === "document_created"
 	)
 		return { icon: FileCheck, accent: "success" };
+	// Relance d'un dossier d'inscription incomplet
+	if (type === "onboarding_reminder")
+		return { icon: FileCheck, accent: "warning" };
 	// Formation : décisions de vérification, expirations, invitations
 	if (
 		type === "trainer_invitation" ||
@@ -287,6 +290,12 @@ const Notifications = () => {
 			router.push({ pathname: target });
 		} else if (notification.type === "kbis_status_update") {
 			router.push({ pathname: "/kbisdocumentverification" });
+		} else if (
+			notification.type === "onboarding_reminder" &&
+			notification.metadata?.screen
+		) {
+			// Relance d'un dossier incomplet : écran où compléter (migration 20270119090000)
+			router.push({ pathname: `/${notification.metadata.screen}` });
 		} else if (isTrainingNotification(notification)) {
 			router.push(getTrainingNotificationRoute(notification));
 		}
