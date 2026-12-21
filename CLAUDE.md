@@ -26,6 +26,15 @@ eas build -p ios|android --profile development|preview|production
 
 Pas d'Expo Go : l'app utilise des modules natifs → **dev build** obligatoire. Aucun test ni linter configuré (le script `test` jest existe mais il n'y a pas de tests).
 
+### Mises à jour OTA (EAS Update)
+
+- `expo-updates` : au lancement, l'app télécharge en arrière-plan la dernière mise à jour JS de son canal ; elle s'applique au **lancement suivant** (`checkAutomatically: ON_LOAD`, `fallbackToCacheTimeout: 0` : aucun délai au démarrage). Seuls les builds compilés avec `expo-updates` (après le 21/12/2026) les reçoivent.
+- Publier une correction JS : `npm run update:prod -- -m "Message"` (= `eas update --channel production --environment production`), avec **Node ≥ 22.13** (`.nvmrc` = 24 ; sous Node 20 l'export Metro échoue).
+- Canaux : `eas.json` (`development`, `preview`, `production`) ; un build hors EAS prend le canal `production` (en-tête `expo-channel-name` de `app.json`, recopié dans les fichiers natifs).
+- **Version d'exécution = empreinte native** (`runtimeVersion.policy: fingerprint`) : une mise à jour n'atteint que les builds au natif identique (dossiers `android/` / `ios/`, modules natifs, config). Ajouter ou mettre à jour un module natif, une permission, la version d'Expo, ou changer la version dans les fichiers natifs → nouvelle empreinte → **nouveau build store** ; les anciens builds ne reçoivent plus les mises à jour publiées ensuite. Empreinte courante : `npx expo-updates runtimeversion:resolve --platform android|ios`.
+- Dossiers natifs versionnés et retouchés à la main (proguard pdfbox, mémoire Kotlin, `PrivacyInfo.xcprivacy`) : **ne pas lancer `expo prebuild --clean`**. Une modif des sections `updates` / `runtimeVersion` de `app.json` se reporte à la main dans `AndroidManifest.xml` (+ `strings.xml` : `expo_runtime_version`) et `ios/WeSafeRecruitment/Supporting/Expo.plist` (faire un prebuild dans une copie pour voir les lignes exactes).
+- Après l'ajout d'une dépendance native : `cd ios && LANG=en_US.UTF-8 pod install`, puis committer `Podfile.lock` et `project.pbxproj` (ils entrent dans l'empreinte : sinon le build ne correspond plus aux mises à jour publiées depuis le poste). `.fingerprintignore` exclut les fichiers que Xcode génère localement (ignorés par git).
+
 ## Arborescence
 
 ```

@@ -5,6 +5,8 @@ PODS:
     - React-Core
   - DoubleConversion (1.1.6):
     - ReactNativeDependencies
+  - EASClient (58.0.2):
+    - ExpoModulesCore
   - EXConstants (58.0.16):
     - ExpoModulesCore
   - EXJSONUtils (58.0.1)
@@ -196,6 +198,8 @@ PODS:
     - ExpoModulesCore
   - ExpoPrint (58.0.9):
     - ExpoModulesCore
+  - ExpoQuickActions (6.0.2):
+    - ExpoModulesCore
   - ExpoRouter (58.0.35):
     - ExpoModulesCore
     - RNScreens
@@ -211,6 +215,36 @@ PODS:
     - ExpoModulesCore
   - ExpoWebBrowser (58.1.0):
     - ExpoModulesCore
+  - EXStructuredHeaders (58.0.1)
+  - EXUpdates (58.0.24):
+    - EASClient
+    - EXManifests
+    - ExpoModulesCore
+    - EXStructuredHeaders
+    - EXUpdatesInterface
+    - hermes-engine
+    - RCTRequired
+    - RCTTypeSafety
+    - ReachabilitySwift
+    - React-bridging
+    - React-Core
+    - React-Core-prebuilt
+    - React-cxxstableapi
+    - React-debug
+    - React-Fabric
+    - React-featureflags
+    - React-graphics
+    - React-ImageManager
+    - React-jsi
+    - React-NativeModulesApple
+    - React-RCTFabric
+    - React-renderercss
+    - React-rendererdebug
+    - React-utils
+    - ReactCodegen
+    - ReactCommon/turbomodule/core
+    - ReactNativeDependencies
+    - Yoga
   - EXUpdatesInterface (58.0.1):
     - ExpoModulesCore
   - fast_float (8.0.0):
@@ -286,6 +320,7 @@ PODS:
     - FBLazyVector (= 0.88.2)
     - RCTRequired (= 0.88.2)
     - React-Core (= 0.88.2)
+  - ReachabilitySwift (5.2.4)
   - React (0.88.2):
     - React-Core (= 0.88.2)
     - React-Core/DevSupport (= 0.88.2)
@@ -2542,6 +2577,7 @@ DEPENDENCIES:
   - boost (from `build/rndeps-facades/boost`)
   - BVLinearGradient (from `../node_modules/react-native-linear-gradient`)
   - DoubleConversion (from `build/rndeps-facades/DoubleConversion`)
+  - EASClient (from `../node_modules/expo-eas-client/ios`)
   - EXConstants (from `../node_modules/expo-constants/ios`)
   - EXJSONUtils (from `../node_modules/expo-json-utils/ios`)
   - EXManifests (from `../node_modules/expo-manifests/ios`)
@@ -2571,6 +2607,7 @@ DEPENDENCIES:
   - ExpoModulesWorkletsAdapter (from `../node_modules/expo-modules-core`)
   - ExpoNotifications (from `../node_modules/expo-notifications/ios`)
   - ExpoPrint (from `../node_modules/expo-print/ios/ExpoPrint.podspec`)
+  - ExpoQuickActions (from `../node_modules/expo-quick-actions/ios`)
   - ExpoRouter (from `../node_modules/expo-router/ios`)
   - ExpoSecureStore (from `../node_modules/expo-secure-store/ios`)
   - ExpoSharing (from `../node_modules/expo-sharing/ios`)
@@ -2578,6 +2615,8 @@ DEPENDENCIES:
   - ExpoStatusBar (from `../node_modules/expo-status-bar/ios`)
   - ExpoSystemUI (from `../node_modules/expo-system-ui/ios`)
   - ExpoWebBrowser (from `../node_modules/expo-web-browser/ios`)
+  - EXStructuredHeaders (from `../node_modules/expo-structured-headers/ios`)
+  - EXUpdates (from `../node_modules/expo-updates/ios`)
   - EXUpdatesInterface (from `../node_modules/expo-updates-interface/ios`)
   - fast_float (from `build/rndeps-facades/fast_float`)
   - FBLazyVector (from `build/rncore-facades/FBLazyVector`)
@@ -2681,6 +2720,7 @@ DEPENDENCIES:
 
 SPEC REPOS:
   trunk:
+    - ReachabilitySwift
     - SwiftUIIntrospect
 
 EXTERNAL SOURCES:
@@ -2690,6 +2730,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native-linear-gradient"
   DoubleConversion:
     :path: build/rndeps-facades/DoubleConversion
+  EASClient:
+    :path: "../node_modules/expo-eas-client/ios"
   EXConstants:
     :path: "../node_modules/expo-constants/ios"
   EXJSONUtils:
@@ -2748,6 +2790,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-notifications/ios"
   ExpoPrint:
     :podspec: "../node_modules/expo-print/ios/ExpoPrint.podspec"
+  ExpoQuickActions:
+    :path: "../node_modules/expo-quick-actions/ios"
   ExpoRouter:
     :path: "../node_modules/expo-router/ios"
   ExpoSecureStore:
@@ -2762,6 +2806,10 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-system-ui/ios"
   ExpoWebBrowser:
     :path: "../node_modules/expo-web-browser/ios"
+  EXStructuredHeaders:
+    :path: "../node_modules/expo-structured-headers/ios"
+  EXUpdates:
+    :path: "../node_modules/expo-updates/ios"
   EXUpdatesInterface:
     :path: "../node_modules/expo-updates-interface/ios"
   fast_float:
@@ -2966,6 +3014,7 @@ SPEC CHECKSUMS:
   boost: 2a9d6e1d9873337543f08d9dbc007b288f4e113b
   BVLinearGradient: 880f91a7854faff2df62518f0281afb1c60d49a3
   DoubleConversion: e85e4faac763226bfd1cc4c6a98d8355149b27a5
+  EASClient: 6fcbaa6430883fd0fbda39928cd994d4116bfd50
   EXConstants: ceb37cba5719d97c5262d7618cd47280a0033646
   EXJSONUtils: d59bf6b18639752631a81818559b2675a46f99e2
   EXManifests: 4c2c92154197231d68ac1229056a089175f590e3
@@ -2995,6 +3044,7 @@ SPEC CHECKSUMS:
   ExpoModulesWorkletsAdapter: 4c5c41f252431ed2a70ef65332a362ea9d60c0a9
   ExpoNotifications: 3f2bfbfe8bfa893dbd5895d4f801732f60b955a4
   ExpoPrint: 52b1fd12a8a8e4fe22ebd9c7bdf2523cf6e1c671
+  ExpoQuickActions: a8b0089981f2719db4e8e2196a110b749cfe6c90
   ExpoRouter: 7f104e80d4ea753a1fec789c26b549bfa499beca
   ExpoSecureStore: 6cbcde08ea3453cb014ee87d3a22c2ca77440e71
   ExpoSharing: 71322b21192c3b9e8683672bd8fd0b3e1f057809
@@ -3002,6 +3052,8 @@ SPEC CHECKSUMS:
   ExpoStatusBar: b1b7248ae517288dae338fb111f1b5086158dad3
   ExpoSystemUI: e6dd3e396d64cbeeffb7a702ba9fce1d4eb763ea
   ExpoWebBrowser: 09a78745bd66e2c901b12f009cc9c0af8fb292cc
+  EXStructuredHeaders: d38b81fb2ff838c15bf28135deb247e76293d2b9
+  EXUpdates: ea7ff192524a308f0752e681822a8e1719c138f2
   EXUpdatesInterface: c917c2087e6a9c0bf4d701fc073f2279efc79fd9
   fast_float: 908e5ee35999f3d91af4b962ac951acac591866c
   FBLazyVector: 8fb67f54a7f44e7b58e619766fecab61826aae48
@@ -3016,6 +3068,7 @@ SPEC CHECKSUMS:
   RCTSwiftUI: 17aac1b2ee570a588c163462ede2daf0bbbb6a3b
   RCTSwiftUIWrapper: 8da10d9129487c0ca2d284909a7a1d1482888f30
   RCTTypeSafety: b7db71768dc654cda920fe44a78119ba0f1cdd37
+  ReachabilitySwift: 32793e867593cfc1177f5d16491e3a197d2fccda
   React: 688ddd5d52db057ccf2f8151f951da6eb7314325
   React-bridging: 5e23c6221d988770a95217323423632601e962e8
   React-callinvoker: fe6e4c69f7b07c52b61b912222831c1c28ae8c9e

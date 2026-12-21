@@ -1,0 +1,5 @@
+# Empreinte native des mises à jour OTA (runtimeVersion « fingerprint ») :
+# fichiers générés localement par Xcode et ignorés par git. Ils n'existent pas
+# dans les builds faits depuis le dépôt (EAS) : sans cette exclusion, l'empreinte
+# calculée par « eas update » sur ce poste ne correspondrait pas au build.
+ios/*.xcodeproj/project.xcworkspace/**
