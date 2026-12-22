@@ -185,17 +185,13 @@ const CreateCompany = () => {
 				legal_representative_lastname: legalLastname.trim(),
 				legal_representative_firstname: legalFirstname.trim(),
 				...(legalForm && { legal_form: legalForm }),
+				// Seules colonnes d'adresse de `companies` (comme updatecompany) :
+				// département, région ou coordonnées feraient échouer la création.
 				...(addrSelected && {
 					street: addrSelected.street,
 					address_complement: complement.trim() || null,
-					city: addrSelected.city,
 					postcode: addrSelected.postcode,
-					department: addrSelected.department,
-					department_code: addrSelected.department_code,
-					region: addrSelected.region,
-					region_code: addrSelected.region_code,
-					latitude: addrSelected.latitude,
-					longitude: addrSelected.longitude,
+					city: addrSelected.city,
 				}),
 			};
 
