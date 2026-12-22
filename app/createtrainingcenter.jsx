@@ -148,6 +148,11 @@ export default function CreateTrainingCenter() {
 				console.warn("Notification admin non envoyée :", e);
 			}
 
+			// Email de bienvenue (non bloquant) : le centre est lu côté serveur via la session
+			supabase.functions
+				.invoke("send-center-welcome-email")
+				.catch((e) => console.warn("Email de bienvenue non envoyé :", e));
+
 			await refreshUser();
 			toast.success("Centre créé", {
 				description: "Ajoutez maintenant vos documents légaux.",
