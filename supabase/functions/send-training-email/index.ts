@@ -8,6 +8,8 @@
  *      → email au destinataire pour les décisions de vérification, les
  *        expirations, les rappels, les réservations et les relances des
  *        dossiers d'inscription incomplets (types ci-dessous) ;
+ *      + « training_center_created » (notification de l'admin à la création
+ *        d'un centre) → email de bienvenue au centre lui-même ;
  *   2. table public.trainer_invitations, événement INSERT
  *      → email d'invitation à l'adresse invitée, même sans compte WeSafe.
  *
@@ -28,6 +30,7 @@ import {
 	paragraph,
 	renderEmail,
 } from "../_shared/email.ts";
+import { centerWelcomeEmail } from "../_shared/center-welcome-email.ts";
 import { onboardingReminderEmail } from "../_shared/onboarding-email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
@@ -91,8 +94,36 @@ const sendEmail = async (to: string, subject: string, html: string) => {
 
 const emailsDisabled = (userId: string) => sharedEmailsDisabled(supabase, userId);
 
+/**
+ * Email de bienvenue d'un centre, à partir de la notification envoyée à
+ * l'admin à sa création (app et site, toutes versions). Tout est relu en
+ * base : la notification, puis un centre créé il y a moins d'une heure dont
+ * l'id est l'auteur de la notification. L'email part à l'adresse du compte.
+ */
+const handleCenterWelcome = async (record: Record<string, unknown>) => {
+	const { data: stored } = await supabase
+		.from("notifications")
+		.select("type, actor_id")
+		.eq("id", record.id)
+		.maybeSingle();
+	if (stored?.type !== "training_center_created" || !stored.actor_id) return "unknown";
+	const { data: center } = await supabase
+		.from("training_centers")
+		.select("name")
+		.eq("id", stored.actor_id)
+		.gte("created_at", new Date(Date.now() - 60 * 60 * 1000).toISOString())
+		.maybeSingle();
+	if (!center) return "no-recent-center";
+	const { data, error } = await supabase.auth.admin.getUserById(String(stored.actor_id));
+	if (error || !data?.user?.email) return "no-email";
+	const { subject, html } = centerWelcomeEmail(String(center.name));
+	await sendEmail(data.user.email, subject, html);
+	return "sent";
+};
+
 /** Email d'une notification de vérification / expiration. */
 const handleNotification = async (record: Record<string, unknown>) => {
+	if (record.type === "training_center_created") return handleCenterWelcome(record);
 	if (!EMAIL_NOTIFICATION_TYPES.has(String(record.type))) return "ignored";
 	if (await emailsDisabled(String(record.recipient_id))) return "opted-out";
 	const { data, error } = await supabase.auth.admin.getUserById(

@@ -133,7 +133,8 @@ export default function CreateTrainingCenter() {
 				});
 			if (insertError) throw insertError;
 
-			// Prévenir l'admin d'un nouveau centre à vérifier (non bloquant)
+			// Prévenir l'admin d'un nouveau centre à vérifier (non bloquant).
+			// Cette notification déclenche aussi l'email de bienvenue du centre (send-training-email).
 			try {
 				await supabase.from("notifications").insert({
 					recipient_id: SUPERADMIN_ID,
@@ -147,11 +148,6 @@ export default function CreateTrainingCenter() {
 			} catch (e) {
 				console.warn("Notification admin non envoyée :", e);
 			}
-
-			// Email de bienvenue (non bloquant) : le centre est lu côté serveur via la session
-			supabase.functions
-				.invoke("send-center-welcome-email")
-				.catch((e) => console.warn("Email de bienvenue non envoyé :", e));
 
 			await refreshUser();
 			toast.success("Centre créé", {
