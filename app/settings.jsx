@@ -18,6 +18,7 @@ import AppVersionInfo from "@/components/AppVersionInfo";
 import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import {
 	GraduationCap,
+	Newspaper,
 	Bell,
 	Globe,
 	ChevronRight,
@@ -286,6 +287,8 @@ const Settings = () => {
 	const [isPublic, setIsPublic] = useState(false);
 	// null = réglage indisponible (colonne absente) : la ligne est masquée
 	const [recyclingAlerts, setRecyclingAlerts] = useState(null);
+	// null = indisponible (compte de démo, RPC absente) : la section est masquée
+	const [newsletter, setNewsletter] = useState(null);
 	const isCandidate = role === "candidat";
 	// Table qui porte les préférences selon le type de compte
 	const prefsTable =
@@ -336,6 +339,46 @@ const Settings = () => {
 	useEffect(() => {
 		loadNotifPrefs();
 	}, [loadNotifPrefs]);
+
+	// Newsletter : inscription de l'adresse du compte (RPC, table réservée aux admins)
+	useEffect(() => {
+		if (!user?.id || !accessToken) return;
+		let cancelled = false;
+		(async () => {
+			try {
+				const { createSupabaseClient } = await import("@/lib/supabase");
+				const { data, error } = await createSupabaseClient(
+					accessToken,
+				).rpc("my_newsletter_subscription");
+				if (!cancelled) setNewsletter(error || data === null ? null : !!data);
+			} catch (e) {
+				if (!cancelled) setNewsletter(null);
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [user?.id, accessToken]);
+
+	const handleNewsletterToggle = async (value) => {
+		setNewsletter(value);
+		try {
+			const { createSupabaseClient } = await import("@/lib/supabase");
+			const { error } = await createSupabaseClient(accessToken).rpc(
+				"set_newsletter_subscription",
+				{ p_subscribed: value },
+			);
+			if (error) throw error;
+			showToast(
+				value
+					? "Vous êtes inscrit à la newsletter"
+					: "Vous êtes désinscrit de la newsletter",
+			);
+		} catch (e) {
+			console.error("newsletter toggle error:", e);
+			setNewsletter(!value);
+		}
+	};
 
 	// Sauvegarder via le DataContext
 	const saveNotifPref = useCallback(
@@ -608,6 +651,34 @@ const Settings = () => {
 								value={recyclingAlerts}
 								onValueChange={handleRecyclingToggle}
 								label='Alertes de recyclage'
+							/>
+						}
+					/>
+				</FormSection>
+			)}
+
+			{/* === Newsletter (tous les comptes, hors démo) === */}
+			{newsletter !== null && (
+				<FormSection
+					palette={palette}
+					title='Newsletter'
+					footer={
+						<FieldNote palette={palette}>
+							Les actualités de WeSafe par e-mail. Désinscription
+							possible à tout moment, ici ou depuis chaque e-mail.
+						</FieldNote>
+					}>
+					<SettingRow
+						palette={palette}
+						icon={Newspaper}
+						title='Recevoir la newsletter'
+						last
+						trailing={
+							<ThemedSwitch
+								palette={palette}
+								value={newsletter}
+								onValueChange={handleNewsletterToggle}
+								label='Recevoir la newsletter'
 							/>
 						}
 					/>
