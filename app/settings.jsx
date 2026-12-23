@@ -14,6 +14,7 @@ import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 import PressableScale from "@/components/PressableScale";
 import SignOutSection from "@/components/SignOutSection";
+import AppVersionInfo from "@/components/AppVersionInfo";
 import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import {
 	GraduationCap,
@@ -476,7 +477,6 @@ const Settings = () => {
 	};
 
 	const palette = isDark ? Colors.dark : Colors.light;
-	const appVersion = Constants.expoConfig?.version;
 
 	return (
 		<ScrollView
@@ -660,17 +660,7 @@ const Settings = () => {
 				</View>
 			</View>
 
-			{appVersion ? (
-				<Text
-					style={{
-						textAlign: "center",
-						fontSize: 13,
-						lineHeight: 18,
-						color: palette.muted,
-					}}>
-					WeSafe Recruitment · Version {appVersion}
-				</Text>
-			) : null}
+			<AppVersionInfo />
 
 			{/* Confirmation de suppression du compte */}
 			<AlertDialog
