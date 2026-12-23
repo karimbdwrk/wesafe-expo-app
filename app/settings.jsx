@@ -13,6 +13,7 @@ import { Text } from "@/components/ui/text";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
 import PressableScale from "@/components/PressableScale";
+import SignOutSection from "@/components/SignOutSection";
 import { FormSection, FieldNote, PrimaryButton } from "@/components/FormKit";
 import {
 	GraduationCap,
@@ -23,7 +24,6 @@ import {
 	Trash2,
 	CheckCircle,
 	CircleHelp,
-	LogOut,
 	Moon,
 	Sun,
 	SunMoon,
@@ -42,7 +42,6 @@ import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useDataContext } from "@/context/DataContext";
 import {
-	SIGN_OUT,
 	DELETE_ACCOUNT,
 	TOGGLE_PUSH_NOTIFICATIONS,
 	TOGGLE_DARK_MODE,
@@ -218,7 +217,7 @@ const ThemeSegmented = ({ palette, isDark, onChange }) => {
 	);
 };
 
-/** Bouton d'action de compte : neutre (déconnexion) ou destructif (suppression). */
+/** Bouton d'action de compte : neutre ou destructif (suppression). */
 const AccountButton = ({
 	palette,
 	icon: IconCmp,
@@ -411,12 +410,6 @@ const Settings = () => {
 	const handleThemeToggle = (value) => {
 		trackActivity(TOGGLE_DARK_MODE, { dark: value });
 		setTheme(value ? "dark" : "light");
-	};
-
-	const handleLogout = async () => {
-		trackActivity(SIGN_OUT);
-		await signOut();
-		router.replace("/connexion");
 	};
 
 	const handleDeleteAccount = async () => {
@@ -650,13 +643,8 @@ const Settings = () => {
 			</FormSection>
 
 			{/* === Compte : déconnexion et suppression === */}
+			<SignOutSection />
 			<View style={{ gap: 12 }}>
-				<AccountButton
-					palette={palette}
-					icon={LogOut}
-					label='Se déconnecter'
-					onPress={handleLogout}
-				/>
 				<AccountButton
 					palette={palette}
 					icon={Trash2}

@@ -13,6 +13,7 @@ import Colors from "@/constants/Colors";
  *
  * accent : token de couleur de Colors (« tint », « danger », « success »…),
  * utilisé pour la pastille et le bouton de confirmation.
+ * stacked : boutons l'un sur l'autre, confirmation en haut (déconnexion).
  */
 export default function ConfirmDialog({
 	isOpen,
@@ -24,9 +25,34 @@ export default function ConfirmDialog({
 	confirmLabel,
 	cancelLabel = "Annuler",
 	onConfirm,
+	stacked = false,
 }) {
 	const { isDark } = useTheme();
 	const palette = isDark ? Colors.dark : Colors.light;
+
+	const confirmButton = (
+		<PressableScale
+			onPress={onConfirm}
+			accessibilityRole='button'
+			style={{
+				flex: stacked ? undefined : 1,
+				height: 48,
+				borderRadius: 12,
+				alignItems: "center",
+				justifyContent: "center",
+				backgroundColor: palette[accent],
+			}}>
+			<Text
+				numberOfLines={1}
+				style={{
+					fontSize: 16,
+					fontFamily: "Inter_600SemiBold",
+					color: "#FFFFFF",
+				}}>
+				{confirmLabel}
+			</Text>
+		</PressableScale>
+	);
 
 	return (
 		<Modal isOpen={isOpen} onClose={onClose}>
@@ -78,12 +104,18 @@ export default function ConfirmDialog({
 						</Text>
 					)}
 				</View>
-				<View style={{ flexDirection: "row", gap: 12, marginTop: 24 }}>
+				<View
+					style={{
+						flexDirection: stacked ? "column" : "row",
+						gap: 12,
+						marginTop: 24,
+					}}>
+					{stacked ? confirmButton : null}
 					<PressableScale
 						onPress={onClose}
 						accessibilityRole='button'
 						style={{
-							flex: 1,
+							flex: stacked ? undefined : 1,
 							height: 48,
 							borderRadius: 12,
 							alignItems: "center",
@@ -99,27 +131,7 @@ export default function ConfirmDialog({
 							{cancelLabel}
 						</Text>
 					</PressableScale>
-					<PressableScale
-						onPress={onConfirm}
-						accessibilityRole='button'
-						style={{
-							flex: 1,
-							height: 48,
-							borderRadius: 12,
-							alignItems: "center",
-							justifyContent: "center",
-							backgroundColor: palette[accent],
-						}}>
-						<Text
-							numberOfLines={1}
-							style={{
-								fontSize: 16,
-								fontFamily: "Inter_600SemiBold",
-								color: "#FFFFFF",
-							}}>
-							{confirmLabel}
-						</Text>
-					</PressableScale>
+					{stacked ? null : confirmButton}
 				</View>
 			</ModalContent>
 		</Modal>

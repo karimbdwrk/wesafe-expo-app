@@ -12,7 +12,6 @@ import {
 	FileText,
 	Mail,
 	Lock,
-	LogOut,
 	MessagesSquare,
 	Pencil,
 	Settings,
@@ -33,6 +32,7 @@ import {
 	countVerifiedCenterDocuments,
 } from "@/constants/trainingRequirements";
 import { centerHasMessaging, getCenterPlan } from "@/constants/centerPlans";
+import SignOutSection from "@/components/SignOutSection";
 import SupportChatSheet, {
 	fetchSupportUnread,
 } from "@/components/SupportChatSheet";
@@ -89,7 +89,6 @@ export default function TrainingCenterSpace() {
 	const insets = useSafeAreaInsets();
 	const {
 		userTrainingCenter: center,
-		signOut,
 		refreshUser,
 		user,
 		accessToken,
@@ -144,20 +143,6 @@ export default function TrainingCenterSpace() {
 	]
 		.filter(Boolean)
 		.join(", ");
-
-	const confirmSignOut = () =>
-		Alert.alert(
-			"Se déconnecter ?",
-			"Vous pourrez vous reconnecter à tout moment.",
-			[
-				{ text: "Annuler", style: "cancel" },
-				{
-					text: "Se déconnecter",
-					style: "destructive",
-					onPress: signOut,
-				},
-			],
-		);
 
 	return (
 		<ScrollView
@@ -351,17 +336,7 @@ export default function TrainingCenterSpace() {
 				/>
 			</FormSection>
 
-			<FormSection palette={palette}>
-				<ChoiceRow
-					palette={palette}
-					icon={LogOut}
-					tone='danger'
-					title='Se déconnecter'
-					trailing={null}
-					onPress={confirmSignOut}
-					last
-				/>
-			</FormSection>
+			<SignOutSection />
 			<SupportChatSheet
 				palette={palette}
 				isOpen={supportOpen}

@@ -1,5 +1,5 @@
 import React from "react";
-import { Image, TouchableOpacity } from "react-native";
+import { Image, ScrollView, TouchableOpacity, View } from "react-native";
 import { useRouter } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 
@@ -11,17 +11,16 @@ import { HStack } from "@/components/ui/hstack";
 import { Icon } from "@/components/ui/icon";
 import { Text } from "@/components/ui/text";
 import { VStack } from "@/components/ui/vstack";
-import { Briefcase, GraduationCap, User, LogOut } from "lucide-react-native";
+import { Briefcase, GraduationCap, User } from "lucide-react-native";
 
-import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import LogoTitle from "@/assets/icons/Logo";
 import LogoName from "@/components/LogoName";
 import Colors from "@/constants/Colors";
+import SignOutSection from "@/components/SignOutSection";
 
 const FinalizeRegistrationScreen = () => {
 	const router = useRouter();
-	const { signOut } = useAuth();
 	const { isDark } = useTheme();
 
 	return (
@@ -32,40 +31,13 @@ const FinalizeRegistrationScreen = () => {
 					? Colors.dark.background
 					: Colors.light.background,
 			}}>
-			<VStack
-				style={{ flex: 1, paddingHorizontal: 24, paddingBottom: 32 }}>
-				{/* Logout button */}
-				<TouchableOpacity
-					onPress={signOut}
-					activeOpacity={0.7}
-					style={{
-						paddingTop: 12,
-						paddingBottom: 8,
-						alignSelf: "flex-end",
-					}}>
-					<HStack space='xs' style={{ alignItems: "center" }}>
-						<Icon
-							as={LogOut}
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.danger
-									: Colors.light.danger,
-							}}
-						/>
-						<Text
-							size='sm'
-							style={{
-								color: isDark
-									? Colors.dark.danger
-									: Colors.light.danger,
-								fontWeight: "600",
-							}}>
-							Déconnexion
-						</Text>
-					</HStack>
-				</TouchableOpacity>
-
+			<ScrollView
+				contentContainerStyle={{
+					flexGrow: 1,
+					paddingHorizontal: 24,
+					paddingTop: 12,
+					paddingBottom: 32,
+				}}>
 				{/* Logo + header */}
 				<VStack
 					style={{
@@ -298,7 +270,11 @@ const FinalizeRegistrationScreen = () => {
 						</Card>
 					</TouchableOpacity>
 				</VStack>
-			</VStack>
+
+				<View style={{ marginTop: 32 }}>
+					<SignOutSection />
+				</View>
+			</ScrollView>
 		</SafeAreaView>
 	);
 };

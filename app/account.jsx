@@ -34,13 +34,9 @@ import {
 import SvgQRCode from "react-native-qrcode-svg";
 
 import { Text } from "@/components/ui/text";
-import {
-	AlertDialog,
-	AlertDialogBackdrop,
-	AlertDialogContent,
-} from "@/components/ui/alert-dialog";
 import AvatarUploader from "@/components/AvatarUploader";
 import PressableScale from "@/components/PressableScale";
+import SignOutSection from "@/components/SignOutSection";
 import { Skeleton } from "@/components/HomeSection";
 import {
 	BookmarkCheck,
@@ -91,7 +87,6 @@ import {
 } from "@/constants/trainingRequirements";
 import {
 	OPEN_SUPPORT_CHAT,
-	SIGN_OUT,
 	OPEN_QR_MODAL,
 } from "@/utils/activityEvents";
 
@@ -477,7 +472,7 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 };
 
 const AccountScreen = () => {
-	const { user, signOut, accessToken, isTrainer, userTrainer } = useAuth();
+	const { user, accessToken, isTrainer, userTrainer } = useAuth();
 	const { getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 
@@ -501,7 +496,6 @@ const AccountScreen = () => {
 	const [loading, setLoading] = useState(true);
 	const [profile, setProfile] = useState(null);
 	const [showQRModal, setShowQRModal] = useState(false);
-	const [showLogoutDialog, setShowLogoutDialog] = useState(false);
 	const [notifCount, setNotifCount] = useState(0);
 	const [showSupportSheet, setShowSupportSheet] = useState(false);
 	const [supportConvId, setSupportConvId] = useState(null);
@@ -1680,126 +1674,10 @@ const AccountScreen = () => {
 							</View>
 
 							{/* === Déconnexion === */}
-							{/* Ligne groupée façon Réglages iOS : libellé rouge centré.
-							    Mise en page sur des View (le style en fonction du
-							    Pressable ne sert qu'au surlignage). */}
-							<View style={groupCard(palette)}>
-								<Pressable
-									onPress={() => setShowLogoutDialog(true)}
-									accessibilityRole='button'
-									accessibilityHint='Demande une confirmation'
-									style={({ pressed }) => ({
-										backgroundColor: pressed
-											? palette.muted20
-											: "transparent",
-									})}>
-									<View
-										style={{
-											minHeight: 52,
-											paddingHorizontal: 16,
-											alignItems: "center",
-											justifyContent: "center",
-										}}>
-										<Text
-											style={{
-												fontSize: 17,
-												lineHeight: 22,
-												fontFamily: "Inter_500Medium",
-												color: palette.danger,
-											}}>
-											Se déconnecter
-										</Text>
-									</View>
-								</Pressable>
-							</View>
+							<SignOutSection />
 						</Reanimated.View>
 					)}
 				</ScrollView>
-
-				{/* Confirmation de déconnexion */}
-				<AlertDialog
-					isOpen={showLogoutDialog}
-					onClose={() => setShowLogoutDialog(false)}>
-					<AlertDialogBackdrop />
-					<AlertDialogContent
-						style={{
-							backgroundColor: palette.cardBackground,
-							borderRadius: 20,
-							borderWidth: 1,
-							borderColor: palette.border,
-							padding: 24,
-						}}>
-						<View style={{ alignItems: "center", gap: 8 }}>
-							<Text
-								style={{
-									fontSize: 20,
-									lineHeight: 24,
-									letterSpacing: -0.2,
-									fontFamily: "Inter_600SemiBold",
-									color: palette.text,
-									textAlign: "center",
-								}}>
-								Se déconnecter ?
-							</Text>
-							<Text
-								style={{
-									fontSize: 15,
-									lineHeight: 21,
-									color: palette.muted,
-									textAlign: "center",
-								}}>
-								Vous devrez saisir à nouveau vos identifiants pour accéder à
-								votre compte.
-							</Text>
-						</View>
-						<View style={{ flexDirection: "row", gap: 12, marginTop: 24 }}>
-							<PressableScale
-								onPress={() => setShowLogoutDialog(false)}
-								accessibilityRole='button'
-								style={{
-									flex: 1,
-									height: 48,
-									borderRadius: 12,
-									alignItems: "center",
-									justifyContent: "center",
-									backgroundColor: palette.muted20,
-								}}>
-								<Text
-									style={{
-										fontSize: 16,
-										fontFamily: "Inter_600SemiBold",
-										color: palette.text,
-									}}>
-									Annuler
-								</Text>
-							</PressableScale>
-							<PressableScale
-								onPress={() => {
-									setShowLogoutDialog(false);
-									trackActivity(SIGN_OUT);
-									signOut();
-								}}
-								accessibilityRole='button'
-								style={{
-									flex: 1,
-									height: 48,
-									borderRadius: 12,
-									alignItems: "center",
-									justifyContent: "center",
-									backgroundColor: palette.danger,
-								}}>
-								<Text
-									style={{
-										fontSize: 16,
-										fontFamily: "Inter_600SemiBold",
-										color: "#FFFFFF",
-									}}>
-									Se déconnecter
-								</Text>
-							</PressableScale>
-						</View>
-					</AlertDialogContent>
-				</AlertDialog>
 			</View>
 
 			{/* Feuille de messagerie support */}
