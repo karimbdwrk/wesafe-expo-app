@@ -2,7 +2,7 @@
 
 App mobile de recrutement pour le secteur de la **sécurité privée** (agents de sécurité, SSIAP, cynophiles, etc.). Elle met en relation des **candidats** et des **entreprises (pros)**, de la publication d'offre jusqu'à la signature électronique du contrat.
 
-- Nom store : « WeSafe Recruitment » — version `app.json` 2.1.4
+- Nom store : « WeSafe Recruitment » — version `app.json` 2.1.5
 - iOS `com.aizensecu.wesafeapp`, Android `com.aizensecu.wesafe`, EAS owner `wesafe`, slug `wesafeapp`
 - Langue de l'UI, du code commenté et des commits : **français**
 
