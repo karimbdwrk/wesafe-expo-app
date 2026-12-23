@@ -40,7 +40,11 @@ serve(async (req) => {
 		});
 
 		const accountType =
-			role === "pro" ? "compte professionnel" : "compte candidat";
+			role === "pro"
+				? "compte professionnel"
+				: role === "center"
+					? "compte de centre de formation"
+					: "compte candidat";
 
 		const html = renderEmail({
 			preheader: `Suppression définitive prévue le ${formattedDate}`,
