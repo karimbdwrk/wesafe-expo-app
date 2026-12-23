@@ -15,12 +15,14 @@
  *      contact désinscrit (lien de désinscription d'un Broadcast) ou supprimé
  *      dans Resend → la ligne est supprimée de newsletter_subscribers.
  *
- * Secrets : RESEND_API_KEY, WEBHOOK_SECRET, RESEND_WEBHOOK_SECRET (whsec_…,
+ * Secrets : RESEND_CONTACTS_API_KEY (clé Resend « Full access » : la clé
+ * d'envoi RESEND_API_KEY ne peut pas gérer les contacts), WEBHOOK_SECRET, RESEND_WEBHOOK_SECRET (whsec_…,
  * webhook Resend « contact.updated » + « contact.deleted » vers cette fonction).
  * Déploiement : supabase functions deploy sync-newsletter-contact --no-verify-jwt --workdir .
  */
 
-const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+// Clé « Full access » réservée aux contacts : RESEND_API_KEY ne sert qu'à l'envoi
+const RESEND_API_KEY = Deno.env.get("RESEND_CONTACTS_API_KEY") ?? Deno.env.get("RESEND_API_KEY") ?? "";
 const WEBHOOK_SECRET = Deno.env.get("WEBHOOK_SECRET") ?? "";
 const RESEND_WEBHOOK_SECRET = Deno.env.get("RESEND_WEBHOOK_SECRET") ?? "";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
