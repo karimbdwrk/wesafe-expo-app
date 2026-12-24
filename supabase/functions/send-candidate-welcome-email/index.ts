@@ -26,6 +26,7 @@ function buildHtml(firstName: string): string {
         "Ajoutez votre pièce d'identité (CNI ou passeport)",
         "Ajoutez votre justificatif de sécurité sociale",
         "Ajoutez votre carte professionnelle CNAPS, vos diplômes et certifications",
+        "Créez votre signature manuscrite dans l'app WeSafe (Mon compte, puis Signature) : elle sert à signer vos contrats",
       ]),
       button("Compléter mon profil", goLink("profil")),
     ],
