@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { AppState, Pressable, View } from "react-native";
-import Animated, { FadeInUp, FadeOutUp } from "react-native-reanimated";
+import Animated, { Easing, FadeInUp, FadeOutUp } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Updates from "expo-updates";
 import { RefreshCw, X } from "lucide-react-native";
@@ -49,8 +49,9 @@ export default function UpdateBanner() {
 
 	return (
 		<Animated.View
-			entering={FadeInUp.springify().damping(18)}
-			exiting={FadeOutUp.duration(180)}
+			// Entrée sobre, sans rebond (ease-out)
+			entering={FadeInUp.duration(280).easing(Easing.out(Easing.cubic))}
+			exiting={FadeOutUp.duration(180).easing(Easing.in(Easing.cubic))}
 			pointerEvents='box-none'
 			style={{
 				position: "absolute",
