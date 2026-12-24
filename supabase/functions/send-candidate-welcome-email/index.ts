@@ -22,6 +22,7 @@ function buildHtml(firstName: string): string {
       callout("info", "Notre équipe vérifie chaque profil avant qu'il puisse postuler. C'est ce qui rassure les recruteurs et accélère votre embauche.", "Votre profil est en cours de validation"),
       heading("Pour accélérer la validation"),
       steps([
+        "Ajoutez une photo de profil : c'est la première chose que voient les recruteurs",
         "Ajoutez votre pièce d'identité (CNI ou passeport)",
         "Ajoutez votre justificatif de sécurité sociale",
         "Ajoutez votre carte professionnelle CNAPS, vos diplômes et certifications",
