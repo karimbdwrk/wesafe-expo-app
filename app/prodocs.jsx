@@ -48,6 +48,7 @@ import {
 	Sprout,
 	X,
 	Car,
+	RotateCw,
 } from "lucide-react-native";
 
 import KeyboardAwareScrollView, {
@@ -98,6 +99,12 @@ import {
 	ssiapExpiry,
 	ssiapPhase,
 } from "@/utils/ssiap";
+import {
+	isSstCertification,
+	sstAdvice,
+	sstExpiry,
+	sstNeedsMac,
+} from "@/utils/sst";
 import DocumentViewer, {
 	isPdfUrl,
 	openDocument,
@@ -322,11 +329,53 @@ const AcronymBadge = ({ palette, children, tone = "tint", muted }) => (
 	</View>
 );
 
-/** SSIAP : dernière attestation et conseil (recyclage / remise à niveau) d'un diplôme. */
+/**
+ * Carte CNAPS : renouvellement à demander au CNAPS au moins 3 mois avant
+ * l'échéance ; carte expirée = plus d'exercice possible.
+ */
+const cnapsAdvice = (doc) => {
+	if (doc?._category !== "cnaps" || !doc.expires_at) return null;
+	const days = Math.ceil(
+		(new Date(doc.expires_at).getTime() - Date.now()) / (24 * 60 * 60 * 1000),
+	);
+	if (days <= 0)
+		return {
+			tone: "danger",
+			label: "Carte expirée : envoyez votre nouvelle carte",
+			detail:
+				"Vous ne pouvez plus exercer avec cette carte. Ajoutez la nouvelle dès que le CNAPS vous l'a délivrée.",
+		};
+	if (days <= 90)
+		return {
+			tone: "warning",
+			label: "Renouvellement à demander au CNAPS",
+			detail:
+				"La demande se fait au moins 3 mois avant l'échéance. Ajoutez la nouvelle carte dès réception.",
+		};
+	return null;
+};
+
+/** Statut affiché : un document vérifié ou en attente mais périmé est « Expiré ». */
+const displayStatus = (doc) =>
+	isDocExpired(doc) && doc.status !== "rejected" ? "expired" : doc.status;
+
+/** SSIAP / SST : dernière attestation (ou dernier MAC) et conseil d'un document. */
 const ssiapInfo = (doc) => {
+	if (doc?._category === "certification" && isSstCertification(doc.type)) {
+		return {
+			sst: true,
+			obtainedAt: doc.issued_at,
+			proofLabel: "Dernier MAC SST",
+			proof: doc.renewal_date ? formatDate(doc.renewal_date) : null,
+			advice: sstAdvice(doc.expires_at),
+		};
+	}
 	if (doc?._category !== "diploma" || !isSsiapDiploma(doc.type)) return null;
 	const type = renewalTypeLabel(doc.renewal_type);
 	return {
+		sst: false,
+		obtainedAt: doc.obtained_at,
+		proofLabel: "Dernière attestation",
 		proof:
 			type && doc.renewal_date
 				? `${type} du ${formatDate(doc.renewal_date)}`
@@ -344,6 +393,7 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 	const number =
 		doc._category === "cnaps" && doc.number ? `N° ···${doc.number}` : null;
 	const ssiap = ssiapInfo(doc);
+	const cnaps = cnapsAdvice(doc);
 	return (
 		<View>
 			<Pressable
@@ -355,6 +405,7 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 					number,
 					exp?.label,
 					ssiap?.advice?.label,
+					cnaps?.label,
 				]
 					.filter(Boolean)
 					.join(", ")}
@@ -415,7 +466,7 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 							<Text
 								numberOfLines={1}
 								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
-								{`Dernière attestation : ${ssiap.proof.toLowerCase()}`}
+								{`${ssiap.proofLabel} : ${ssiap.sst ? ssiap.proof : ssiap.proof.toLowerCase()}`}
 							</Text>
 						) : null}
 						{ssiap?.advice ? (
@@ -429,8 +480,19 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 								{ssiap.advice.label}
 							</Text>
 						) : null}
+						{cnaps ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									fontFamily: "Inter_600SemiBold",
+									color: palette[cnaps.tone],
+								}}>
+								{cnaps.label}
+							</Text>
+						) : null}
 					</View>
-					<DocumentStatusChip palette={palette} status={doc.status} />
+					<DocumentStatusChip palette={palette} status={displayStatus(doc)} />
 					<ChevronRight size={18} color={palette.muted} />
 				</View>
 			</Pressable>
@@ -652,6 +714,17 @@ const ProDocs = () => {
 			? ssiapExpiry(validityDate, ssiapProofOn ? ssiap.proofDate : null)
 			: null;
 	const ssiapPhaseNow = ssiapPhase(ssiapEnd);
+	// SST : validityDate = date d'obtention du certificat ; dernier MAC SST
+	// dans le même état `ssiap` (hasProof, proofDate, proofFile) — utils/sst.js
+	const isSst =
+		selectedCategory === "certification" &&
+		isSstCertification(selectedType?.code);
+	const sstNeedsProof = isSst && sstNeedsMac(validityDate);
+	const sstProofOn = sstNeedsProof && ssiap.hasProof === "yes";
+	const sstEnd =
+		isSst && validityDate
+			? sstExpiry(validityDate, sstProofOn ? ssiap.proofDate : null)
+			: null;
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [selectedDoc, setSelectedDoc] = useState(null); // document affiché en détail
 	const [isArchiving, setIsArchiving] = useState(false);
@@ -744,11 +817,11 @@ const ProDocs = () => {
 			const now = new Date().toISOString();
 			const [cnapsRes, diplomasRes, certsRes, profileRes] =
 				await Promise.all([
+					// Sans filtre d'échéance : une carte expirée reste affichée (à renouveler)
 					supabase
 						.from("user_cnaps_cards")
 						.select("*")
 						.eq("user_id", user.id)
-						.or(`expires_at.is.null,expires_at.gt.${now}`)
 						.order("created_at", { ascending: false }),
 					// Sans filtre d'échéance : un SSIAP expiré reste affiché (remise à niveau)
 					supabase
@@ -966,11 +1039,14 @@ const ProDocs = () => {
 		if (selectedCategory === "cnaps" && cnapsCardNumber.trim().length !== 7)
 			return;
 		if (uploadRenewal && !validityDate) return;
-		if (isSsiap && ssiapMissing) return;
+		if ((isSsiap || isSst) && ssiapMissing) return;
 		// Garde anti-doublon (ignorer les documents expirés). Certificat
 		// renouvelé par un MAC : accepté s'il va plus loin que l'actuel.
-		const newExpiry =
-			uploadRenewal && validityDate
+		const newExpiry = isSst
+			? sstEnd
+			: selectedCategory === "cnaps" && validityDate
+				? validityDate // nouvelle carte avant l'échéance : acceptée si elle va plus loin
+				: uploadRenewal && validityDate
 				? addYears(validityDate, selectedType.validity_years || 2)
 				: null;
 		const isDuplicate = isSsiap
@@ -1016,7 +1092,9 @@ const ProDocs = () => {
 				uploadFile(),
 				isSsiap && ssiapProofOn
 					? uploadFile(ssiap.proofFile, `_${ssiap.proofType}`)
-					: null,
+					: isSst && sstProofOn
+						? uploadFile(ssiap.proofFile, "_mac")
+						: null,
 			]);
 			// SST : la date saisie est la date d'obtention (ou du dernier MAC)
 			const expiryDate =
@@ -1063,13 +1141,25 @@ const ProDocs = () => {
 						};
 			} else {
 				tableName = "user_certifications";
-				payload = {
-					user_id: user.id,
-					type: selectedType.code,
-					expires_at: dateStr,
-					document_url: fileUrl,
-					status: "pending",
-				};
+				payload = isSst
+					? {
+							// SST : échéance = document le plus récent + 2 ans (recalculée en base)
+							user_id: user.id,
+							type: selectedType.code,
+							issued_at: toIsoDate(validityDate),
+							expires_at: toIsoDate(sstEnd),
+							renewal_date: sstProofOn ? toIsoDate(ssiap.proofDate) : null,
+							renewal_document_url: renewalUrl,
+							document_url: fileUrl,
+							status: "pending",
+						}
+					: {
+							user_id: user.id,
+							type: selectedType.code,
+							expires_at: dateStr,
+							document_url: fileUrl,
+							status: "pending",
+						};
 			}
 			const { error } = await supabase.from(tableName).insert(payload);
 			if (error) throw error;
@@ -1351,9 +1441,101 @@ const ProDocs = () => {
 		setStep(type ? "upload" : category ? "type" : "category");
 	};
 
+	/**
+	 * Renouveler un SST déjà au dossier : le certificat reste le même, on lui
+	 * ajoute le dernier MAC SST (et la date d'obtention d'un ancien envoi qui
+	 * n'en a pas). RPC renew_my_sst (migration 20270128090000).
+	 */
+	const startRenewSst = (doc) => {
+		setSelectedDoc(doc);
+		setSelectedCategory("certification");
+		setSelectedType(CERTIFICATIONS.find((t) => t.code === "SST") || null);
+		setValidityDate(doc.issued_at ? new Date(doc.issued_at) : null);
+		setSsiap({ ...EMPTY_SSIAP, hasProof: "yes" });
+		setStep("renew");
+	};
+
+	const handleRenewSst = async () => {
+		const doc = selectedDoc;
+		if (!doc || renewMissing || isSubmitting) return;
+		setIsSubmitting(true);
+		try {
+			const hasMac = !!ssiap.proofDate;
+			const macUrl = hasMac ? await uploadFile(ssiap.proofFile, "_mac") : null;
+			const supabase = createSupabaseClient(accessToken);
+			const { error } = await supabase.rpc("renew_my_sst", {
+				p_certification_id: doc.id,
+				p_issued_at: doc.issued_at ? null : toIsoDate(validityDate),
+				p_mac_date: hasMac ? toIsoDate(ssiap.proofDate) : null,
+				p_mac_document_url: macUrl,
+			});
+			if (error) throw error;
+			await supabase.from("notifications").insert({
+				recipient_id: SUPERADMIN_ID,
+				actor_id: user.id,
+				type: "document_created",
+				title: "Nouveau document à vérifier",
+				body: hasMac
+					? "Certification — MAC SST ajouté au SST"
+					: "Certification — date du SST complétée",
+				entity_type: "certification",
+				is_read: false,
+				metadata: {
+					user_id: user.id,
+					document_type: "SST",
+					category: "certification",
+					table: "user_certifications",
+				},
+			});
+			await loadDocs();
+			setStep("list");
+			setSelectedDoc(null);
+			setSelectedCategory(null);
+			setSelectedType(null);
+			setValidityDate(null);
+			setSsiap(EMPTY_SSIAP);
+			toast.show({
+				placement: "top",
+				duration: 5000,
+				render: ({ id }) => (
+					<CustomToast
+						id={id}
+						icon={CheckCircle}
+						color={isDark ? Colors.dark.success : Colors.light.success}
+						title={hasMac ? "MAC SST envoyé !" : "Certificat complété !"}
+						description='Votre document est en cours de vérification.'
+					/>
+				),
+			});
+		} catch (e) {
+			console.error("handleRenewSst error:", e);
+			toast.show({
+				placement: "top",
+				duration: 4000,
+				render: ({ id }) => (
+					<CustomToast
+						id={id}
+						icon={AlertCircle}
+						color={isDark ? Colors.dark.danger : Colors.light.danger}
+						title="Erreur lors de l'envoi"
+						description={
+							e?.code === "P0001" ? e.message : "Veuillez réessayer."
+						}
+					/>
+				),
+			});
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
+
 	/** Remonte d'une étape (bouton retour de l'en-tête, geste, Android). */
 	const goBack = () => {
-		if (step === "detail") {
+		if (step === "renew") {
+			setStep("detail");
+			setValidityDate(null);
+			setSsiap(EMPTY_SSIAP);
+		} else if (step === "detail") {
 			setStep("list");
 			setSelectedDoc(null);
 		} else if (step === "category") {
@@ -1750,6 +1932,7 @@ const ProDocs = () => {
 		const cat = getCategoryConfig(doc._category);
 		const exp = getExpiryInfo(doc.expires_at);
 		const ssiap = ssiapInfo(doc);
+		const cnaps = cnapsAdvice(doc);
 
 		return (
 			<>
@@ -1827,18 +2010,18 @@ const ProDocs = () => {
 							<Hairline palette={palette} />
 						</View>
 					) : null}
-					{ssiap && doc.obtained_at ? (
+					{ssiap?.obtainedAt ? (
 						<InfoRow
 							palette={palette}
 							label='Obtenu le'
-							value={formatDate(doc.obtained_at)}
+							value={formatDate(ssiap.obtainedAt)}
 						/>
 					) : null}
-					{ssiap ? (
+					{ssiap && (!ssiap.sst || ssiap.obtainedAt) ? (
 						<InfoRow
 							palette={palette}
-							label='Dernière attestation'
-							value={ssiap.proof || "Aucune"}
+							label={ssiap.proofLabel}
+							value={ssiap.proof || (ssiap.sst ? "Aucun" : "Aucune")}
 						/>
 					) : null}
 					<InfoRow
@@ -1849,8 +2032,25 @@ const ProDocs = () => {
 					/>
 				</FormSection>
 
+				{/* Carte CNAPS expirée ou à renouveler sous 3 mois */}
+				{cnaps ? (
+					<FormSection palette={palette} footer={cnaps.detail}>
+						<ChoiceRow
+							palette={palette}
+							icon={AlertCircle}
+							tone={cnaps.tone}
+							title='Ajouter ma nouvelle carte'
+							subtitle={cnaps.label}
+							onPress={() =>
+								startAdd("cnaps", String(doc.type).toUpperCase())
+							}
+							last
+						/>
+					</FormSection>
+				) : null}
+
 				{/* SSIAP : recyclage ou remise à niveau selon l'échéance et les heures en poste */}
-				{ssiap?.advice ? (
+				{ssiap?.advice && !ssiap.sst ? (
 					<FormSection palette={palette} footer={ssiap.advice.detail}>
 						<ChoiceRow
 							palette={palette}
@@ -1866,7 +2066,24 @@ const ProDocs = () => {
 					</FormSection>
 				) : null}
 
-				{/* SST sans date : à renvoyer avec sa date d'obtention */}
+				{/* SST daté : ajouter le dernier MAC SST sur le même certificat */}
+				{ssiap?.sst && doc.status !== "rejected" && !isUndatedRenewal(doc) ? (
+					<FormSection
+						palette={palette}
+						footer='Votre certificat reste le même : le MAC SST prolonge sa validité de 2 ans.'>
+						<ChoiceRow
+							palette={palette}
+							icon={RotateCw}
+							tone={ssiap.advice?.tone === "danger" ? "danger" : ssiap.advice ? "warning" : "tint"}
+							title='Ajouter mon MAC SST'
+							subtitle={ssiap.advice?.label || "Renouveler mon SST"}
+							onPress={() => startRenewSst(doc)}
+							last
+						/>
+					</FormSection>
+				) : null}
+
+				{/* SST sans date : à compléter avec sa date d'obtention */}
 				{isUndatedRenewal(doc) ? (
 					<FormSection
 						palette={palette}
@@ -1875,10 +2092,12 @@ const ProDocs = () => {
 							palette={palette}
 							icon={AlertCircle}
 							tone='warning'
-							title='Renvoyer avec la date'
+							title='Compléter mon SST'
 							subtitle="Date d'obtention manquante"
 							onPress={() =>
-								startAdd("certification", String(doc.type).toUpperCase())
+								doc.status === "rejected"
+									? startAdd("certification", String(doc.type).toUpperCase())
+									: startRenewSst(doc)
 							}
 							last
 						/>
@@ -2055,7 +2274,19 @@ const ProDocs = () => {
 
 	const numberLeft = 7 - cnapsCardNumber.length;
 	const needsNumber = selectedCategory === "cnaps";
-	const ssiapMissing = !isSsiap
+	const ssiapMissing = isSst
+		? !validityDate
+			? "Indiquez la date d'obtention du certificat SST."
+			: sstNeedsProof && !ssiap.hasProof
+				? "Indiquez si vous avez suivi un MAC SST."
+				: sstProofOn && !ssiap.proofDate
+					? "Indiquez la date du MAC SST."
+					: sstProofOn && ssiap.proofDate < validityDate
+						? "Le MAC SST ne peut pas être antérieur au certificat."
+						: sstProofOn && !ssiap.proofFile
+							? "Ajoutez l'attestation du MAC SST."
+							: null
+		: !isSsiap
 		? null
 		: !validityDate
 			? "Indiquez la date d'obtention du diplôme."
@@ -2072,6 +2303,27 @@ const ProDocs = () => {
 								: ssiapPhaseNow === "soon" && !ssiap.hours
 									? "Répondez à la question sur vos heures en poste."
 									: null;
+	// Renouvellement d'un SST (étape « renew ») : MAC exigé, sauf pour un ancien
+	// envoi sans date dont le certificat a moins de 2 ans
+	const renewDoc = step === "renew" ? selectedDoc : null;
+	const renewMacRequired =
+		!!renewDoc && (!!renewDoc.issued_at || sstNeedsMac(validityDate));
+	const renewHasMac = !!ssiap.proofDate || !!ssiap.proofFile;
+	const renewMissing = !renewDoc
+		? null
+		: !validityDate
+			? "Indiquez la date d'obtention du certificat."
+			: (renewMacRequired || renewHasMac) && !ssiap.proofDate
+				? "Indiquez la date du MAC SST."
+				: ssiap.proofDate && ssiap.proofDate < validityDate
+					? "Le MAC SST ne peut pas être antérieur au certificat."
+					: ssiap.proofDate &&
+						  renewDoc.renewal_date &&
+						  toIsoDate(ssiap.proofDate) <= renewDoc.renewal_date
+						? "Ce MAC SST n'est pas plus récent que celui déjà enregistré."
+						: renewHasMac && !ssiap.proofFile
+							? "Ajoutez l'attestation du MAC SST."
+							: null;
 	const canSubmit =
 		!!docImage &&
 		!isSubmitting &&
@@ -2085,13 +2337,142 @@ const ProDocs = () => {
 		: needsNumber && numberLeft > 0
 			? `Saisissez le numéro de carte (${plural(numberLeft, "chiffre")} restant${numberLeft > 1 ? "s" : ""}).`
 			: uploadRenewal && !validityDate
-				? "Indiquez la date d'obtention ou du dernier MAC."
+				? "Indiquez la date d'obtention du certificat."
 				: null;
 	// Échéance calculée (SST) à partir de la date d'obtention
 	const computedExpiry =
 		uploadRenewal && validityDate
 			? addYears(validityDate, selectedType?.validity_years || 2)
 			: null;
+
+	/** Date et fichier de la dernière attestation (SSIAP) ou du dernier MAC (SST). */
+	const renderProofFile = (label) => {
+		const set = (patch) => setSsiap((v) => ({ ...v, ...patch }));
+		return (
+			<>
+				<FormSection palette={palette} title={label}>
+					<PickerRow
+						palette={palette}
+						label='Date'
+						value={
+							ssiap.proofDate ? formatLongDate(ssiap.proofDate) : null
+						}
+						placeholder='Obligatoire'
+						onPress={() => {
+							Keyboard.dismiss();
+							setShowProofDatePicker(true);
+						}}
+					/>
+					<Hairline palette={palette} />
+					{ssiap.proofFile?.isPdf ? (
+						<PdfPreview
+							palette={palette}
+							name={ssiap.proofFile.name}
+							onRemove={() => set({ proofFile: null })}
+						/>
+					) : (
+						<DocumentSlot
+							palette={palette}
+							label={label}
+							image={ssiap.proofFile}
+							aspectRatio={4 / 3}
+							onPick={() => {
+								Keyboard.dismiss();
+								pickFromGallery((f) => set({ proofFile: f }));
+							}}
+							onRemove={() => set({ proofFile: null })}
+						/>
+					)}
+					<Hairline palette={palette} />
+					<ChoiceRow
+						palette={palette}
+						icon={Paperclip}
+						tone='muted'
+						title='Importer un fichier'
+						subtitle='PDF ou image depuis Fichiers'
+						onPress={() => pickFromFiles((f) => set({ proofFile: f }))}
+						last
+					/>
+				</FormSection>
+				<DateTimePickerModal
+					isVisible={showProofDatePicker}
+					mode='date'
+					minimumDate={validityDate || undefined}
+					maximumDate={new Date()}
+					date={ssiap.proofDate || undefined}
+					onConfirm={(date) => {
+						set({ proofDate: date, hours: null });
+						setShowProofDatePicker(false);
+					}}
+					onCancel={() => setShowProofDatePicker(false)}
+					locale='fr_FR'
+					pickerStyleIOS={{ alignItems: "center" }}
+					isDarkModeEnabled={isDark}
+					confirmTextIOS='Valider'
+					cancelTextIOS='Annuler'
+					buttonTextColorIOS={palette.tint}
+				/>
+			</>
+		);
+	};
+
+	/** SST : dernier MAC SST (certificat de plus de 2 ans), échéance et conseil. */
+	const renderSst = () => {
+		const set = (patch) => setSsiap((v) => ({ ...v, ...patch }));
+		const advice = sstAdvice(sstEnd);
+		const expired = advice?.tone === "danger";
+		const showEnd = !sstNeedsProof || !!ssiap.hasProof;
+		return (
+			<>
+				{sstNeedsProof ? (
+					<FormSection
+						palette={palette}
+						title='Dernier MAC SST'
+						footer={
+							ssiap.hasProof === "no"
+								? "Vous pouvez continuer : l'échéance est calculée à partir de la date du certificat."
+								: "Votre certificat a plus de 2 ans : l'échéance se calcule à partir de votre dernier MAC SST (maintien et actualisation des compétences)."
+						}>
+						<RadioRow
+							palette={palette}
+							label="J'ai suivi un MAC SST"
+							selected={ssiap.hasProof === "yes"}
+							onPress={() => set({ hasProof: "yes" })}
+						/>
+						<RadioRow
+							palette={palette}
+							label="Je n'en ai pas"
+							selected={ssiap.hasProof === "no"}
+							onPress={() => set({ hasProof: "no" })}
+							last
+						/>
+					</FormSection>
+				) : null}
+
+				{sstProofOn ? renderProofFile("Attestation MAC SST") : null}
+
+				{showEnd && sstEnd ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+						<FieldNote palette={palette} tone={expired ? "danger" : undefined}>
+							{expired
+								? `Échéance dépassée depuis le ${formatLongDate(sstEnd)} (document le plus récent + 2 ans).`
+								: `Échéance : ${formatLongDate(sstEnd)} (document le plus récent + 2 ans).`}
+						</FieldNote>
+					</View>
+				) : null}
+
+				{showEnd && advice ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+						<FieldNote
+							palette={palette}
+							tone={expired ? "danger" : "warning"}>
+							{`${advice.label}. ${advice.detail}${expired ? " Vous pouvez tout de même l'enregistrer." : ""}`}
+						</FieldNote>
+					</View>
+				) : null}
+			</>
+		);
+	};
 
 	/** SSIAP : dernière attestation (diplôme de plus de 3 ans), échéance, heures en poste. */
 	const renderSsiap = () => {
@@ -2142,68 +2523,7 @@ const ProDocs = () => {
 								/>
 							))}
 						</FormSection>
-						<FormSection palette={palette} title='Attestation'>
-							<PickerRow
-								palette={palette}
-								label='Date'
-								value={
-									ssiap.proofDate ? formatLongDate(ssiap.proofDate) : null
-								}
-								placeholder='Obligatoire'
-								onPress={() => {
-									Keyboard.dismiss();
-									setShowProofDatePicker(true);
-								}}
-							/>
-							<Hairline palette={palette} />
-							{ssiap.proofFile?.isPdf ? (
-								<PdfPreview
-									palette={palette}
-									name={ssiap.proofFile.name}
-									onRemove={() => set({ proofFile: null })}
-								/>
-							) : (
-								<DocumentSlot
-									palette={palette}
-									label='Attestation'
-									image={ssiap.proofFile}
-									aspectRatio={4 / 3}
-									onPick={() => {
-										Keyboard.dismiss();
-										pickFromGallery((f) => set({ proofFile: f }));
-									}}
-									onRemove={() => set({ proofFile: null })}
-								/>
-							)}
-							<Hairline palette={palette} />
-							<ChoiceRow
-								palette={palette}
-								icon={Paperclip}
-								tone='muted'
-								title='Importer un fichier'
-								subtitle='PDF ou image depuis Fichiers'
-								onPress={() => pickFromFiles((f) => set({ proofFile: f }))}
-								last
-							/>
-						</FormSection>
-						<DateTimePickerModal
-							isVisible={showProofDatePicker}
-							mode='date'
-							minimumDate={validityDate || undefined}
-							maximumDate={new Date()}
-							date={ssiap.proofDate || undefined}
-							onConfirm={(date) => {
-								set({ proofDate: date, hours: null });
-								setShowProofDatePicker(false);
-							}}
-							onCancel={() => setShowProofDatePicker(false)}
-							locale='fr_FR'
-							pickerStyleIOS={{ alignItems: "center" }}
-							isDarkModeEnabled={isDark}
-							confirmTextIOS='Valider'
-							cancelTextIOS='Annuler'
-							buttonTextColorIOS={palette.tint}
-						/>
+						{renderProofFile("Attestation")}
 					</>
 				) : null}
 
@@ -2243,6 +2563,141 @@ const ProDocs = () => {
 						</FieldNote>
 					</View>
 				) : null}
+			</>
+		);
+	};
+
+	/** SST déjà au dossier : le certificat, puis le MAC SST à ajouter en dessous. */
+	const renderRenew = () => {
+		const doc = selectedDoc;
+		if (!doc) return null;
+		const latestMac =
+			ssiap.proofDate &&
+			(!doc.renewal_date || toIsoDate(ssiap.proofDate) > doc.renewal_date)
+				? ssiap.proofDate
+				: doc.renewal_date;
+		const end = validityDate ? sstExpiry(validityDate, latestMac || null) : null;
+		const advice = sstAdvice(end);
+		const expired = advice?.tone === "danger";
+		const docExpired = isDocExpired(doc);
+		return (
+			<>
+				<FormSection palette={palette} title='Certificat SST'>
+					<View
+						style={{
+							flexDirection: "row",
+							alignItems: "center",
+							gap: 12,
+							padding: 16,
+						}}>
+						<AcronymBadge palette={palette} tone='warning'>
+							SST
+						</AcronymBadge>
+						<Text
+							style={{
+								flex: 1,
+								fontSize: 17,
+								lineHeight: 22,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
+							}}>
+							Sauveteur Secouriste du Travail
+						</Text>
+					</View>
+					<Hairline palette={palette} />
+					{doc.issued_at ? (
+						<InfoRow
+							palette={palette}
+							label='Obtenu le'
+							value={formatDate(doc.issued_at)}
+						/>
+					) : (
+						<>
+							<PickerRow
+								palette={palette}
+								label="Date d'obtention"
+								value={validityDate ? formatLongDate(validityDate) : null}
+								placeholder='Obligatoire'
+								onPress={() => setShowDatePicker(true)}
+							/>
+							<Hairline palette={palette} />
+						</>
+					)}
+					{doc.renewal_date ? (
+						<InfoRow
+							palette={palette}
+							label='Dernier MAC SST'
+							value={formatDate(doc.renewal_date)}
+						/>
+					) : null}
+					{doc.expires_at ? (
+						<InfoRow
+							palette={palette}
+							label={docExpired ? "Expiré le" : "Expire le"}
+							value={formatDate(doc.expires_at)}
+						/>
+					) : null}
+					{doc.document_url ? (
+						<ChoiceRow
+							palette={palette}
+							icon={isPdfUrl(doc.document_url) ? FileText : Paperclip}
+							title='Voir le certificat'
+							subtitle={isPdfUrl(doc.document_url) ? "Document PDF" : "Photo"}
+							trailing={
+								openingFile ? (
+									<ActivityIndicator size='small' color={palette.muted} />
+								) : undefined
+							}
+							onPress={() => openSentFile(doc)}
+							last
+						/>
+					) : null}
+				</FormSection>
+
+				{renderProofFile(
+					renewMacRequired ? "Ajouter le MAC SST" : "Ajouter le MAC SST (facultatif)",
+				)}
+
+				{end ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+						<FieldNote palette={palette} tone={expired ? "danger" : undefined}>
+							{expired
+								? `Échéance dépassée depuis le ${formatLongDate(end)} (document le plus récent + 2 ans).`
+								: `Nouvelle échéance : ${formatLongDate(end)} (document le plus récent + 2 ans).`}
+						</FieldNote>
+					</View>
+				) : null}
+				{advice ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+						<FieldNote palette={palette} tone={expired ? "danger" : "warning"}>
+							{`${advice.label}. ${advice.detail}`}
+						</FieldNote>
+					</View>
+				) : null}
+
+				<DocumentViewer
+					url={viewerUrl}
+					title='SST'
+					visible={!!viewerUrl}
+					onClose={() => setViewerUrl(null)}
+				/>
+				<DateTimePickerModal
+					isVisible={showDatePicker}
+					mode='date'
+					maximumDate={new Date()}
+					date={validityDate || undefined}
+					onConfirm={(date) => {
+						setValidityDate(date);
+						setShowDatePicker(false);
+					}}
+					onCancel={() => setShowDatePicker(false)}
+					locale='fr_FR'
+					pickerStyleIOS={{ alignItems: "center" }}
+					isDarkModeEnabled={isDark}
+					confirmTextIOS='Valider'
+					cancelTextIOS='Annuler'
+					buttonTextColorIOS={palette.tint}
+				/>
 			</>
 		);
 	};
@@ -2347,7 +2802,7 @@ const ProDocs = () => {
 					</FormSection>
 				) : null}
 
-				{computedExpiry || uploadRenewal ? (
+				{(computedExpiry || uploadRenewal) && !isSst ? (
 					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
 				{computedExpiry ? (
 					<FieldNote
@@ -2365,6 +2820,23 @@ const ProDocs = () => {
 				) : null}
 					</View>
 				) : null}
+
+				{/* Carte CNAPS à renouveler sous 3 mois (ou expirée) : signalé dès la saisie */}
+				{selectedCategory === "cnaps" && validityDate
+					? (() => {
+							const advice = cnapsAdvice({
+								_category: "cnaps",
+								expires_at: toIsoDate(validityDate),
+							});
+							return advice ? (
+								<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+									<FieldNote palette={palette} tone={advice.tone}>
+										{`${advice.label}. ${advice.detail}`}
+									</FieldNote>
+								</View>
+							) : null;
+						})()
+					: null}
 
 				{validityDate && !uploadRenewal && !isSsiap ? (
 					<Pressable
@@ -2390,7 +2862,13 @@ const ProDocs = () => {
 
 				<FormSection
 					palette={palette}
-					title={selectedCategory === "diploma" ? "Diplôme" : "Fichier"}
+					title={
+						selectedCategory === "diploma"
+							? "Diplôme"
+							: isSst
+								? "Certificat SST"
+								: "Fichier"
+					}
 					footer='Photo nette, document entier et lisible. Les PDF sont acceptés.'>
 					{docImage?.isPdf ? (
 						<PdfPreview
@@ -2428,8 +2906,9 @@ const ProDocs = () => {
 					/>
 				</FormSection>
 
-				{/* SSIAP : attestation, échéance et heures après le diplôme */}
+				{/* SSIAP : attestation, échéance et heures après le diplôme ; SST : dernier MAC */}
 				{isSsiap && validityDate ? renderSsiap() : null}
+				{isSst && validityDate ? renderSst() : null}
 
 				<DateTimePickerModal
 					isVisible={showDatePicker}
@@ -2439,7 +2918,7 @@ const ProDocs = () => {
 					date={validityDate || undefined}
 					onConfirm={(date) => {
 						setValidityDate(date);
-						if (isSsiap) setSsiap((v) => ({ ...v, hours: null }));
+						if (isSsiap || isSst) setSsiap((v) => ({ ...v, hours: null }));
 						setShowDatePicker(false);
 					}}
 					onCancel={() => setShowDatePicker(false)}
@@ -2509,10 +2988,21 @@ const ProDocs = () => {
 						{step === "category" && renderCategory()}
 						{step === "type" && renderType()}
 						{step === "upload" && renderUpload()}
+						{step === "renew" && renderRenew()}
 					</StepBody>
 					</Pressable>
 				</KeyboardAwareScrollView>
 
+				{step === "renew" ? (
+					<BottomActionBar
+						palette={palette}
+						note={renewMissing}
+						label={isSubmitting ? "Envoi en cours…" : "Envoyer pour vérification"}
+						onPress={handleRenewSst}
+						disabled={!!renewMissing || isSubmitting}
+						loading={isSubmitting}
+					/>
+				) : null}
 				{step === "upload" ? (
 					<BottomActionBar
 						palette={palette}
