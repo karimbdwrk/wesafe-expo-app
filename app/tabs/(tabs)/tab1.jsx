@@ -875,14 +875,14 @@ export default function Tab1() {
 						: profileMissing.length > 0
 							? {
 									icon: ClipboardList,
-									accent: "tint",
+									accent: "warning",
 									title: "Complétez votre profil",
 									message: `Il manque encore ${profileMissing.length} élément${profileMissing.length > 1 ? "s" : ""} avant la vérification de votre profil : ${profileMissing.map((i) => i.label.toLowerCase()).join(", ")}.`,
 									cta: "Compléter mon profil",
 								}
 							: {
 									icon: Clock,
-									accent: "warning",
+									accent: "info",
 									title: "Profil en cours de vérification",
 									message:
 										"Vous serez notifié dès que votre profil sera validé (24–48h).",
@@ -1117,17 +1117,18 @@ export default function Tab1() {
 													height: 36,
 													paddingHorizontal: 14,
 													borderRadius: 18,
-													backgroundColor: palette.tint,
+													backgroundColor: palette[statusBanner.accent],
 												}}>
+												{/* Texte foncé : le blanc est peu lisible sur l'orange */}
 												<Text
 													style={{
 														fontSize: 15,
 														fontFamily: "Inter_600SemiBold",
-														color: "#FFFFFF",
+														color: "#1C1917",
 													}}>
 													{statusBanner.cta}
 												</Text>
-												<ChevronRight size={16} color='#FFFFFF' />
+												<ChevronRight size={16} color='#1C1917' />
 											</PressableScale>
 										) : null}
 									</View>
