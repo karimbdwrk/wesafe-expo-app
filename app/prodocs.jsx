@@ -61,6 +61,7 @@ import {
 	Hairline,
 	PickerRow,
 	PrimaryButton,
+	RadioRow,
 	RowInput,
 	SheetHeader,
 } from "@/components/FormKit";
@@ -86,6 +87,16 @@ import { CERTIFICATIONS as CERTIFICATIONS_CONST } from "@/constants/certificatio
 import { CATEGORY } from "@/constants/categories";
 import { getJobDocumentGaps, getSuggestedJobs } from "@/utils/jobDocuments";
 import { getSignedStorageUrl } from "@/utils/signedStorageUrl";
+import {
+	isSsiapDiploma,
+	needsRenewalProof,
+	SSIAP_HOURS_OPTIONS,
+	SSIAP_HOURS_QUESTION,
+	SSIAP_RENEWAL_TYPES,
+	ssiapAdvice,
+	ssiapExpiry,
+	ssiapPhase,
+} from "@/utils/ssiap";
 import DocumentViewer, {
 	isPdfUrl,
 	openDocument,
@@ -257,6 +268,21 @@ const isDocExpired = (d) =>
 /** SST enregistré sans date (avant que la date d'obtention soit obligatoire). */
 const isUndatedRenewal = (d) =>
 	!!d && !d.expires_at && !!getRenewal(d._category, d.type);
+
+/** Date locale au format AAAA-MM-JJ (toISOString décalerait d'un jour en France). */
+const toIsoDate = (d) =>
+	d
+		? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
+		: null;
+
+/** SSIAP : dernière attestation en cours de saisie. */
+const EMPTY_SSIAP = {
+	hasProof: null,
+	proofType: null,
+	proofDate: null,
+	proofFile: null,
+	hours: null,
+};
 
 /** Date + n années (échéance d'un SST depuis sa date d'obtention). */
 const addYears = (date, years) => {
@@ -580,6 +606,18 @@ const ProDocs = () => {
 	// SST : date d'obtention (ou du dernier MAC) au lieu de la fin de validité
 	const [validityDate, setValidityDate] = useState(null);
 	const [showDatePicker, setShowDatePicker] = useState(false);
+	// SSIAP 1/2/3 : validityDate = date d'obtention ; attestation, heures en poste (utils/ssiap.js)
+	const [ssiap, setSsiap] = useState(EMPTY_SSIAP);
+	const [showProofDatePicker, setShowProofDatePicker] = useState(false);
+	const isSsiap =
+		selectedCategory === "diploma" && isSsiapDiploma(selectedType?.code);
+	const ssiapNeedsProof = isSsiap && needsRenewalProof(validityDate);
+	const ssiapProofOn = ssiapNeedsProof && ssiap.hasProof === "yes";
+	const ssiapEnd =
+		isSsiap && validityDate
+			? ssiapExpiry(validityDate, ssiapProofOn ? ssiap.proofDate : null)
+			: null;
+	const ssiapPhaseNow = ssiapPhase(ssiapEnd);
 	const [isSubmitting, setIsSubmitting] = useState(false);
 	const [selectedDoc, setSelectedDoc] = useState(null); // document affiché en détail
 	const [isArchiving, setIsArchiving] = useState(false);
@@ -773,7 +811,7 @@ const ProDocs = () => {
 	}, [proDocImage]);
 
 	/* --- image picker --- */
-	const pickFromGallery = async () => {
+	const pickFromGallery = async (setFile = setDocImage) => {
 		const { status } =
 			await ImagePicker.requestMediaLibraryPermissionsAsync();
 		if (status !== "granted") return;
@@ -781,11 +819,11 @@ const ProDocs = () => {
 			mediaTypes: ["images"],
 			quality: 0.8,
 		});
-		if (!result.canceled) setDocImage(result.assets[0]);
+		if (!result.canceled) setFile(result.assets[0]);
 	};
 
 	/* --- file picker --- */
-	const pickFromFiles = async () => {
+	const pickFromFiles = async (setFile = setDocImage) => {
 		try {
 			const result = await DocumentPicker.getDocumentAsync({
 				type: ["image/*", "application/pdf"],
@@ -793,7 +831,7 @@ const ProDocs = () => {
 			});
 			if (!result.canceled && result.assets?.[0]) {
 				const asset = result.assets[0];
-				setDocImage({
+				setFile({
 					uri: asset.uri,
 					name: asset.name,
 					isPdf: asset.mimeType === "application/pdf",
@@ -805,8 +843,9 @@ const ProDocs = () => {
 	};
 
 	/* --- upload to storage --- */
-	const uploadFile = async () => {
-		if (!docImage?.uri) throw new Error("No file selected");
+	const uploadFile = async (picked = docImage, suffix = "") => {
+		if (!picked?.uri) throw new Error("No file selected");
+		const docImage = picked; // fichier envoyé (le document ou l'attestation SSIAP)
 
 		// Déterminer le MIME type
 		let mime;
@@ -849,7 +888,7 @@ const ProDocs = () => {
 					? "jpg"
 					: mime.split("/")[1] || "jpg";
 
-		const filename = `${user.id}/${selectedCategory}_${selectedType.code}_${Date.now()}.${storageExt}`;
+		const filename = `${user.id}/${selectedCategory}_${selectedType.code}${suffix}_${Date.now()}.${storageExt}`;
 
 		// Lire le fichier local en base64 (fetch→blob renvoie 0 bytes en React Native)
 		const base64 = await FileSystem.readAsStringAsync(sourceUri, {
@@ -891,22 +930,32 @@ const ProDocs = () => {
 		if (selectedCategory === "cnaps" && cnapsCardNumber.trim().length !== 7)
 			return;
 		if (uploadRenewal && !validityDate) return;
+		if (isSsiap && ssiapMissing) return;
 		// Garde anti-doublon (ignorer les documents expirés). Certificat
 		// renouvelé par un MAC : accepté s'il va plus loin que l'actuel.
 		const newExpiry =
 			uploadRenewal && validityDate
 				? addYears(validityDate, selectedType.validity_years || 2)
 				: null;
-		const isDuplicate = docs.some(
-			(d) =>
-				d._category === selectedCategory &&
-				d.type === selectedType?.code &&
-				!isDocExpired(d) &&
-				!(
-					newExpiry &&
-					(!d.expires_at || new Date(d.expires_at) < newExpiry)
-				),
-		);
+		const isDuplicate = isSsiap
+			? // SSIAP : une attestation plus récente (échéance plus lointaine) est acceptée
+				docs.some(
+					(d) =>
+						d._category === "diploma" &&
+						d.type === selectedType?.code &&
+						d.status !== "rejected" &&
+						(!d.expires_at || !ssiapEnd || new Date(d.expires_at) >= ssiapEnd),
+				)
+			: docs.some(
+					(d) =>
+						d._category === selectedCategory &&
+						d.type === selectedType?.code &&
+						!isDocExpired(d) &&
+						!(
+							newExpiry &&
+							(!d.expires_at || new Date(d.expires_at) < newExpiry)
+						),
+				);
 		if (isDuplicate) {
 			toast.show({
 				placement: "top",
@@ -927,7 +976,12 @@ const ProDocs = () => {
 		}
 		setIsSubmitting(true);
 		try {
-			const fileUrl = await uploadFile();
+			const [fileUrl, renewalUrl] = await Promise.all([
+				uploadFile(),
+				isSsiap && ssiapProofOn
+					? uploadFile(ssiap.proofFile, `_${ssiap.proofType}`)
+					: null,
+			]);
 			// SST : la date saisie est la date d'obtention (ou du dernier MAC)
 			const expiryDate =
 				validityDate && uploadRenewal
@@ -950,13 +1004,27 @@ const ProDocs = () => {
 				};
 			} else if (selectedCategory === "diploma") {
 				tableName = "user_diplomas";
-				payload = {
-					user_id: user.id,
-					type: selectedType.code,
-					expires_at: dateStr,
-					document_url: fileUrl,
-					status: "pending",
-				};
+				payload = isSsiap
+					? {
+							// SSIAP : échéance = document le plus récent + 3 ans (recalculée en base)
+							user_id: user.id,
+							type: selectedType.code,
+							obtained_at: toIsoDate(validityDate),
+							expires_at: toIsoDate(ssiapEnd),
+							renewal_type: ssiapProofOn ? ssiap.proofType : null,
+							renewal_date: ssiapProofOn ? toIsoDate(ssiap.proofDate) : null,
+							renewal_document_url: renewalUrl,
+							ssiap_hours: ssiapPhaseNow === "soon" ? ssiap.hours : null,
+							document_url: fileUrl,
+							status: "pending",
+						}
+					: {
+							user_id: user.id,
+							type: selectedType.code,
+							expires_at: dateStr,
+							document_url: fileUrl,
+							status: "pending",
+						};
 			} else {
 				tableName = "user_certifications";
 				payload = {
@@ -1005,6 +1073,7 @@ const ProDocs = () => {
 			setCnapsCardNumber("");
 			setDocImage(null);
 			setValidityDate(null);
+			setSsiap(EMPTY_SSIAP);
 			toast.show({
 				placement: "top",
 				duration: 5000,
@@ -1240,6 +1309,7 @@ const ProDocs = () => {
 		setDocImage(null);
 		setCnapsCardNumber("");
 		setValidityDate(null);
+		setSsiap(EMPTY_SSIAP);
 		setSelectedCategory(category);
 		setStartedAtType(!!category);
 		setStep(type ? "upload" : category ? "type" : "category");
@@ -1260,6 +1330,7 @@ const ProDocs = () => {
 			setDocImage(null);
 			setCnapsCardNumber("");
 			setValidityDate(null);
+			setSsiap(EMPTY_SSIAP);
 			setStep("type");
 		}
 	};
@@ -1916,12 +1987,32 @@ const ProDocs = () => {
 
 	const numberLeft = 7 - cnapsCardNumber.length;
 	const needsNumber = selectedCategory === "cnaps";
+	const ssiapMissing = !isSsiap
+		? null
+		: !validityDate
+			? "Indiquez la date d'obtention du diplôme."
+			: ssiapNeedsProof && !ssiap.hasProof
+				? "Indiquez si vous avez une attestation de recyclage ou de remise à niveau."
+				: ssiapProofOn && !ssiap.proofType
+					? "Choisissez le type de l'attestation."
+					: ssiapProofOn && !ssiap.proofDate
+						? "Indiquez la date de l'attestation."
+						: ssiapProofOn && ssiap.proofDate < validityDate
+							? "L'attestation ne peut pas être antérieure au diplôme."
+							: ssiapProofOn && !ssiap.proofFile
+								? "Ajoutez le fichier de l'attestation."
+								: ssiapPhaseNow === "soon" && !ssiap.hours
+									? "Répondez à la question sur vos heures en poste."
+									: null;
 	const canSubmit =
 		!!docImage &&
 		!isSubmitting &&
 		(!needsNumber || numberLeft === 0) &&
-		(!uploadRenewal || !!validityDate);
-	const missingNote = !docImage
+		(!uploadRenewal || !!validityDate) &&
+		!ssiapMissing;
+	const missingNote = ssiapMissing
+		? ssiapMissing
+		: !docImage
 		? "Ajoutez une photo ou un fichier du document."
 		: needsNumber && numberLeft > 0
 			? `Saisissez le numéro de carte (${plural(numberLeft, "chiffre")} restant${numberLeft > 1 ? "s" : ""}).`
@@ -1933,6 +2024,160 @@ const ProDocs = () => {
 		uploadRenewal && validityDate
 			? addYears(validityDate, selectedType?.validity_years || 2)
 			: null;
+
+	/** SSIAP : dernière attestation (diplôme de plus de 3 ans), échéance, heures en poste. */
+	const renderSsiap = () => {
+		const set = (patch) => setSsiap((v) => ({ ...v, ...patch }));
+		const advice =
+			ssiapPhaseNow === "soon" && !ssiap.hours
+				? null
+				: ssiapAdvice(ssiapEnd, ssiap.hours);
+		const showEnd = !ssiapNeedsProof || !!ssiap.hasProof;
+		return (
+			<>
+				{ssiapNeedsProof ? (
+					<FormSection
+						palette={palette}
+						title='Dernière attestation'
+						footer={
+							ssiap.hasProof === "no"
+								? "Vous pouvez continuer : l'échéance est calculée à partir de la date du diplôme."
+								: "Votre diplôme a plus de 3 ans : l'échéance se calcule à partir de votre dernière attestation de recyclage ou de remise à niveau."
+						}>
+						<RadioRow
+							palette={palette}
+							label="J'ai une attestation"
+							selected={ssiap.hasProof === "yes"}
+							onPress={() => set({ hasProof: "yes", hours: null })}
+						/>
+						<RadioRow
+							palette={palette}
+							label="Je n'en ai pas"
+							selected={ssiap.hasProof === "no"}
+							onPress={() => set({ hasProof: "no", hours: null })}
+							last
+						/>
+					</FormSection>
+				) : null}
+
+				{ssiapProofOn ? (
+					<>
+						<FormSection palette={palette} title="Type d'attestation">
+							{SSIAP_RENEWAL_TYPES.map((t, i) => (
+								<RadioRow
+									key={t.key}
+									palette={palette}
+									label={t.label}
+									selected={ssiap.proofType === t.key}
+									onPress={() => set({ proofType: t.key })}
+									last={i === SSIAP_RENEWAL_TYPES.length - 1}
+								/>
+							))}
+						</FormSection>
+						<FormSection palette={palette} title='Attestation'>
+							<PickerRow
+								palette={palette}
+								label='Date'
+								value={
+									ssiap.proofDate ? formatLongDate(ssiap.proofDate) : null
+								}
+								placeholder='Obligatoire'
+								onPress={() => {
+									Keyboard.dismiss();
+									setShowProofDatePicker(true);
+								}}
+							/>
+							<Hairline palette={palette} />
+							{ssiap.proofFile?.isPdf ? (
+								<PdfPreview
+									palette={palette}
+									name={ssiap.proofFile.name}
+									onRemove={() => set({ proofFile: null })}
+								/>
+							) : (
+								<DocumentSlot
+									palette={palette}
+									label='Attestation'
+									image={ssiap.proofFile}
+									aspectRatio={4 / 3}
+									onPick={() => {
+										Keyboard.dismiss();
+										pickFromGallery((f) => set({ proofFile: f }));
+									}}
+									onRemove={() => set({ proofFile: null })}
+								/>
+							)}
+							<Hairline palette={palette} />
+							<ChoiceRow
+								palette={palette}
+								icon={Paperclip}
+								tone='muted'
+								title='Importer un fichier'
+								subtitle='PDF ou image depuis Fichiers'
+								onPress={() => pickFromFiles((f) => set({ proofFile: f }))}
+								last
+							/>
+						</FormSection>
+						<DateTimePickerModal
+							isVisible={showProofDatePicker}
+							mode='date'
+							minimumDate={validityDate || undefined}
+							maximumDate={new Date()}
+							date={ssiap.proofDate || undefined}
+							onConfirm={(date) => {
+								set({ proofDate: date, hours: null });
+								setShowProofDatePicker(false);
+							}}
+							onCancel={() => setShowProofDatePicker(false)}
+							locale='fr_FR'
+							pickerStyleIOS={{ alignItems: "center" }}
+							isDarkModeEnabled={isDark}
+							confirmTextIOS='Valider'
+							cancelTextIOS='Annuler'
+							buttonTextColorIOS={palette.tint}
+						/>
+					</>
+				) : null}
+
+				{showEnd && ssiapEnd ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+						<FieldNote
+							palette={palette}
+							tone={ssiapPhaseNow === "expired" ? "danger" : undefined}>
+							{ssiapPhaseNow === "expired"
+								? `Échéance dépassée depuis le ${formatLongDate(ssiapEnd)} (document le plus récent + 3 ans).`
+								: `Échéance : ${formatLongDate(ssiapEnd)} (document le plus récent + 3 ans).`}
+						</FieldNote>
+					</View>
+				) : null}
+
+				{showEnd && ssiapPhaseNow === "soon" ? (
+					<FormSection palette={palette} title={SSIAP_HOURS_QUESTION}>
+						{SSIAP_HOURS_OPTIONS.map((o, i) => (
+							<RadioRow
+								key={o.key}
+								palette={palette}
+								label={o.label}
+								selected={ssiap.hours === o.key}
+								onPress={() => set({ hours: o.key })}
+								last={i === SSIAP_HOURS_OPTIONS.length - 1}
+							/>
+						))}
+					</FormSection>
+				) : null}
+
+				{showEnd && advice ? (
+					<View style={{ marginTop: -16, marginHorizontal: 4 }}>
+						<FieldNote
+							palette={palette}
+							tone={advice.tone === "danger" ? "danger" : "warning"}>
+							{`${advice.label}. ${advice.detail}`}
+						</FieldNote>
+					</View>
+				) : null}
+			</>
+		);
+	};
 
 	const renderUpload = () => {
 		const cat = getCategoryConfig(selectedCategory);
@@ -2011,11 +2256,19 @@ const ProDocs = () => {
 						{selectedType?.validity_years ? (
 							<PickerRow
 								palette={palette}
-								label={uploadRenewal ? "Obtenu le" : "Fin de validité"}
+								label={
+									isSsiap
+										? "Obtenu le"
+										: uploadRenewal
+											? "Obtenu le"
+											: "Fin de validité"
+								}
 								value={
 									validityDate ? formatLongDate(validityDate) : null
 								}
-								placeholder={uploadRenewal ? "Obligatoire" : "Facultatif"}
+								placeholder={
+									uploadRenewal || isSsiap ? "Obligatoire" : "Facultatif"
+								}
 								onPress={() => {
 									Keyboard.dismiss();
 									setShowDatePicker(true);
@@ -2045,7 +2298,9 @@ const ProDocs = () => {
 					</View>
 				) : null}
 
-				{validityDate && !uploadRenewal ? (
+				{isSsiap && validityDate ? renderSsiap() : null}
+
+				{validityDate && !uploadRenewal && !isSsiap ? (
 					<Pressable
 						onPress={() => setValidityDate(null)}
 						accessibilityRole='button'
@@ -2110,11 +2365,12 @@ const ProDocs = () => {
 				<DateTimePickerModal
 					isVisible={showDatePicker}
 					mode='date'
-					minimumDate={uploadRenewal ? undefined : new Date()}
-					maximumDate={uploadRenewal ? new Date() : undefined}
+					minimumDate={uploadRenewal || isSsiap ? undefined : new Date()}
+					maximumDate={uploadRenewal || isSsiap ? new Date() : undefined}
 					date={validityDate || undefined}
 					onConfirm={(date) => {
 						setValidityDate(date);
+						if (isSsiap) setSsiap((v) => ({ ...v, hours: null }));
 						setShowDatePicker(false);
 					}}
 					onCancel={() => setShowDatePicker(false)}
