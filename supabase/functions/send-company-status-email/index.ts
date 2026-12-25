@@ -1,10 +1,10 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { canSendDecisionEmail } from "../_shared/admin.ts";
 
 import { goLink, button, callout, details, esc, paragraph, plain, renderEmail, type Tone, emailOptedOut } from "../_shared/email.ts";
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
 const FROM_EMAIL = "WeSafe <noreply@wesafeapp.fr>";
-const SUPERADMIN_ID = "c5f72d6f-7ab4-4e19-8b3b-12714740efad";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -205,7 +205,7 @@ serve(async (req: Request) => {
   );
 
   const { data: { user }, error: authError } = await supabaseClient.auth.getUser();
-  if (authError || !user || user.id !== SUPERADMIN_ID) {
+  if (authError || !user || !(await canSendDecisionEmail(supabaseClient, user.id, ["companies"]))) {
     return new Response(
       JSON.stringify({ error: "Accès refusé." }),
       { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } },
