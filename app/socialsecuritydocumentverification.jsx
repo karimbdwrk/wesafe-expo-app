@@ -47,6 +47,8 @@ import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useCameraPermissions } from "expo-camera";
 import CropPreview from "@/components/CropPreview";
+import SensitiveDocuments from "@/components/SensitiveDocuments";
+import { useSensitiveUnlocked } from "@/utils/sensitiveUnlock";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const DOCUMENTS_BUCKET = "social-security-documents";
@@ -115,6 +117,8 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 
 	const scrollViewRef = useRef(null);
 	const [ssnInputY, setSsnInputY] = useState(0);
+	// Numéro masqué (2 derniers chiffres visibles) tant que les documents sont verrouillés
+	const sensitiveUnlocked = useSensitiveUnlocked();
 
 	const formatSSN = (raw) => {
 		const digits = raw.replace(/\D/g, "").slice(0, 15);
@@ -328,11 +332,33 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 									<InfoRow
 										palette={palette}
 										label='Numéro'
-										value={formatSSN(savedSsn)}
+										value={
+											sensitiveUnlocked
+												? formatSSN(savedSsn)
+												: formatSSN(savedSsn).replace(
+														/\d(?=[\d ]{2,}$)/g,
+														"•",
+													)
+										}
 										last
 									/>
 								)}
 							</FormSection>
+						)}
+
+						{/* === Aperçu protégé (Face ID / code du téléphone) === */}
+						{uploadedStatus && (
+							<SensitiveDocuments
+								palette={palette}
+								title='Votre document'
+								items={[
+									{
+										key: "document",
+										label: docLabel(uploadedType),
+										url: userProfile?.social_security_document_url,
+									},
+								]}
+							/>
 						)}
 
 						{/* === Choix du document === */}

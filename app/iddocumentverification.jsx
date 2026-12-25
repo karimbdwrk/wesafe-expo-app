@@ -66,6 +66,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import CropPreview from "@/components/CropPreview";
+import SensitiveDocuments from "@/components/SensitiveDocuments";
 import {
 	COUNTRIES,
 	flagEmoji,
@@ -93,6 +94,28 @@ const STATUS_TEXTS = {
 		description:
 			"Votre document n'a pas pu être validé. Envoyez une nouvelle photo, nette et en cours de validité.",
 	},
+};
+
+/** Fichiers envoyés pour le type de pièce enregistré (aperçu protégé). */
+const uploadedFiles = (profile) => {
+	switch (profile?.id_type) {
+		case "passport":
+			return [
+				{ key: "passport", label: "Page avec photo", url: profile.passport_url },
+			];
+		case "national_id":
+			return [
+				{ key: "front", label: "Recto", url: profile.national_id_front_url },
+				{ key: "back", label: "Verso", url: profile.national_id_back_url },
+			];
+		case "residence_permit":
+			return [
+				{ key: "front", label: "Recto", url: profile.residence_permit_front_url },
+				{ key: "back", label: "Verso", url: profile.residence_permit_back_url },
+			];
+		default:
+			return [];
+	}
 };
 
 const typeLabel = (type) =>
@@ -531,6 +554,14 @@ export default function IDDocumentVerification() {
 									/>
 								)}
 							</FormSection>
+						)}
+
+						{/* === Aperçu protégé (Face ID / code du téléphone) === */}
+						{documentUploadedStatus && (
+							<SensitiveDocuments
+								palette={palette}
+								items={uploadedFiles(userProfile)}
+							/>
 						)}
 
 						{/* === Choix du type === */}

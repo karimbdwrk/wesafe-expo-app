@@ -2,7 +2,7 @@
 
 App mobile de recrutement pour le secteur de la **sécurité privée** (agents de sécurité, SSIAP, cynophiles, etc.). Elle met en relation des **candidats** et des **entreprises (pros)**, de la publication d'offre jusqu'à la signature électronique du contrat.
 
-- Nom store : « WeSafe Recruitment » — version `app.json` 2.1.5
+- Nom store : « WeSafe Recruitment » — version `app.json` 2.1.6
 - iOS `com.aizensecu.wesafeapp`, Android `com.aizensecu.wesafe`, EAS owner `wesafe`, slug `wesafeapp`
 - Langue de l'UI, du code commenté et des commits : **français**
 
@@ -110,7 +110,7 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Onboarding `createprofile` (identité, commune via code postal, taille/poids, permis, langues)
 - Espace `account` : **QR code personnel** auto-renouvelé toutes les 30 s (scanné par les pros), avatar
 - Profil `updateprofile` (dont vérification téléphone par SMS Twilio, ancien militaire)
-- Documents : pièce d'identité (CNI/passeport recto-verso + nationalité), sécurité sociale (carte Vitale / attestation + numéro), documents pro `prodocs` (carte CNAPS, diplômes, certifications, métiers → validation par l'admin ; remplace les anciens écrans `procards` / `addprocard`, supprimés)
+- Documents : pièce d'identité (CNI/passeport recto-verso + nationalité), sécurité sociale (carte Vitale / attestation + numéro) — documents envoyés réaffichables par le titulaire après Face ID / empreinte / code du téléphone (`components/SensitiveDocuments.jsx`, `utils/sensitiveUnlock.js` : 5 min, reverrouillé hors premier plan et à la déconnexion ; URL signée 2 min, cache mémoire `expo-image` ; numéro masqué ; lecture de son dossier dans les buckets, migration `20270130090000`), documents pro `prodocs` (carte CNAPS, diplômes, certifications, métiers → validation par l'admin ; remplace les anciens écrans `procards` / `addprocard`, supprimés)
 - CV / expériences (`curriculumvitae`)
 - Recherche d'offres (accueil + `tab2`/`JobsList` avec filtres), offres **Last Minute**, détail `job`, wishlist, candidature
 - Formations : onglet `tab4` (catalogue `TrainingsCatalog`), section d'accueil `TrainingsSuggestions` (sessions près de chez soi, bandeau « recyclage à prévoir » quand une carte CNAPS / SSIAP / SST expire sous 90 jours — `utils/candidateTrainings.js`, calculé dans l'app)

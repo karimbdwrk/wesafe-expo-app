@@ -17,7 +17,7 @@
       },
       "router": {}
     },
-    "version": "2.1.5",
+    "version": "2.1.6",
     "runtimeVersion": {
       "policy": "fingerprint"
     },
@@ -123,6 +123,13 @@
               "backgroundColor": "#FFFFFF"
             }
           }
+        }
+      ],
+      "expo-image",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "WeSafe utilise Face ID pour protéger l'affichage de vos documents sensibles (pièce d'identité, sécurité sociale)."
         }
       ]
     ],

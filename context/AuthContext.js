@@ -7,6 +7,7 @@ import axios from "axios";
 import { toast } from "sonner-native";
 import { trackAuthActivity } from "../utils/trackAuthActivity";
 import { SIGN_IN, SIGN_UP } from "../utils/activityEvents";
+import { lockSensitive } from "../utils/sensitiveUnlock";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 
@@ -251,6 +252,7 @@ export const AuthProvider = ({ children }) => {
 	};
 
 	const signOut = async () => {
+		lockSensitive(); // documents sensibles : pas d'accès hérité par le compte suivant
 		await SecureStore.deleteItemAsync("access_token");
 		await SecureStore.deleteItemAsync("refresh_token");
 		setUser(null);

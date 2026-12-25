@@ -148,6 +148,8 @@ PODS:
     - ExpoModulesCore
   - ExpoGlassEffect (58.0.6):
     - ExpoModulesCore
+  - ExpoImage (58.0.19):
+    - ExpoModulesCore
   - ExpoImageManipulator (58.0.16):
     - ExpoModulesCore
   - ExpoImagePicker (58.0.10):
@@ -155,6 +157,8 @@ PODS:
   - ExpoKeepAwake (58.0.4):
     - ExpoModulesCore
   - ExpoLinking (58.0.17):
+    - ExpoModulesCore
+  - ExpoLocalAuthentication (58.0.3):
     - ExpoModulesCore
   - ExpoLogBox (58.0.16):
     - React-Core
@@ -2596,10 +2600,12 @@ DEPENDENCIES:
   - ExpoFileSystem (from `../node_modules/expo-file-system/ios/ExpoFileSystem.podspec`)
   - ExpoFont (from `../node_modules/expo-font/ios/ExpoFont.podspec`)
   - ExpoGlassEffect (from `../node_modules/expo-glass-effect/ios`)
+  - ExpoImage (from `../node_modules/expo-image/ios/ExpoImage.podspec`)
   - ExpoImageManipulator (from `../node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec`)
   - ExpoImagePicker (from `../node_modules/expo-image-picker/ios`)
   - ExpoKeepAwake (from `../node_modules/expo-keep-awake/ios`)
   - ExpoLinking (from `../node_modules/expo-linking/ios`)
+  - ExpoLocalAuthentication (from `../node_modules/expo-local-authentication/ios`)
   - "ExpoLogBox (from `../node_modules/@expo/log-box`)"
   - ExpoModulesCore (from `../node_modules/expo-modules-core/ExpoModulesCore.podspec`)
   - ExpoModulesJSI (from `../node_modules/expo-modules-jsi/apple`)
@@ -2768,6 +2774,8 @@ EXTERNAL SOURCES:
     :podspec: "../node_modules/expo-font/ios/ExpoFont.podspec"
   ExpoGlassEffect:
     :path: "../node_modules/expo-glass-effect/ios"
+  ExpoImage:
+    :podspec: "../node_modules/expo-image/ios/ExpoImage.podspec"
   ExpoImageManipulator:
     :podspec: "../node_modules/expo-image-manipulator/ios/ExpoImageManipulator.podspec"
   ExpoImagePicker:
@@ -2776,6 +2784,8 @@ EXTERNAL SOURCES:
     :path: "../node_modules/expo-keep-awake/ios"
   ExpoLinking:
     :path: "../node_modules/expo-linking/ios"
+  ExpoLocalAuthentication:
+    :path: "../node_modules/expo-local-authentication/ios"
   ExpoLogBox:
     :path: "../node_modules/@expo/log-box"
   ExpoModulesCore:
@@ -3033,10 +3043,12 @@ SPEC CHECKSUMS:
   ExpoFileSystem: c7c0ffccdfe603ae44fa2970141831f85a2ef836
   ExpoFont: 5471ff1ce8e24deb7bb1061a535e6661688e2dbd
   ExpoGlassEffect: 735fc8baba4992741978a9125ce31ae50b8f7e12
+  ExpoImage: 6852232d63d553715371678de7244c0ad950e008
   ExpoImageManipulator: 04b52c7615a3fdf81c255fdd84639a87ec31eeea
   ExpoImagePicker: c2d88de532d2643e34647bc93a0f10da350f2e4f
   ExpoKeepAwake: e1a0e96d021c062c2f454c9d5b2a7c7bf8459279
   ExpoLinking: bf472429df2c3373aa74c62118606e1621808089
+  ExpoLocalAuthentication: 780fbaeef0a58885cc57e4f5e8f8432995a193ec
   ExpoLogBox: f4c7c866685e03c8cfe7da4eaa165980485e32da
   ExpoModulesCore: c7c80aa2e281236b3025f019f717d830b82f6672
   ExpoModulesJSI: d0d31882f40bee81c09546fe1760602b2a058069
