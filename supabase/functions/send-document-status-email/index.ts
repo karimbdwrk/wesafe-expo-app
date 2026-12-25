@@ -33,7 +33,34 @@ type StatusConfig = {
   subjectSuffix: string;
 };
 
-function getStatusConfig(status: string, documentLabel: string): StatusConfig {
+// Documents au féminin, reconnus au premier mot du libellé (« carte CNAPS APS »,
+// « Attestation de Sécurité Sociale », « pièce d'identité »…) ; `feminine` envoyé par l'appelant prime.
+const FEMININE_WORDS = new Set([
+  "carte",
+  "certification",
+  "formation",
+  "pièce",
+  "attestation",
+  "signature",
+  "habilitation",
+  "déclaration",
+  "licence",
+]);
+
+function isFeminineLabel(label: string): boolean {
+  const first = label.trim().split(/[\s'’]/)[0]?.toLowerCase() ?? "";
+  return FEMININE_WORDS.has(first);
+}
+
+/** Libellé inséré en milieu de phrase : « Carte Vitale » → « carte Vitale », « K-BIS » inchangé. */
+function inSentence(label: string): string {
+  const t = label.trim();
+  return /^[A-ZÀ-Ý][a-zà-ÿ]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t;
+}
+
+function getStatusConfig(status: string, documentLabel: string, feminine = false): StatusConfig {
+  const e = feminine ? "e" : "";
+  const it = feminine ? "la" : "le";
   switch (status) {
     case "verified":
       return {
@@ -50,10 +77,10 @@ function getStatusConfig(status: string, documentLabel: string): StatusConfig {
         infoBorderColor: "#BAE6FD",
         infoTextColor: "#0C4A6E",
         infoText: "Votre document est désormais validé. Retrouvez l&#39;état de vos documents dans l&#39;application WeSafe.",
-        titleText: `Votre ${documentLabel} a été validé&nbsp;!`,
-        introText: `Bonne nouvelle&nbsp;! Votre ${documentLabel} a été vérifié et validé par notre équipe.`,
+        titleText: `Votre ${documentLabel} a été validé${e}&nbsp;!`,
+        introText: `Bonne nouvelle&nbsp;! Votre ${documentLabel} a été vérifié${e} et validé${e} par notre équipe.`,
         subjectPrefix: "✅ Votre",
-        subjectSuffix: "a été validé – WeSafe",
+        subjectSuffix: `a été validé${e} – WeSafe`,
       };
     case "rejected":
       return {
@@ -70,10 +97,10 @@ function getStatusConfig(status: string, documentLabel: string): StatusConfig {
         infoBorderColor: "#F97316",
         infoTextColor: "#7C2D12",
         infoText: "Rendez-vous sur l&#39;application WeSafe pour mettre à jour votre document et soumettre à nouveau.",
-        titleText: `Votre ${documentLabel} n&#39;a pas pu être validé`,
-        introText: `Votre ${documentLabel} a été examiné par notre équipe mais n&#39;a pas pu être accepté en l&#39;état.`,
+        titleText: `Votre ${documentLabel} n&#39;a pas pu être validé${e}`,
+        introText: `Votre ${documentLabel} a été examiné${e} par notre équipe mais n&#39;a pas pu être accepté${e} en l&#39;état.`,
         subjectPrefix: "Votre",
-        subjectSuffix: "n'a pas pu être validé – WeSafe",
+        subjectSuffix: `n'a pas pu être validé${e} – WeSafe`,
       };
     case "pending":
     default:
@@ -92,7 +119,7 @@ function getStatusConfig(status: string, documentLabel: string): StatusConfig {
         infoTextColor: "#1E40AF",
         infoText: "La vérification peut prendre 24 à 48h ouvrées. Vous serez notifié dès qu&#39;elle sera terminée.",
         titleText: `Votre ${documentLabel} est en cours de vérification`,
-        introText: `Nous avons bien reçu votre ${documentLabel}. Notre équipe est en train de le vérifier et reviendra vers vous dans les plus brefs délais.`,
+        introText: `Nous avons bien reçu votre ${documentLabel}. Notre équipe est en train de ${it} vérifier et reviendra vers vous dans les plus brefs délais.`,
         subjectPrefix: "Votre",
         subjectSuffix: "est en cours de vérification – WeSafe",
       };
@@ -109,14 +136,15 @@ function buildEmailHtml(params: {
   status: string;
   statusDate: string;
   reason?: string;
+  feminine: boolean;
 }): string {
-  const { recipientName, documentLabel, status, statusDate, reason } = params;
+  const { recipientName, documentLabel, status, statusDate, reason, feminine } = params;
   // Le libellé du document est inséré dans les textes de la config : échappé
-  const cfg = getStatusConfig(status, esc(documentLabel));
+  const cfg = getStatusConfig(status, esc(inSentence(documentLabel)), feminine);
   return renderEmail({
     preheader: plain(cfg.titleText),
     eyebrow: { label: plain(cfg.blockLabel), tone: DOC_TONES[status] ?? "warning" },
-    title: plain(getStatusConfig(status, documentLabel).titleText),
+    title: plain(getStatusConfig(status, inSentence(documentLabel), feminine).titleText),
     blocks: [
       paragraph(`Bonjour ${esc(recipientName)},`),
       paragraph(cfg.introText),
@@ -164,12 +192,13 @@ serve(async (req: Request) => {
   // ─────────────────────────────────────────────────────────────────────────
 
   try {
-    const { email, recipientName, documentLabel, status, reason } = await req.json() as {
+    const { email, recipientName, documentLabel, status, reason, feminine: feminineParam } = await req.json() as {
       email: string;
       recipientName: string;
       documentLabel: string;
       status: string;
       reason?: string;
+      feminine?: boolean;
     };
 
     if (!email || !recipientName || !documentLabel || !status) {
@@ -185,9 +214,10 @@ serve(async (req: Request) => {
       year: "numeric",
     });
 
-    const cfg = getStatusConfig(status, documentLabel);
-    const subject = `${cfg.subjectPrefix} ${documentLabel} ${cfg.subjectSuffix}`;
-    const html = buildEmailHtml({ recipientName, documentLabel, status, statusDate, reason });
+    const feminine = typeof feminineParam === "boolean" ? feminineParam : isFeminineLabel(documentLabel);
+    const cfg = getStatusConfig(status, inSentence(documentLabel), feminine);
+    const subject = `${cfg.subjectPrefix} ${inSentence(documentLabel)} ${cfg.subjectSuffix}`;
+    const html = buildEmailHtml({ recipientName, documentLabel, status, statusDate, reason, feminine });
 
     // Le destinataire a coupé les emails (Paramètres > Notifications)
     if (await emailOptedOut(email)) {
