@@ -90,6 +90,7 @@ import { getSignedStorageUrl } from "@/utils/signedStorageUrl";
 import {
 	isSsiapDiploma,
 	needsRenewalProof,
+	renewalTypeLabel,
 	SSIAP_HOURS_OPTIONS,
 	SSIAP_HOURS_QUESTION,
 	SSIAP_RENEWAL_TYPES,
@@ -321,6 +322,19 @@ const AcronymBadge = ({ palette, children, tone = "tint", muted }) => (
 	</View>
 );
 
+/** SSIAP : dernière attestation et conseil (recyclage / remise à niveau) d'un diplôme. */
+const ssiapInfo = (doc) => {
+	if (doc?._category !== "diploma" || !isSsiapDiploma(doc.type)) return null;
+	const type = renewalTypeLabel(doc.renewal_type);
+	return {
+		proof:
+			type && doc.renewal_date
+				? `${type} du ${formatDate(doc.renewal_date)}`
+				: null,
+		advice: ssiapAdvice(doc.expires_at, doc.ssiap_hours),
+	};
+};
+
 /** Ligne d'un document du dossier : intitulé, numéro, échéance, statut. */
 const DocRow = ({ palette, doc, tone, onPress, last }) => {
 	const info = getDocInfo(doc._category, doc.type);
@@ -329,6 +343,7 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 		: getExpiryInfo(doc.expires_at);
 	const number =
 		doc._category === "cnaps" && doc.number ? `N° ···${doc.number}` : null;
+	const ssiap = ssiapInfo(doc);
 	return (
 		<View>
 			<Pressable
@@ -339,6 +354,7 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 					info.name,
 					number,
 					exp?.label,
+					ssiap?.advice?.label,
 				]
 					.filter(Boolean)
 					.join(", ")}
@@ -393,6 +409,24 @@ const DocRow = ({ palette, doc, tone, onPress, last }) => {
 									color: exp.tone ? palette[exp.tone] : palette.muted,
 								}}>
 								{exp.label}
+							</Text>
+						) : null}
+						{ssiap?.proof ? (
+							<Text
+								numberOfLines={1}
+								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								{`Dernière attestation : ${ssiap.proof.toLowerCase()}`}
+							</Text>
+						) : null}
+						{ssiap?.advice ? (
+							<Text
+								style={{
+									fontSize: 13,
+									lineHeight: 18,
+									fontFamily: "Inter_600SemiBold",
+									color: palette[ssiap.advice.tone],
+								}}>
+								{ssiap.advice.label}
 							</Text>
 						) : null}
 					</View>
@@ -716,11 +750,11 @@ const ProDocs = () => {
 						.eq("user_id", user.id)
 						.or(`expires_at.is.null,expires_at.gt.${now}`)
 						.order("created_at", { ascending: false }),
+					// Sans filtre d'échéance : un SSIAP expiré reste affiché (remise à niveau)
 					supabase
 						.from("user_diplomas")
 						.select("*")
 						.eq("user_id", user.id)
-						.or(`expires_at.is.null,expires_at.gt.${now}`)
 						.order("created_at", { ascending: false }),
 					// Sans filtre d'échéance : un SST expiré reste affiché (MAC à faire)
 					supabase
@@ -746,10 +780,12 @@ const ProDocs = () => {
 					...d,
 					_category: "cnaps",
 				})),
-				...(diplomasRes.data || []).map((d) => ({
-					...d,
-					_category: "diploma",
-				})),
+				...(diplomasRes.data || [])
+					.filter((d) => !isDocExpired(d) || isSsiapDiploma(d.type))
+					.map((d) => ({
+						...d,
+						_category: "diploma",
+					})),
 				...(certsRes.data || [])
 					.filter((d, _, all) => {
 						// SST sans date remplacé par un SST daté : masqué
@@ -1713,6 +1749,7 @@ const ProDocs = () => {
 		const info = getDocInfo(doc._category, doc.type);
 		const cat = getCategoryConfig(doc._category);
 		const exp = getExpiryInfo(doc.expires_at);
+		const ssiap = ssiapInfo(doc);
 
 		return (
 			<>
@@ -1790,6 +1827,20 @@ const ProDocs = () => {
 							<Hairline palette={palette} />
 						</View>
 					) : null}
+					{ssiap && doc.obtained_at ? (
+						<InfoRow
+							palette={palette}
+							label='Obtenu le'
+							value={formatDate(doc.obtained_at)}
+						/>
+					) : null}
+					{ssiap ? (
+						<InfoRow
+							palette={palette}
+							label='Dernière attestation'
+							value={ssiap.proof || "Aucune"}
+						/>
+					) : null}
 					<InfoRow
 						palette={palette}
 						label='Envoyé le'
@@ -1797,6 +1848,23 @@ const ProDocs = () => {
 						last
 					/>
 				</FormSection>
+
+				{/* SSIAP : recyclage ou remise à niveau selon l'échéance et les heures en poste */}
+				{ssiap?.advice ? (
+					<FormSection palette={palette} footer={ssiap.advice.detail}>
+						<ChoiceRow
+							palette={palette}
+							icon={GraduationCap}
+							tone={ssiap.advice.tone === "danger" ? "danger" : "warning"}
+							title={ssiap.advice.label}
+							subtitle='Ajoutez votre nouvelle attestation une fois la formation faite'
+							onPress={() =>
+								startAdd("diploma", String(doc.type).toUpperCase())
+							}
+							last
+						/>
+					</FormSection>
+				) : null}
 
 				{/* SST sans date : à renvoyer avec sa date d'obtention */}
 				{isUndatedRenewal(doc) ? (
@@ -2298,8 +2366,6 @@ const ProDocs = () => {
 					</View>
 				) : null}
 
-				{isSsiap && validityDate ? renderSsiap() : null}
-
 				{validityDate && !uploadRenewal && !isSsiap ? (
 					<Pressable
 						onPress={() => setValidityDate(null)}
@@ -2324,7 +2390,7 @@ const ProDocs = () => {
 
 				<FormSection
 					palette={palette}
-					title='Fichier'
+					title={selectedCategory === "diploma" ? "Diplôme" : "Fichier"}
 					footer='Photo nette, document entier et lisible. Les PDF sont acceptés.'>
 					{docImage?.isPdf ? (
 						<PdfPreview
@@ -2357,10 +2423,13 @@ const ProDocs = () => {
 						tone='muted'
 						title='Importer un fichier'
 						subtitle='PDF ou image depuis Fichiers'
-						onPress={pickFromFiles}
+						onPress={() => pickFromFiles()}
 						last
 					/>
 				</FormSection>
+
+				{/* SSIAP : attestation, échéance et heures après le diplôme */}
+				{isSsiap && validityDate ? renderSsiap() : null}
 
 				<DateTimePickerModal
 					isVisible={showDatePicker}
