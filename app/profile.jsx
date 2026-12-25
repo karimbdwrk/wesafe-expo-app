@@ -96,6 +96,11 @@ const docStatus = (status, expired) => {
 	if (expired) return { label: "Expiré", accent: "danger", icon: XCircle };
 	if (status === "missing")
 		return { label: "Manquant", accent: "danger", icon: XCircle };
+	// Document envoyé mais périmé / SST sans date (getJobDocumentChecklist)
+	if (status === "expired")
+		return { label: "Expiré", accent: "danger", icon: XCircle };
+	if (status === "undated")
+		return { label: "Date manquante", accent: "warning", icon: Clock };
 	if (status === "declared")
 		return { label: "Déclaré", accent: "info", icon: CheckCircle };
 	if (status === "verified")
@@ -918,6 +923,14 @@ const ProfileScreen = () => {
 												key={item.key}
 												palette={palette}
 												label={item.label}
+												value={item.note}
+												valueTone={
+													item.state === "expired"
+														? "danger"
+														: item.state === "undated"
+															? "warning"
+															: null
+												}
 												multiline
 												trailing={
 													<StatusChip

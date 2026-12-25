@@ -60,6 +60,44 @@ const docState = (docs, category, code) => {
 };
 
 /**
+ * État affiché dans la fiche candidat (profil) : comme docState, mais un
+ * document envoyé et périmé est « expired » et un SST sans date « undated »
+ * au lieu de « missing ». Miroir de getJobDocumentChecklist du site
+ * (wesafe-dashboard/src/lib/candidate/job-documents.js).
+ */
+const checklistState = (docs, category, code) => {
+	const state = docState(docs, category, code);
+	if (state !== "missing") return state;
+	const sent = docs.filter(
+		(d) =>
+			d._category === category &&
+			String(d.type).toUpperCase() === code &&
+			(d.status === "verified" || d.status === "pending"),
+	);
+	if (sent.some(isExpired)) return "expired";
+	if (sent.some(isUndatedRenewal)) return "undated";
+	return "missing";
+};
+
+/** Renouvellement attendu d'un document expiré. */
+const renewalNote = (category, code) => {
+	if (category === "certification" && code === "SST")
+		return "Expiré · MAC SST à suivre";
+	if (category === "diploma" && /^SSIAP_[123]$/.test(code))
+		return "Expiré · remise à niveau obligatoire";
+	if (category === "cnaps") return "Expirée · carte à renouveler";
+	return "Expiré · à renouveler";
+};
+
+/** Précision affichée sous un document exigé selon son état. */
+const stateNote = (state, category, code) =>
+	state === "expired"
+		? renewalNote(category, code)
+		: state === "undated"
+			? "Date d'obtention manquante"
+			: null;
+
+/**
  * @param {string[]} jobIds  profiles.job_categories
  * @param {object[]} docs    documents chargés par prodocs (_category, type, status)
  * @param {string|string[]} drivingLicenses  profiles.driving_licenses
@@ -256,9 +294,10 @@ export const getSuggestedJobs = (jobIds, docs) => {
 /**
  * Fiche candidat vue par une entreprise ou un centre : pour chaque métier du
  * candidat, les documents attendus avec leur état (« ok » vérifié, « declared » permis déclaré,
- * « pending » en vérification, « missing » manquant, refusé ou expiré).
+ * « pending » en vérification, « expired » envoyé mais périmé, « undated » SST
+ * sans date, « missing » manquant ou refusé) et une précision (note).
  * Diplômes : une seule ligne, validée par n'importe lequel de la liste.
- * @returns {{ id, label, name, items: { key, label, state }[] }[]}
+ * @returns {{ id, label, name, items: { key, label, state, note }[] }[]}
  */
 export const getJobDocumentChecklist = (jobIds, docs, drivingLicenses) => {
 	const licenses = parseLicenses(drivingLicenses);
@@ -269,19 +308,25 @@ export const getJobDocumentChecklist = (jobIds, docs, drivingLicenses) => {
 		if (req) {
 			for (const acronym of req.cnaps) {
 				const code = cnapsKeyFromAcronym(acronym);
+				const state = checklistState(docs, "cnaps", code);
 				items.push({
 					key: `cnaps:${code}`,
 					label: `Carte CNAPS ${acronym}`,
-					state: docState(docs, "cnaps", code),
+					state,
+					note: stateNote(state, "cnaps", code),
 				});
 			}
 			if (req.diplomas.length) {
-				const states = req.diplomas.map((c) => docState(docs, "diploma", c));
+				const states = req.diplomas.map((c) =>
+					checklistState(docs, "diploma", c),
+				);
 				const names = req.diplomas.map((c) => docLabel(DIPLOMAS, c));
-				// Diplôme validé ou en vérification : on affiche celui du candidat
-				const heldIndex = states.indexOf("ok") >= 0
-					? states.indexOf("ok")
-					: states.indexOf("pending");
+				// Diplôme validé ou en vérification : on affiche celui du candidat ;
+				// sinon un diplôme expiré
+				const heldIndex =
+					["ok", "pending", "expired"]
+						.map((st) => states.indexOf(st))
+						.find((i) => i >= 0) ?? -1;
 				items.push({
 					key: "diploma",
 					label:
@@ -291,13 +336,19 @@ export const getJobDocumentChecklist = (jobIds, docs, drivingLicenses) => {
 								? `Diplôme ${names[0]}`
 								: `Diplôme : ${names.slice(0, -1).join(", ")} ou ${names[names.length - 1]}`,
 					state: heldIndex >= 0 ? states[heldIndex] : "missing",
+					note:
+						heldIndex >= 0
+							? stateNote(states[heldIndex], "diploma", req.diplomas[heldIndex])
+							: null,
 				});
 			}
 			for (const code of req.certifications) {
+				const state = checklistState(docs, "certification", code);
 				items.push({
 					key: `certification:${code}`,
 					label: docLabel(CERTIFICATIONS, code),
-					state: docState(docs, "certification", code),
+					state,
+					note: stateNote(state, "certification", code),
 				});
 			}
 			for (const code of req.driving_licenses) {
