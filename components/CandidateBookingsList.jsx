@@ -75,7 +75,11 @@ const SmallButton = ({ palette, label, tone = "tint", onPress }) => (
 	</PressableScale>
 );
 
-export default function CandidateBookingsList() {
+/**
+ * header : contenu affiché au-dessus des inscriptions, dans le même défilement
+ * (recyclages, catalogue, espace formateur de l'écran « Mes formations »).
+ */
+export default function CandidateBookingsList({ header = null }) {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const { user, accessToken } = useAuth();
@@ -405,6 +409,7 @@ export default function CandidateBookingsList() {
 					}}
 				/>
 			}>
+			{header}
 			{!loaded ? (
 				<ActivityIndicator
 					color={palette.tint}
@@ -413,7 +418,11 @@ export default function CandidateBookingsList() {
 			) : !bookings.length ? (
 				<Animated.View
 					entering={FadeIn.duration(200)}
-					style={{ alignItems: "center", gap: 10, paddingTop: 48 }}>
+					style={{
+						alignItems: "center",
+						gap: 10,
+						paddingTop: header ? 24 : 48,
+					}}>
 					<View
 						style={{
 							width: 56,

@@ -53,8 +53,8 @@ const formatDate = (d) =>
 		year: "numeric",
 	});
 
-/** Bandeau « Recyclage à prévoir » : ouvre le catalogue filtré. */
-const RenewalBanner = ({
+/** Bandeau « Recyclage à prévoir » : ouvre le catalogue filtré (aussi dans « Mes formations »). */
+export const RenewalBanner = ({
 	palette,
 	alert,
 	categoryLabel,

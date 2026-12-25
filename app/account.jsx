@@ -63,7 +63,6 @@ import {
 	AlertCircle,
 	PauseCircle,
 	GraduationCap,
-	Presentation,
 	BadgeCheck,
 	ShieldCheck,
 	Lock,
@@ -80,11 +79,6 @@ import { useImage } from "@/context/ImageContext";
 import { createSupabaseClient } from "@/lib/supabase";
 import MessageThread from "@/components/MessageThread";
 import { getProfileChecklist } from "@/utils/profileCompletion";
-import {
-	getTrainerCategoryStatus,
-	getTrainerIdentity,
-	trainerSpecialtyLeader,
-} from "@/constants/trainingRequirements";
 import {
 	OPEN_SUPPORT_CHAT,
 	OPEN_QR_MODAL,
@@ -472,7 +466,7 @@ const CandidateTodoList = ({ profile, router, isDark, hasProDoc }) => {
 };
 
 const AccountScreen = () => {
-	const { user, accessToken, isTrainer, userTrainer } = useAuth();
+	const { user, accessToken, isTrainer } = useAuth();
 	const { getById, trackActivity } = useDataContext();
 	const { isDark } = useTheme();
 
@@ -769,26 +763,6 @@ const AccountScreen = () => {
 				? { label: "En attente", accent: "warning" }
 				: null;
 
-	// Espace formateur : spécialités vérifiées et actions en attente
-	// Une spécialité groupée (SST et MAC SST…) ne compte qu'une fois
-	const trainerStatuses = (userTrainer?.trainer_category_status || [])
-		.filter((s) => trainerSpecialtyLeader(s.category_code) === s.category_code)
-		.map(getTrainerCategoryStatus);
-	const trainerVerified = trainerStatuses.filter(
-		(st) => st === "verified",
-	).length;
-	const trainerNeedsAction =
-		isTrainer &&
-		(!getTrainerIdentity(profile, userTrainer).status ||
-			trainerStatuses.some((st) => st === "rejected" || st === "expired"));
-	const trainerStatus = !isTrainer
-		? null
-		: trainerNeedsAction
-			? { label: "À compléter", accent: "warning" }
-			: trainerStatuses.includes("pending")
-				? { label: "En cours", accent: "info" }
-				: null;
-
 	const age = profile?.birthday
 		? Math.floor(
 				(new Date() - new Date(profile.birthday)) /
@@ -931,22 +905,8 @@ const AccountScreen = () => {
 			icon: GraduationCap,
 			accent: "success",
 			title: "Mes formations",
-			subtitle: "Vos inscriptions aux formations",
+			subtitle: "Inscriptions et recyclages à prévoir",
 			onPress: () => router.push("/trainingbookings"),
-		},
-		{
-			key: "trainer",
-			icon: Presentation,
-			accent: "info",
-			title: "Espace formateur",
-			subtitle: !isTrainer
-				? "Vous formez aussi ? Rejoignez des centres"
-				: trainerVerified
-					? `${trainerVerified} spécialité${trainerVerified > 1 ? "s" : ""} vérifiée${trainerVerified > 1 ? "s" : ""}`
-					: "Spécialités, documents et centres",
-			detail: trainerStatus?.label,
-			detailAccent: trainerStatus?.accent,
-			onPress: () => router.push("/trainerspace"),
 		},
 	];
 

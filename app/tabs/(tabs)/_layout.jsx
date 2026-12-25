@@ -41,6 +41,7 @@ import {
 import { Icon } from "@/components/ui/icon";
 import { useToast } from "@/components/ui/toast";
 import CustomToast from "@/components/CustomToast";
+import AccountMenu from "@/components/AccountMenu";
 import AppTabBar from "@/components/AppTabBar";
 
 import {
@@ -301,7 +302,7 @@ export default function TabLayout({ theme = "light" }) {
 										onPress={() => router.push("/notifications")}
 									/>
 									{role === "candidat" && (
-										<HeaderAvatar
+										<AccountMenu
 											name={[
 												userProfile?.firstname,
 												userProfile?.lastname,
@@ -309,8 +310,6 @@ export default function TabLayout({ theme = "light" }) {
 												.filter(Boolean)
 												.join(" ")}
 											uri={userProfile?.avatar_url}
-											label='Mon compte'
-											onPress={() => router.push("/account")}
 											indicator={
 												!userProfile
 													? null
