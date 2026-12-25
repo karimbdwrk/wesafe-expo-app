@@ -48,6 +48,7 @@ import { DIPLOMAS } from "@/constants/diplomas";
 import { CERTIFICATIONS } from "@/constants/certifications";
 import { JOB_REQUIREMENTS } from "@/constants/jobrequirements";
 import { getJobDocumentChecklist } from "@/utils/jobDocuments";
+import { HOBO_EMPLOYER_NOTE, hoboInfo, isHoboCertification } from "@/utils/hobo";
 
 /** Titre de groupe en petites capitales, au-dessus d'une liste groupée. */
 const GroupLabel = ({ palette, children }) => (
@@ -550,6 +551,20 @@ const ProfileScreen = () => {
 		)
 		.map((d) => {
 			const ref = REF[d._category]?.[String(d.type).toLowerCase()];
+			// H0B0 : formation (jamais « Expiré »), habilitation par l'employeur
+			const hobo =
+				d._category === "certification" && isHoboCertification(d.type)
+					? hoboInfo(d)
+					: null;
+			if (hobo)
+				return {
+					...d,
+					_hobo: true,
+					_label: hobo.title,
+					_value: [hobo.training, hobo.recycle, HOBO_EMPLOYER_NOTE]
+						.filter(Boolean)
+						.join("\n"),
+				};
 			return {
 				...d,
 				_label:
@@ -943,11 +958,13 @@ const ProfileScreen = () => {
 										}
 										accent='tint'
 										label={d._label}
+										value={d._value}
+										multiline={!!d._value}
 										trailing={
 											<StatusChip
 												palette={palette}
 												status={d.status}
-												expired={isExpired(d.expires_at)}
+												expired={!d._hobo && isExpired(d.expires_at)}
 											/>
 										}
 										last={i === otherDocs.length - 1}

@@ -105,6 +105,13 @@ import {
 	sstExpiry,
 	sstNeedsMac,
 } from "@/utils/sst";
+import {
+	HOBO_EMPLOYER_NOTE,
+	dmy,
+	hoboInfo,
+	hoboRecycleDate,
+	isHoboCertification,
+} from "@/utils/hobo";
 import DocumentViewer, {
 	isPdfUrl,
 	openDocument,
@@ -357,7 +364,17 @@ const cnapsAdvice = (doc) => {
 
 /** Statut affiché : un document vérifié ou en attente mais périmé est « Expiré ». */
 const displayStatus = (doc) =>
-	isDocExpired(doc) && doc.status !== "rejected" ? "expired" : doc.status;
+	isDocExpired(doc) &&
+	doc.status !== "rejected" &&
+	!(doc._category === "certification" && isHoboCertification(doc.type))
+		? "expired"
+		: doc.status;
+
+/** H0B0 : formation, recyclage seulement conseillé (jamais « Expiré »). */
+const hoboOf = (doc) =>
+	doc?._category === "certification" && isHoboCertification(doc.type)
+		? hoboInfo(doc)
+		: null;
 
 /** SSIAP / SST : dernière attestation (ou dernier MAC) et conseil d'un document. */
 const ssiapInfo = (doc) => {
@@ -386,10 +403,17 @@ const ssiapInfo = (doc) => {
 
 /** Ligne d'un document du dossier : intitulé, numéro, échéance, statut. */
 const DocRow = ({ palette, doc, tone, onPress, last }) => {
-	const info = getDocInfo(doc._category, doc.type);
-	const exp = isUndatedRenewal(doc)
-		? { label: "Date d'obtention manquante", tone: "warning" }
-		: getExpiryInfo(doc.expires_at);
+	const hobo = hoboOf(doc);
+	const info = hobo
+		? { acronym: "H0B0", name: hobo.title }
+		: getDocInfo(doc._category, doc.type);
+	const exp = hobo
+		? hobo.recycle
+			? { label: hobo.recycle, tone: hobo.recycleDue ? "warning" : null }
+			: null
+		: isUndatedRenewal(doc)
+			? { label: "Date d'obtention manquante", tone: "warning" }
+			: getExpiryInfo(doc.expires_at);
 	const number =
 		doc._category === "cnaps" && doc.number ? `N° ···${doc.number}` : null;
 	const ssiap = ssiapInfo(doc);
@@ -720,6 +744,12 @@ const ProDocs = () => {
 		selectedCategory === "certification" &&
 		isSstCertification(selectedType?.code);
 	const sstNeedsProof = isSst && sstNeedsMac(validityDate);
+	// H0B0 : validityDate = date de fin de formation ; recyclage conseillé = + 3 ans
+	const isHobo =
+		selectedCategory === "certification" &&
+		isHoboCertification(selectedType?.code);
+	const hoboRecycle = isHobo && validityDate ? hoboRecycleDate(validityDate) : null;
+	const [employerFile, setEmployerFile] = useState(null); // titre d'habilitation (facultatif)
 	const sstProofOn = sstNeedsProof && ssiap.hasProof === "yes";
 	const sstEnd =
 		isSst && validityDate
@@ -1039,11 +1069,13 @@ const ProDocs = () => {
 		if (selectedCategory === "cnaps" && cnapsCardNumber.trim().length !== 7)
 			return;
 		if (uploadRenewal && !validityDate) return;
-		if ((isSsiap || isSst) && ssiapMissing) return;
+		if ((isSsiap || isSst || isHobo) && ssiapMissing) return;
 		// Garde anti-doublon (ignorer les documents expirés). Certificat
 		// renouvelé par un MAC : accepté s'il va plus loin que l'actuel.
 		const newExpiry = isSst
 			? sstEnd
+			: isHobo
+				? hoboRecycle // nouvelle formation : acceptée si plus récente
 			: selectedCategory === "cnaps" && validityDate
 				? validityDate // nouvelle carte avant l'échéance : acceptée si elle va plus loin
 				: uploadRenewal && validityDate
@@ -1094,7 +1126,9 @@ const ProDocs = () => {
 					? uploadFile(ssiap.proofFile, `_${ssiap.proofType}`)
 					: isSst && sstProofOn
 						? uploadFile(ssiap.proofFile, "_mac")
-						: null,
+						: isHobo && employerFile
+							? uploadFile(employerFile, "_employer")
+							: null,
 			]);
 			// SST : la date saisie est la date d'obtention (ou du dernier MAC)
 			const expiryDate =
@@ -1141,7 +1175,18 @@ const ProDocs = () => {
 						};
 			} else {
 				tableName = "user_certifications";
-				payload = isSst
+				payload = isHobo
+					? {
+							// H0B0 : formation ; recyclage conseillé = fin de formation + 3 ans (recalculé en base)
+							user_id: user.id,
+							type: selectedType.code,
+							issued_at: toIsoDate(validityDate),
+							expires_at: toIsoDate(hoboRecycle),
+							employer_title_url: renewalUrl,
+							document_url: fileUrl,
+							status: "pending",
+						}
+					: isSst
 					? {
 							// SST : échéance = document le plus récent + 2 ans (recalculée en base)
 							user_id: user.id,
@@ -1200,6 +1245,7 @@ const ProDocs = () => {
 			setDocImage(null);
 			setValidityDate(null);
 			setSsiap(EMPTY_SSIAP);
+			setEmployerFile(null);
 			toast.show({
 				placement: "top",
 				duration: 5000,
@@ -1436,6 +1482,7 @@ const ProDocs = () => {
 		setCnapsCardNumber("");
 		setValidityDate(null);
 		setSsiap(EMPTY_SSIAP);
+			setEmployerFile(null);
 		setSelectedCategory(category);
 		setStartedAtType(!!category);
 		setStep(type ? "upload" : category ? "type" : "category");
@@ -1494,6 +1541,7 @@ const ProDocs = () => {
 			setSelectedType(null);
 			setValidityDate(null);
 			setSsiap(EMPTY_SSIAP);
+			setEmployerFile(null);
 			toast.show({
 				placement: "top",
 				duration: 5000,
@@ -1535,6 +1583,7 @@ const ProDocs = () => {
 			setStep("detail");
 			setValidityDate(null);
 			setSsiap(EMPTY_SSIAP);
+			setEmployerFile(null);
 		} else if (step === "detail") {
 			setStep("list");
 			setSelectedDoc(null);
@@ -1549,6 +1598,7 @@ const ProDocs = () => {
 			setCnapsCardNumber("");
 			setValidityDate(null);
 			setSsiap(EMPTY_SSIAP);
+			setEmployerFile(null);
 			setStep("type");
 		}
 	};
@@ -1928,9 +1978,12 @@ const ProDocs = () => {
 	const renderDetail = () => {
 		if (!selectedDoc) return null;
 		const doc = selectedDoc;
-		const info = getDocInfo(doc._category, doc.type);
+		const hobo = hoboOf(doc);
+		const info = hobo
+			? { acronym: "H0B0", name: hobo.title }
+			: getDocInfo(doc._category, doc.type);
 		const cat = getCategoryConfig(doc._category);
-		const exp = getExpiryInfo(doc.expires_at);
+		const exp = hobo ? null : getExpiryInfo(doc.expires_at);
 		const ssiap = ssiapInfo(doc);
 		const cnaps = cnapsAdvice(doc);
 
@@ -2010,6 +2063,20 @@ const ProDocs = () => {
 							<Hairline palette={palette} />
 						</View>
 					) : null}
+					{hobo?.training ? (
+						<InfoRow
+							palette={palette}
+							label='Fin de formation'
+							value={formatDate(doc.issued_at)}
+						/>
+					) : null}
+					{hobo?.recycle ? (
+						<InfoRow
+							palette={palette}
+							label='Recyclage conseillé'
+							value={hobo.recycle.replace("Recyclage conseillé le ", "")}
+						/>
+					) : null}
 					{ssiap?.obtainedAt ? (
 						<InfoRow
 							palette={palette}
@@ -2031,6 +2098,34 @@ const ProDocs = () => {
 						last
 					/>
 				</FormSection>
+
+				{/* H0B0 : la formation ne vaut pas habilitation */}
+				{hobo ? (
+					<FormSection
+						palette={palette}
+						footer={`${HOBO_EMPLOYER_NOTE}. Les entreprises voient cette mention sur votre profil.`}>
+						{doc.employer_title_url ? (
+							<ChoiceRow
+								palette={palette}
+								icon={FileText}
+								title="Voir le titre d'habilitation"
+								subtitle='Délivré par un employeur'
+								onPress={() =>
+									openSentFile({ document_url: doc.employer_title_url })
+								}
+							/>
+						) : null}
+						<ChoiceRow
+							palette={palette}
+							icon={GraduationCap}
+							tone={hobo.recycleDue ? "warning" : "tint"}
+							title={hobo.recycleDue ? "Recyclage conseillé" : "Ajouter une formation plus récente"}
+							subtitle={hobo.recycle || "Formation H0B0"}
+							onPress={() => startAdd("certification", "HO_BO")}
+							last
+						/>
+					</FormSection>
+				) : null}
 
 				{/* Carte CNAPS expirée ou à renouveler sous 3 mois */}
 				{cnaps ? (
@@ -2274,7 +2369,11 @@ const ProDocs = () => {
 
 	const numberLeft = 7 - cnapsCardNumber.length;
 	const needsNumber = selectedCategory === "cnaps";
-	const ssiapMissing = isSst
+	const ssiapMissing = isHobo
+		? !validityDate
+			? "Indiquez la date de fin de formation."
+			: null
+		: isSst
 		? !validityDate
 			? "Indiquez la date d'obtention du certificat SST."
 			: sstNeedsProof && !ssiap.hasProof
@@ -2415,6 +2514,56 @@ const ProDocs = () => {
 			</>
 		);
 	};
+
+	/** H0B0 : titre d'habilitation d'un employeur (facultatif), recyclage conseillé. */
+	const renderHobo = () => (
+		<>
+			<FormSection
+				palette={palette}
+				title="Titre d'habilitation (facultatif)"
+				footer="Si un employeur vous a déjà délivré un titre d'habilitation.">
+				{employerFile?.isPdf ? (
+					<PdfPreview
+						palette={palette}
+						name={employerFile.name}
+						onRemove={() => setEmployerFile(null)}
+					/>
+				) : (
+					<DocumentSlot
+						palette={palette}
+						label="Titre d'habilitation"
+						image={employerFile}
+						aspectRatio={4 / 3}
+						onPick={() => {
+							Keyboard.dismiss();
+							pickFromGallery(setEmployerFile);
+						}}
+						onRemove={() => setEmployerFile(null)}
+					/>
+				)}
+				<Hairline palette={palette} />
+				<ChoiceRow
+					palette={palette}
+					icon={Paperclip}
+					tone='muted'
+					title='Importer un fichier'
+					subtitle='PDF ou image depuis Fichiers'
+					onPress={() => pickFromFiles(setEmployerFile)}
+					last
+				/>
+			</FormSection>
+			<View style={{ marginTop: -16, marginHorizontal: 4, gap: 8 }}>
+				{hoboRecycle ? (
+					<FieldNote palette={palette}>
+						{`Recyclage conseillé le ${dmy(hoboRecycle)} (date de formation + 3 ans).`}
+					</FieldNote>
+				) : null}
+				<FieldNote palette={palette}>
+					{`La formation H0B0 ne vaut pas habilitation : ${HOBO_EMPLOYER_NOTE.charAt(0).toLowerCase()}${HOBO_EMPLOYER_NOTE.slice(1)}. Les entreprises verront cette mention sur votre profil.`}
+				</FieldNote>
+			</View>
+		</>
+	);
 
 	/** SST : dernier MAC SST (certificat de plus de 2 ans), échéance et conseil. */
 	const renderSst = () => {
@@ -2780,7 +2929,9 @@ const ProDocs = () => {
 							<PickerRow
 								palette={palette}
 								label={
-									isSsiap
+									isHobo
+										? "Fin de formation"
+										: isSsiap
 										? "Obtenu le"
 										: uploadRenewal
 											? "Obtenu le"
@@ -2790,7 +2941,7 @@ const ProDocs = () => {
 									validityDate ? formatLongDate(validityDate) : null
 								}
 								placeholder={
-									uploadRenewal || isSsiap ? "Obligatoire" : "Facultatif"
+									uploadRenewal || isSsiap || isHobo ? "Obligatoire" : "Facultatif"
 								}
 								onPress={() => {
 									Keyboard.dismiss();
@@ -2838,7 +2989,7 @@ const ProDocs = () => {
 						})()
 					: null}
 
-				{validityDate && !uploadRenewal && !isSsiap ? (
+				{validityDate && !uploadRenewal && !isSsiap && !isHobo ? (
 					<Pressable
 						onPress={() => setValidityDate(null)}
 						accessibilityRole='button'
@@ -2867,7 +3018,9 @@ const ProDocs = () => {
 							? "Diplôme"
 							: isSst
 								? "Certificat SST"
-								: "Fichier"
+								: isHobo
+									? "Attestation ou avis après formation"
+									: "Fichier"
 					}
 					footer='Photo nette, document entier et lisible. Les PDF sont acceptés.'>
 					{docImage?.isPdf ? (
@@ -2909,12 +3062,13 @@ const ProDocs = () => {
 				{/* SSIAP : attestation, échéance et heures après le diplôme ; SST : dernier MAC */}
 				{isSsiap && validityDate ? renderSsiap() : null}
 				{isSst && validityDate ? renderSst() : null}
+				{isHobo ? renderHobo() : null}
 
 				<DateTimePickerModal
 					isVisible={showDatePicker}
 					mode='date'
-					minimumDate={uploadRenewal || isSsiap ? undefined : new Date()}
-					maximumDate={uploadRenewal || isSsiap ? new Date() : undefined}
+					minimumDate={uploadRenewal || isSsiap || isHobo ? undefined : new Date()}
+					maximumDate={uploadRenewal || isSsiap || isHobo ? new Date() : undefined}
 					date={validityDate || undefined}
 					onConfirm={(date) => {
 						setValidityDate(date);
