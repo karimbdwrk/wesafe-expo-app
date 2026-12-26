@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from "react";
+import useRejectionReason, { describeWithReason } from "@/hooks/useRejectionReason";
 import { signedOrOriginal } from "@/utils/signedStorageUrl";
 import Constants from "expo-constants";
 import { useRouter, useFocusEffect, useLocalSearchParams } from "expo-router";
@@ -65,14 +66,15 @@ const STATUS_CONFIG = {
 };
 
 /** Bandeau de statut : pastille colorée, titre et explication. */
-const StatusHero = ({ palette, status }) => {
+const StatusHero = ({ palette, status, reason }) => {
 	const config = STATUS_CONFIG[status];
+	const description = describeWithReason(config.description, status, reason);
 	if (!config) return null;
 	const StatusIcon = config.icon;
 	return (
 		<View
 			accessible
-			accessibilityLabel={`${config.title}. ${config.description}`}
+			accessibilityLabel={`${config.title}. ${description}`}
 			style={{ alignItems: "center", paddingHorizontal: 12 }}>
 			<View
 				style={{
@@ -105,7 +107,7 @@ const StatusHero = ({ palette, status }) => {
 					color: palette.muted,
 					textAlign: "center",
 				}}>
-				{config.description}
+				{description}
 			</Text>
 		</View>
 	);
@@ -154,6 +156,15 @@ const SignatureScreen = () => {
 	// Garde l'URL uploadée localement pour éviter qu'un refresh du contexte
 	// ne réécrive avec l'ancien param de navigation
 	const uploadedUrlRef = React.useRef(null);
+
+	const rejectionReason = useRejectionReason({
+		// Candidat : profile_sensitive ; entreprise : company_review_reasons
+		table: userProfile ? "profile_sensitive" : "company_review_reasons",
+		column: "signature_rejection_reason",
+		id: user?.id,
+		status: signatureStatus,
+		accessToken,
+	});
 
 	const canEdit = signatureStatus !== "verified";
 
@@ -294,6 +305,7 @@ const SignatureScreen = () => {
 						<StatusHero
 							palette={palette}
 							status={signatureStatus}
+							reason={rejectionReason}
 						/>
 					) : (
 						<Text

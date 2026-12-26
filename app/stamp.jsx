@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import useRejectionReason, { describeWithReason } from "@/hooks/useRejectionReason";
 import { useRouter, useFocusEffect } from "expo-router";
 import {
 	ScrollView,
@@ -77,14 +78,15 @@ const STATUS_CONFIG = {
 };
 
 /** Bandeau de statut : pastille colorée, titre et explication. */
-const StatusHero = ({ palette, status }) => {
+const StatusHero = ({ palette, status, reason }) => {
 	const config = STATUS_CONFIG[status];
+	const description = describeWithReason(config.description, status, reason);
 	if (!config) return null;
 	const StatusIcon = config.icon;
 	return (
 		<View
 			accessible
-			accessibilityLabel={`${config.title}. ${config.description}`}
+			accessibilityLabel={`${config.title}. ${description}`}
 			style={{ alignItems: "center", paddingHorizontal: 12 }}>
 			<View
 				style={{
@@ -117,7 +119,7 @@ const StatusHero = ({ palette, status }) => {
 					color: palette.muted,
 					textAlign: "center",
 				}}>
-				{config.description}
+				{description}
 			</Text>
 		</View>
 	);
@@ -232,6 +234,13 @@ const StampScreen = () => {
 	const { width: screenWidth } = useWindowDimensions();
 	const [uploading, setUploading] = useState(false);
 	const [stampStatus, setStampStatus] = useState(null);
+	const rejectionReason = useRejectionReason({
+		table: "company_review_reasons",
+		column: "stamp_rejection_reason",
+		id: user?.id,
+		status: stampStatus,
+		accessToken,
+	});
 	const canEdit = stampStatus !== "verified";
 
 	// useEffect(() => {
@@ -407,7 +416,7 @@ const StampScreen = () => {
 					style={{ gap: 28 }}>
 					{/* === Statut ou introduction === */}
 					{stampUrl && STATUS_CONFIG[stampStatus] ? (
-						<StatusHero palette={palette} status={stampStatus} />
+						<StatusHero palette={palette} status={stampStatus} reason={rejectionReason} />
 					) : (
 						<Text
 							style={{

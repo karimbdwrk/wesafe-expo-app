@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import useRejectionReason, { describeWithReason } from "@/hooks/useRejectionReason";
 import * as DocumentPicker from "expo-document-picker";
 import axios from "axios";
 import Constants from "expo-constants";
@@ -92,14 +93,15 @@ const STATUS_CONFIG = {
 };
 
 /** Bandeau de statut : pastille colorée, titre et explication. */
-const StatusHero = ({ palette, status }) => {
+const StatusHero = ({ palette, status, reason }) => {
 	const config = STATUS_CONFIG[status] || STATUS_CONFIG.pending;
+	const description = describeWithReason(config.description, status, reason);
 	const StatusIcon = config.icon;
 	return (
 		<View
 			accessible
 			accessibilityRole='summary'
-			accessibilityLabel={`${config.title}. ${config.description}`}
+			accessibilityLabel={`${config.title}. ${description}`}
 			style={{
 				alignItems: "center",
 				paddingTop: 8,
@@ -136,7 +138,7 @@ const StatusHero = ({ palette, status }) => {
 					color: palette.muted,
 					textAlign: "center",
 				}}>
-				{config.description}
+				{description}
 			</Text>
 		</View>
 	);
@@ -246,6 +248,13 @@ export default function KBISDocumentVerification() {
 	};
 
 	const [kbisUploadedStatus, setKbisUploadedStatus] = useState(null);
+	const rejectionReason = useRejectionReason({
+		table: "company_review_reasons",
+		column: "kbis_rejection_reason",
+		id: user?.id,
+		status: kbisUploadedStatus,
+		accessToken,
+	});
 	const [kbisUploadedUrl, setKbisUploadedUrl] = useState(null);
 
 	const [isSubmitting, setIsSubmitting] = useState(false);
@@ -483,6 +492,7 @@ export default function KBISDocumentVerification() {
 							<StatusHero
 								palette={palette}
 								status={kbisUploadedStatus}
+								reason={rejectionReason}
 							/>
 						) : (
 							<Text
