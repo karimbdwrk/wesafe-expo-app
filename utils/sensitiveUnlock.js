@@ -138,6 +138,39 @@ export const unlockSensitive = async (promptMessage = "Afficher vos documents") 
 	}
 };
 
+/**
+ * Confirmation d'une action (candidature…) : Face ID / empreinte / code
+ * demandé à chaque fois, sans tenir compte ni modifier le déverrouillage des
+ * documents. → true si confirmé (ou téléphone sans verrouillage).
+ */
+export const confirmWithBiometrics = async (promptMessage) => {
+	if (authenticating) return false;
+	try {
+		const level = await LocalAuthentication.getEnrolledLevelAsync();
+		if (level === LocalAuthentication.SecurityLevel.NONE) return true;
+		authenticating = true;
+		const result = await LocalAuthentication.authenticateAsync({
+			promptMessage,
+			cancelLabel: "Annuler",
+			fallbackLabel: "Utiliser le code",
+			disableDeviceFallback: false,
+		});
+		return result.success;
+	} catch {
+		return false;
+	} finally {
+		setTimeout(() => {
+			authenticating = false;
+			backgroundedAt = null;
+			const active = AppState.currentState === "active";
+			if (active !== appActive) {
+				appActive = active;
+				activeListeners.forEach((fn) => fn(active));
+			}
+		}, 800);
+	}
+};
+
 /** true tant que les contenus sensibles sont déverrouillés. */
 export const useSensitiveUnlocked = () => {
 	const [unlocked, setState] = useState(isUnlocked);

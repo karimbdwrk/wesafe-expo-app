@@ -60,6 +60,7 @@ import {
 import { getCategoryLabel } from "@/constants/categories";
 import { canApplyToJobs } from "@/utils/profileCompletion";
 import { formatSalary } from "@/constants/salary";
+import { confirmWithBiometrics } from "@/utils/sensitiveUnlock";
 
 // Libellé + couleur d'accent (clé de token) des statuts de candidature
 const APPLICATION_STATUS = {
@@ -235,7 +236,20 @@ const JobScreen = () => {
 		);
 	};
 
+	const applyingRef = React.useRef(false);
 	const confirmApply = async () => {
+		if (applyingRef.current) return;
+		applyingRef.current = true;
+		try {
+			// Candidature confirmée par Face ID / empreinte / code du téléphone
+			if (!(await confirmWithBiometrics("Confirmer votre candidature"))) return;
+			await sendApplication();
+		} finally {
+			applyingRef.current = false;
+		}
+	};
+
+	const sendApplication = async () => {
 		let isNowApplied;
 		try {
 			isNowApplied = await applyToJob(

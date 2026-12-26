@@ -32,6 +32,7 @@ import {
 } from "@/constants/trainingCatalog";
 import { useTrainingCategories } from "@/utils/trainingCategories";
 import { createSupabaseClient } from "@/lib/supabase";
+import { confirmWithBiometrics } from "@/utils/sensitiveUnlock";
 
 const longDate = (iso) =>
 	new Date(`${iso}T00:00:00`).toLocaleDateString("fr-FR", {
@@ -165,6 +166,10 @@ export default function TrainerJobOffer() {
 		setSending(true);
 		setApplyError("");
 		try {
+			// Candidature confirmée par Face ID / empreinte / code du téléphone
+			if (!(await confirmWithBiometrics("Confirmer votre candidature"))) {
+				return;
+			}
 			const { error } = await createSupabaseClient(accessToken)
 				.from("trainer_job_applications")
 				.insert({
