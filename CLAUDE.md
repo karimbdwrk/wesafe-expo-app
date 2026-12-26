@@ -52,7 +52,7 @@ lib/supabase.js      createSupabaseClient(accessToken) — client supabase-js av
 services/            twilioApi.js (OTP SMS)
 utils/               Push notifications, emails transactionnels, tracking d'activité
 supabase/migrations/ Migrations SQL des nouvelles features (centres de formation…), appliquées à la main
-supabase/functions/  Edge Functions des nouvelles features (send-training-email), déployées à la main
+supabase/functions/  Edge Functions des nouvelles features (send-training-email), déployées à la main — `send-training-email` envoie aussi l'e-mail des crédits Last Minute offerts (notification `credits_gifted`, `_shared/credits-email.ts`)
 ACTIONS_UTILISATEUR.md  Inventaire détaillé des actions par écran et par rôle (à consulter pour le détail UI)
 ```
 

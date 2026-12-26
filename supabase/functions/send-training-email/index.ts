@@ -8,6 +8,7 @@
  *      → email au destinataire pour les décisions de vérification, les
  *        expirations, les rappels, les réservations et les relances des
  *        dossiers d'inscription incomplets (types ci-dessous) ;
+ *      + « credits_gifted » (crédits Last Minute offerts par l'équipe) ;
  *      + « training_center_created » (notification de l'admin à la création
  *        d'un centre) → email de bienvenue au centre lui-même ;
  *   2. table public.trainer_invitations, événement INSERT
@@ -31,6 +32,7 @@ import {
 	renderEmail,
 } from "../_shared/email.ts";
 import { centerWelcomeEmail } from "../_shared/center-welcome-email.ts";
+import { creditsGiftedEmail } from "../_shared/credits-email.ts";
 import { onboardingReminderEmail } from "../_shared/onboarding-email.ts";
 
 const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
@@ -55,6 +57,8 @@ const EMAIL_NOTIFICATION_TYPES = new Set([
 	"trainer_job_application_update",
 	// Relance d'un dossier d'inscription incomplet (candidat, entreprise, centre)
 	"onboarding_reminder",
+	// Crédits Last Minute offerts par l'équipe (registre des crédits)
+	"credits_gifted",
 ]);
 // trainer_invitation : l'email part du webhook trainer_invitations (couvre
 // aussi les adresses sans compte), pas de doublon ici.
@@ -140,6 +144,18 @@ const handleNotification = async (record: Record<string, unknown>) => {
 			.maybeSingle();
 		if (!stored || stored.type !== "onboarding_reminder") return "unknown";
 		const { subject, html } = onboardingReminderEmail(stored);
+		await sendEmail(data.user.email, subject, html);
+		return "sent";
+	}
+
+	if (record.type === "credits_gifted") {
+		const { data: stored } = await supabase
+			.from("notifications")
+			.select("id, type, title, body")
+			.eq("id", record.id)
+			.maybeSingle();
+		if (!stored || stored.type !== "credits_gifted") return "unknown";
+		const { subject, html } = creditsGiftedEmail(stored);
 		await sendEmail(data.user.email, subject, html);
 		return "sent";
 	}
