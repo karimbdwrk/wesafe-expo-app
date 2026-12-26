@@ -1992,7 +1992,18 @@ const ProDocs = () => {
 				<DocumentStatusHero
 					palette={palette}
 					status={doc.status}
-					texts={DETAIL_TEXTS}
+					texts={
+						// Motif du refus saisi par l'équipe (migration 20270131090000)
+						doc.status === "rejected" && doc.rejection_reason
+							? {
+									...DETAIL_TEXTS,
+									rejected: {
+										...DETAIL_TEXTS.rejected,
+										description: `Motif : ${doc.rejection_reason}\n${DETAIL_TEXTS.rejected.description}`,
+									},
+								}
+							: DETAIL_TEXTS
+					}
 				/>
 
 				<FormSection palette={palette} title={cat.short}>
