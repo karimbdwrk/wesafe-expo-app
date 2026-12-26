@@ -22,39 +22,49 @@ interface Payload {
 }
 
 // ─── Config des plans ─────────────────────────────────────────────────────────
-// Alignée sur wesafe-dashboard/src/lib/pricing-data.ts (PLANS).
+// Libellés alignés sur wesafe-dashboard/src/lib/pricing-data.ts (COMPANY_PLAN_FEATURES).
+// Prix : lus dans la grille du site (GET /api/billing/plans, prix HT), jamais écrits ici.
 
-const PLANS: Record<PlanKey, {
-  label: string;
-  priceMonthly: number;
-  priceYearly: number;
-  features: string[];
-}> = {
+const PLANS: Record<PlanKey, { label: string; features: string[] }> = {
   standard_plus: {
     label: "Standard+",
-    priceMonthly: 19,
-    priceYearly: 199,
     features: [
-      "10 offres publiées par mois",
+      "10 offres publiées sur 30 jours",
       "Annonces prioritaires",
       "Messagerie avec les candidats",
-      "Messagerie de support prioritaire",
-      "Badge entreprise vérifiée",
+      "Répertoire des candidats scannés",
+      "Support prioritaire",
     ],
   },
   premium: {
     label: "Premium",
-    priceMonthly: 25,
-    priceYearly: 249,
     features: [
-      "Annonces illimitées",
-      "Génération de contrats",
-      "Répertoire candidats",
-      "Annonces prioritaires et badge entreprise vérifiée",
-      "Messagerie avec les candidats et support prioritaire",
+      "Offres illimitées",
+      "5 crédits Last Minute offerts chaque mois",
+      "Génération et signature de contrats",
+      "Annonces en tête des résultats",
+      "Messagerie avec les candidats, répertoire et support prioritaire",
     ],
   },
 };
+
+type GridPlan = { key: string; monthlyHT: number; yearlyHT: number };
+
+/** Prix HT de la formule depuis la grille du site (null si le site ne répond pas). */
+async function gridPrices(plan: PlanKey): Promise<GridPlan | null> {
+  try {
+    const res = await fetch(`${SITE_URL}/api/billing/plans`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) return null;
+    const grid = await res.json();
+    return (grid?.companyPlans ?? []).find((p: GridPlan) => p.key === plan) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+const euros = (n: number) =>
+  `${n.toLocaleString("fr-FR", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })} €`;
+const ttc = (ht: number) => Math.round(ht * 1.2 * 100) / 100;
 
 // ─── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -76,10 +86,10 @@ function intervalLabel(interval: Interval): string {
   return interval === "monthly" ? "Mensuel" : "Annuel";
 }
 
-function priceLabel(cfg: typeof PLANS[PlanKey], interval: Interval): string {
-  if (interval === "monthly") return `${cfg.priceMonthly} € TTC / mois`;
-  const saving = Math.round((1 - cfg.priceYearly / (cfg.priceMonthly * 12)) * 100);
-  return `${cfg.priceYearly} € TTC / an (−${saving} %)`;
+function priceLabel(prices: GridPlan | null, interval: Interval): string {
+  if (!prices) return "";
+  const ht = interval === "monthly" ? prices.monthlyHT : prices.yearlyHT;
+  return `${euros(ht)} HT / ${interval === "monthly" ? "mois" : "an"} (${euros(ttc(ht))} TTC)`;
 }
 
 // ─── HTML résiliation ─────────────────────────────────────────────────────────
@@ -115,7 +125,7 @@ function buildCancelHtml(p: Payload): string {
 
 // ─── HTML souscription ────────────────────────────────────────────────────────
 
-function buildHtml(p: Payload): string {
+function buildHtml(p: Payload, prices: GridPlan | null): string {
   const { firstName, companyName, plan, interval } = p;
   const cfg = PLANS[plan];
 
@@ -129,7 +139,7 @@ function buildHtml(p: Payload): string {
       details([
         ["Offre", cfg.label],
         ["Formule", intervalLabel(interval)],
-        ["Tarif", priceLabel(cfg, interval)],
+        ["Tarif", priceLabel(prices, interval)],
         ["Prochain renouvellement", nextRenewalDate(interval)],
       ]),
       heading("Inclus dans votre offre"),
@@ -179,7 +189,7 @@ Deno.serve(async (req) => {
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     const cfg = PLANS[plan];
     const isCancellation = action === "cancel";
-    const html = isCancellation ? buildCancelHtml(payload) : buildHtml(payload);
+    const html = isCancellation ? buildCancelHtml(payload) : buildHtml(payload, await gridPrices(plan));
 
     const intLabel = interval === "monthly" ? "mensuel" : "annuel";
     const subject = isCancellation
