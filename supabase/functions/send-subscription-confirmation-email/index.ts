@@ -1,4 +1,12 @@
 import { goLink, SITE_URL, bullets, button, callout, details, esc, heading, note, paragraph, renderEmail } from "../_shared/email.ts";
+import { getAuthUser, restSelect } from "../_shared/guards.ts";
+
+/*
+ * Confirmation de souscription ou de résiliation, envoyée à l'entreprise elle-même.
+ * L'appelant doit être connecté (jeton de session) et être une entreprise :
+ * destinataire, nom, formule, rythme et fin de période sont lus en base,
+ * jamais repris de la requête (sinon n'importe qui pourrait écrire à n'importe qui).
+ */
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -154,37 +162,64 @@ function buildHtml(p: Payload, prices: GridPlan | null): string {
 
 // ─── Handler principal ─────────────────────────────────────────────────────────
 
+const jsonResponse = (body: unknown, status: number) =>
+  new Response(JSON.stringify(body), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+
+const validPlans: PlanKey[] = ["standard_plus", "premium"];
+const validIntervals: Interval[] = ["monthly", "yearly"];
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+  if (req.method !== "POST") return jsonResponse({ error: "Méthode non autorisée" }, 405);
 
   try {
-    const payload: Payload = await req.json();
-    const { email, plan, interval, action = "subscribe" } = payload;
+    const auth = await getAuthUser(req);
+    if (!auth?.email) return jsonResponse({ error: "Non authentifié" }, 401);
 
-    if (!email || !plan || !interval) {
-      return new Response(
-        JSON.stringify({ error: "email, plan et interval sont requis" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+    const body = await req.json().catch(() => ({}));
+    const action: Action = body?.action === "cancel" ? "cancel" : "subscribe";
+
+    // L'entreprise de l'appelant (companies.id = auth.users.id)
+    const [company] = await restSelect<{
+      name: string | null;
+      legal_representative_firstname: string | null;
+      subscription_status: string | null;
+      company_status: string | null;
+    }>(
+      "companies",
+      `id=eq.${auth.id}&select=name,legal_representative_firstname,subscription_status,company_status&limit=1`,
+    );
+    if (!company || company.company_status === "deleted") {
+      return jsonResponse({ error: "Réservé aux entreprises" }, 403);
     }
 
-    const validPlans: PlanKey[] = ["standard_plus", "premium"];
+    // Formule en cours : à la résiliation, l'accès payé reste actif jusqu'à la fin de période
+    const plan = company.subscription_status as PlanKey;
     if (!validPlans.includes(plan)) {
-      return new Response(
-        JSON.stringify({ error: "plan doit être : standard_plus | premium" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
+      return jsonResponse({ error: "Aucun abonnement payant en cours" }, 409);
     }
 
-    const validIntervals: Interval[] = ["monthly", "yearly"];
-    if (!validIntervals.includes(interval)) {
-      return new Response(
-        JSON.stringify({ error: "interval doit être : monthly | yearly" }),
-        { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } },
-      );
-    }
+    // Dernier abonnement Stripe journalisé : rythme et fin de période
+    const [sub] = await restSelect<{ interval: string | null; current_period_end: string | null }>(
+      "subscriptions",
+      `company_id=eq.${auth.id}&select=interval,current_period_end&order=created_at.desc&limit=1`,
+    ).catch(() => []);
+    const interval: Interval = validIntervals.includes(sub?.interval as Interval)
+      ? (sub?.interval as Interval)
+      : "monthly";
+
+    const payload: Payload = {
+      firstName: company.legal_representative_firstname ?? "",
+      email: auth.email,
+      companyName: company.name ?? "",
+      plan,
+      interval,
+      action,
+      periodEnd: sub?.current_period_end ?? undefined,
+    };
+    const { email } = payload;
 
     const RESEND_API_KEY = Deno.env.get("RESEND_API_KEY");
     const cfg = PLANS[plan];
@@ -214,7 +249,7 @@ Deno.serve(async (req) => {
       const errorText = await emailRes.text();
       console.error("Resend error:", errorText);
       return new Response(
-        JSON.stringify({ error: "Échec envoi email", details: errorText }),
+        JSON.stringify({ error: "Échec envoi email" }),
         { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } },
       );
     }

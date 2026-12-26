@@ -192,9 +192,6 @@ const SubscriptionScreen = () => {
 			// On ne touche PAS à subscription_status ici :
 			// l'accès reste actif jusqu'à current_period_end.
 			// Le downgrade se fait via webhook Stripe à expiration.
-			const canceledPlan = userCompany?.subscription_status || "standard_plus";
-			const canceledInterval = activeSub?.interval || "monthly";
-			const canceledPeriodEnd = activeSub?.current_period_end;
 			setShowCancelDialog(false);
 			await refreshUser();
 			await loadData();
@@ -203,15 +200,8 @@ const SubscriptionScreen = () => {
 			try {
 				await axios.post(
 					`${SUPABASE_URL}/functions/v1/send-subscription-confirmation-email`,
-					{
-						firstName: userCompany?.legal_representative_firstname || "",
-						email: user?.email,
-						companyName: userCompany?.name || "",
-						plan: canceledPlan,
-						interval: canceledInterval,
-						action: "cancel",
-						periodEnd: canceledPeriodEnd,
-					},
+					// Destinataire, formule et fin de période lus en base par la fonction
+					{ action: "cancel" },
 					{
 						headers: {
 							Authorization: `Bearer ${accessToken}`,
