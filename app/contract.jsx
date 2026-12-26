@@ -56,6 +56,7 @@ import axios from "axios";
 
 import { OtpCodeInput } from "@/components/OtpCodeInput";
 import { sendRecruitmentStatusEmail } from "@/utils/sendRecruitmentStatusEmail";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const SUPABASE_STORAGE_BUCKET = "contracts";
@@ -3402,4 +3403,10 @@ const ContractScreen = () => {
 	);
 };
 
-export default ContractScreen;
+// Contrat : données personnelles du candidat (dont n° de sécurité sociale)
+export default withSensitiveGate(ContractScreen, {
+	title: "Contrat protégé",
+	message:
+		"Ce contrat contient des informations personnelles. Déverrouillez pour l'afficher.",
+	prompt: "Afficher le contrat",
+});

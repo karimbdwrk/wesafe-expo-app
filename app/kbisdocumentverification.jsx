@@ -63,6 +63,7 @@ import { SUBMIT_KBIS_DOCUMENT } from "@/utils/activityEvents";
 import Colors from "@/constants/Colors";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const DOCUMENTS_BUCKET = "kbis";
@@ -222,7 +223,7 @@ const FileRow = ({ palette, name, caption, onPress, trailing, label }) => {
 	);
 };
 
-export default function KBISDocumentVerification() {
+function KBISDocumentVerification() {
 	const router = useRouter();
 	const { user, userCompany, accessToken, loadUserData } = useAuth();
 	const { update, getAll, getById, trackActivity } = useDataContext();
@@ -852,3 +853,11 @@ export default function KBISDocumentVerification() {
 		</View>
 	);
 }
+
+// Fichier enregistré : protégé (rien à protéger avant le premier envoi)
+export default withSensitiveGate(KBISDocumentVerification, {
+	enabled: (auth) => !!auth.userCompany?.kbis_url,
+	title: "K-BIS protégé",
+	message: "Déverrouillez pour afficher l'extrait K-BIS de l'entreprise.",
+	prompt: "Afficher vos documents",
+});

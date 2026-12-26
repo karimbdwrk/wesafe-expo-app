@@ -35,6 +35,7 @@ import { useImage } from "@/context/ImageContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "signatures";
@@ -551,4 +552,11 @@ const SignatureScreen = () => {
 	);
 };
 
-export default SignatureScreen;
+// Signature enregistrée : protégée (rien à protéger avant le premier envoi)
+export default withSensitiveGate(SignatureScreen, {
+	enabled: (auth) =>
+		!!(auth.userProfile?.signature_url || auth.userCompany?.signature_url),
+	title: "Signature protégée",
+	message: "Déverrouillez pour afficher ou modifier votre signature.",
+	prompt: "Afficher votre signature",
+});

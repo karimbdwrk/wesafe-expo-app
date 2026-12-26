@@ -120,6 +120,7 @@ import DocumentViewer, {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { JOB_REQUIREMENTS } from "@/constants/jobrequirements";
 import Constants from "expo-constants";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const JOB_GROUP_LABELS = {
 	surveillance_humaine: "Surveillance humaine",
@@ -3262,4 +3263,9 @@ const ProDocs = () => {
 	);
 };
 
-export default ProDocs;
+// Documents pro (cartes CNAPS, diplômes, certifications) : protégés
+export default withSensitiveGate(ProDocs, {
+	title: "Documents protégés",
+	message: "Déverrouillez pour afficher vos documents professionnels.",
+	prompt: "Afficher vos documents",
+});

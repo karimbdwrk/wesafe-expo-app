@@ -44,6 +44,7 @@ import { STAMP_TAKE_PHOTO, STAMP_PICK_GALLERY } from "@/utils/activityEvents";
 import { signedOrOriginal } from "@/utils/signedStorageUrl";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 const BUCKET_NAME = "stamps";
@@ -840,4 +841,10 @@ const StampScreen = () => {
 	);
 };
 
-export default StampScreen;
+// Tampon enregistré : protégé (rien à protéger avant le premier envoi)
+export default withSensitiveGate(StampScreen, {
+	enabled: (auth) => !!auth.userCompany?.stamp_url,
+	title: "Tampon protégé",
+	message: "Déverrouillez pour afficher ou modifier le tampon de l'entreprise.",
+	prompt: "Afficher le tampon",
+});

@@ -77,6 +77,7 @@ import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 // ─── Constants ─────────────────────────────────────────────────────────────────
 
@@ -2798,4 +2799,10 @@ const ContractGenerationScreen = () => {
 	);
 };
 
-export default ContractGenerationScreen;
+// Génération du contrat : données personnelles du candidat
+export default withSensitiveGate(ContractGenerationScreen, {
+	title: "Contrat protégé",
+	message:
+		"Le contrat contient des informations personnelles du candidat. Déverrouillez pour continuer.",
+	prompt: "Afficher le contrat",
+});

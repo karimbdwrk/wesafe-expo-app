@@ -23,6 +23,7 @@ import {
 	countVerifiedCenterDocuments,
 	getCurrentCenterDocument,
 } from "@/constants/trainingRequirements";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const formatDate = (iso) =>
 	iso
@@ -48,7 +49,7 @@ const subtitleFor = (doc) => {
 		: "Vérifié";
 };
 
-export default function TrainingCenterDocuments() {
+function TrainingCenterDocuments() {
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
 	const { userTrainingCenter, refreshUser } = useAuth();
@@ -177,3 +178,12 @@ export default function TrainingCenterDocuments() {
 		</ScrollView>
 	);
 }
+
+// Fichier enregistré : protégé (rien à protéger avant le premier envoi)
+export default withSensitiveGate(TrainingCenterDocuments, {
+	enabled: (auth) =>
+		(auth.userTrainingCenter?.training_center_documents || []).length > 0,
+	title: "Documents protégés",
+	message: "Déverrouillez pour afficher les documents du centre.",
+	prompt: "Afficher vos documents",
+});

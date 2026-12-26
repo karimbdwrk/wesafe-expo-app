@@ -35,13 +35,14 @@ import {
 	uploadTrainingFile,
 } from "@/utils/trainingStorage";
 import { createSupabaseClient } from "@/lib/supabase";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const { SUPERADMIN_ID } = Constants.expoConfig.extra;
 
 const EXPIRED_CONSEQUENCE =
 	"vos formations ne sont plus visibles tant qu'il n'est pas renouvelé.";
 
-export default function TrainingCenterDocument() {
+function TrainingCenterDocument() {
 	const { type } = useLocalSearchParams();
 	const router = useRouter();
 	const { user, accessToken, userTrainingCenter, refreshUser } = useAuth();
@@ -326,3 +327,12 @@ export default function TrainingCenterDocument() {
 		</View>
 	);
 }
+
+// Fichier enregistré : protégé (rien à protéger avant le premier envoi)
+export default withSensitiveGate(TrainingCenterDocument, {
+	enabled: (auth) =>
+		(auth.userTrainingCenter?.training_center_documents || []).length > 0,
+	title: "Document protégé",
+	message: "Déverrouillez pour afficher ce document du centre.",
+	prompt: "Afficher vos documents",
+});

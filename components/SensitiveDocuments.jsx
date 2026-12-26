@@ -27,6 +27,8 @@ import {
 	getUnlockMethodLabel,
 	lockSensitive,
 	unlockSensitive,
+	unlockButtonLabel,
+	useAppActive,
 	useSensitiveUnlocked,
 } from "@/utils/sensitiveUnlock";
 
@@ -47,6 +49,9 @@ export default function SensitiveDocuments({
 	const { accessToken } = useAuth();
 	const insets = useSafeAreaInsets();
 	const unlocked = useSensitiveUnlocked();
+	// Caché aussi hors premier plan (aperçu du sélecteur d'apps)
+	const appActive = useAppActive();
+	const visible = unlocked && appActive;
 	const [method, setMethod] = useState(null);
 	const [urls, setUrls] = useState({}); // key → URL signée | null (échec)
 	const [unlocking, setUnlocking] = useState(false);
@@ -87,15 +92,13 @@ export default function SensitiveDocuments({
 
 	const onUnlock = async () => {
 		setUnlocking(true);
-		await unlockSensitive();
+		await unlockSensitive("Afficher vos documents");
 		setUnlocking(false);
 	};
 
 	const buttonLabel = unlocked
 		? "Masquer les documents"
-		: method && method !== "le code du téléphone"
-			? `Afficher avec ${method}`
-			: "Afficher les documents";
+		: unlockButtonLabel("Afficher", method);
 
 	return (
 		<>
@@ -143,7 +146,7 @@ export default function SensitiveDocuments({
 										alignItems: "center",
 										justifyContent: "center",
 									}}>
-									{!unlocked ? (
+									{!visible ? (
 										<Lock size={22} color={palette.muted} />
 									) : url === undefined ? (
 										<ActivityIndicator color={palette.muted} />
@@ -222,7 +225,7 @@ export default function SensitiveDocuments({
 
 			{/* Affichage en grand */}
 			<Modal
-				visible={!!viewer}
+				visible={!!viewer && appActive}
 				animationType='fade'
 				presentationStyle='overFullScreen'
 				transparent
