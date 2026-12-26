@@ -73,6 +73,7 @@ import {
 	DocumentStatusChip,
 	DocumentStatusHero,
 	InfoRow,
+	withRejectionReason,
 } from "@/components/DocumentKit";
 import { StepBody, StepHeader } from "@/components/StepFlowKit";
 import { useAuth } from "@/context/AuthContext";
@@ -1992,18 +1993,8 @@ const ProDocs = () => {
 				<DocumentStatusHero
 					palette={palette}
 					status={doc.status}
-					texts={
-						// Motif du refus saisi par l'équipe (migration 20270131090000)
-						doc.status === "rejected" && doc.rejection_reason
-							? {
-									...DETAIL_TEXTS,
-									rejected: {
-										...DETAIL_TEXTS.rejected,
-										description: `Motif : ${doc.rejection_reason}\n${DETAIL_TEXTS.rejected.description}`,
-									},
-								}
-							: DETAIL_TEXTS
-					}
+					// Motif du refus saisi par l'équipe (migration 20270131090000)
+					texts={withRejectionReason(DETAIL_TEXTS, doc.status, doc.rejection_reason)}
 				/>
 
 				<FormSection palette={palette} title={cat.short}>

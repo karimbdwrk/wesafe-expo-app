@@ -33,6 +33,7 @@ import {
 	DocumentCameraView,
 	DocumentSlot,
 	DocumentStatusHero,
+	withRejectionReason,
 	DocIllustration,
 	InfoRow,
 	SegmentedControl,
@@ -104,15 +105,19 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 	const [ssnError, setSsnError] = useState(null);
 	// Numéro enregistré : table profile_sensitive (lisible par le titulaire seulement)
 	const [savedSsn, setSavedSsn] = useState(null);
+	// Motif du refus saisi par l'équipe (migration 20270201090000), même table
+	const [rejectionReason, setRejectionReason] = useState(null);
 
 	const loadSavedSsn = useCallback(async () => {
 		if (!user?.id || !accessToken) return;
 		const { data } = await createSupabaseClient(accessToken)
 			.from("profile_sensitive")
-			.select("social_security_number")
+			// Toutes les colonnes : le motif n'existe qu'après la migration 20270201090000
+			.select("*")
 			.eq("id", user.id)
 			.maybeSingle();
 		setSavedSsn(data?.social_security_number || null);
+		setRejectionReason(data?.social_security_rejection_reason || null);
 	}, [user?.id, accessToken]);
 
 	const scrollViewRef = useRef(null);
@@ -301,7 +306,7 @@ export default function SocialSecurityDocumentVerification({ navigation }) {
 							<DocumentStatusHero
 								palette={palette}
 								status={uploadedStatus}
-								texts={STATUS_TEXTS}
+								texts={withRejectionReason(STATUS_TEXTS, uploadedStatus, rejectionReason)}
 							/>
 						) : (
 							<Text

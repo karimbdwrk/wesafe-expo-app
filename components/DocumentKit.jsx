@@ -50,6 +50,15 @@ export const DOC_STATUS = {
 	incomplete: { tone: "tint", icon: FilePlus, label: "À compléter" },
 };
 
+/** Textes du bandeau avec le motif du refus saisi par l'équipe, s'il y en a un. */
+export const withRejectionReason = (texts, status, reason) =>
+	status === "rejected" && reason
+		? {
+				...texts,
+				rejected: { ...texts.rejected, description: `Motif : ${reason}\n${texts.rejected.description}` },
+			}
+		: texts;
+
 /** Bandeau de statut : pastille colorée, titre et explication. */
 export const DocumentStatusHero = ({ palette, status, texts }) => {
 	// Statut inconnu → présenté comme « en attente » (comme avant)

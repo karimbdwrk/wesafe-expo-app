@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
+import { createSupabaseClient } from "@/lib/supabase";
 import * as ImagePicker from "expo-image-picker";
 import axios from "axios";
 import Constants from "expo-constants";
@@ -54,6 +55,7 @@ import {
 	DocumentCameraView,
 	DocumentSlot,
 	DocumentStatusHero,
+	withRejectionReason,
 	DocIllustration,
 	InfoRow,
 	SegmentedControl,
@@ -138,6 +140,18 @@ export default function IDDocumentVerification() {
 	const [backImage, setBackImage] = useState(null);
 
 	const [documentUploadedType, setDocumentUploadedType] = useState(null);
+	// Motif du refus saisi par l'équipe : profile_sensitive (lisible par le titulaire seulement)
+	const [rejectionReason, setRejectionReason] = useState(null);
+	useEffect(() => {
+		if (!user?.id || !accessToken) return;
+		createSupabaseClient(accessToken)
+			.from("profile_sensitive")
+			// Toutes les colonnes : le motif n'existe qu'après la migration 20270201090000
+			.select("*")
+			.eq("id", user.id)
+			.maybeSingle()
+			.then(({ data }) => setRejectionReason(data?.id_rejection_reason || null));
+	}, [user?.id, accessToken, userProfile?.id_verification_status]);
 	const [documentUploadedStatus, setDocumentUploadedStatus] = useState(null);
 	const [documentUploadedValidityDate, setDocumentUploadedValidityDate] =
 		useState(null);
@@ -517,7 +531,7 @@ export default function IDDocumentVerification() {
 							<DocumentStatusHero
 								palette={palette}
 								status={documentUploadedStatus}
-								texts={STATUS_TEXTS}
+								texts={withRejectionReason(STATUS_TEXTS, documentUploadedStatus, rejectionReason)}
 							/>
 						) : (
 							<Text
