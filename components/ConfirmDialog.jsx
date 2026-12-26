@@ -14,6 +14,7 @@ import Colors from "@/constants/Colors";
  * accent : token de couleur de Colors (« tint », « danger », « success »…),
  * utilisé pour la pastille et le bouton de confirmation.
  * stacked : boutons l'un sur l'autre, confirmation en haut (déconnexion).
+ * cancelLabel null : pas de bouton d'annulation (action obligatoire).
  */
 export default function ConfirmDialog({
 	isOpen,
@@ -111,6 +112,7 @@ export default function ConfirmDialog({
 						marginTop: 24,
 					}}>
 					{stacked ? confirmButton : null}
+					{cancelLabel === null ? null : (
 					<PressableScale
 						onPress={onClose}
 						accessibilityRole='button'
@@ -131,6 +133,7 @@ export default function ConfirmDialog({
 							{cancelLabel}
 						</Text>
 					</PressableScale>
+					)}
 					{stacked ? null : confirmButton}
 				</View>
 			</ModalContent>

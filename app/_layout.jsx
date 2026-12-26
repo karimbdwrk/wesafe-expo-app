@@ -42,6 +42,7 @@ import { ToastIconTile } from "@/components/CustomToast";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Toaster } from "sonner-native";
 import UpdateBanner from "@/components/UpdateBanner";
+import StoreUpdatePrompt from "@/components/StoreUpdatePrompt";
 import * as QuickActions from "expo-quick-actions";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
@@ -877,6 +878,8 @@ function RootLayoutNav() {
 					/>
 					{/* Mise à jour OTA téléchargée : proposer de redémarrer */}
 					<UpdateBanner />
+					{/* Nouvelle version sur les stores (réglée sur le site) */}
+					<StoreUpdatePrompt />
 				</GluestackUIProvider>
 			</SafeAreaProvider>
 		</>
