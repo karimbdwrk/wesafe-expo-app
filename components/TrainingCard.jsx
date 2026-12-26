@@ -8,7 +8,7 @@ import { CalendarDays, MapPin } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
-import VerifiedBadge from "@/components/VerifiedBadge";
+import VerifiedBadge, { isVerifiedCenter } from "@/components/VerifiedBadge";
 import {
 	FUNDING_OPTIONS,
 	formatPrice,
@@ -100,7 +100,8 @@ export default function TrainingCard({
 						</Text>
 						<VerifiedBadge
 							palette={palette}
-							plan={center?.subscription_status}
+							kind="center"
+							verified={isVerifiedCenter(center)}
 							size={13}
 						/>
 					</View>

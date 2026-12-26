@@ -1170,9 +1170,7 @@ const ApplicationScreen = () => {
 
 	const job = application?.jobs;
 	const companyName = application?.companies?.name || job?.company_name;
-	const isVerifiedCompany = hasVerifiedBadge(
-		application?.companies?.subscription_status,
-	);
+	const isVerifiedCompany = hasVerifiedBadge(application?.companies);
 	const candidateName = [
 		application?.profiles?.firstname,
 		application?.profiles?.lastname,

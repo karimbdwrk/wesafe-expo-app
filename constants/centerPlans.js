@@ -1,12 +1,29 @@
 /**
  * Offres d'abonnement des centres de formation
  * (training_centers.subscription_status, achat sur le dashboard web).
- * Les limites sont appliquées en base (migration phase 7) : ces valeurs ne
- * servent qu'à l'affichage et doivent rester alignées sur la migration.
+ * Prix (HT) et limites tirés de la grille (utils/billingPlans.js, copie de
+ * wesafe-dashboard/src/lib/billing/plans.ts) ; limites appliquées en base
+ * (plan_limits). Ce fichier ne garde que les textes d'affichage.
  * Les limites portent sur les sessions publiées simultanément, les
  * formateurs rattachés et les offres de formateur publiées sur 30 jours
  * glissants, jamais sur les réservations.
  */
+
+import { centerPlanOf, STATIC_GRID } from "@/utils/billingPlans";
+
+const grid = (key) => centerPlanOf(STATIC_GRID, key);
+const fromGrid = (key) => ({
+	priceMonthly: grid(key).monthlyHT || null,
+	priceYearly: grid(key).yearlyHT || null,
+	maxSessions: grid(key).maxActiveSessions,
+	maxTrainers: grid(key).maxTrainers,
+	maxTrainerOffers: grid(key).maxTrainerOffers30d,
+	hasStats: grid(key).stats,
+	hasMessaging: grid(key).messaging,
+	hasAttendanceSheet: grid(key).attendanceSheet,
+	popular: grid(key).popular,
+});
+const n = (v, label) => `${v} ${label}`;
 
 export const CENTER_PLANS = [
 	{
@@ -14,19 +31,13 @@ export const CENTER_PLANS = [
 		label: "Standard",
 		subtitle: "Pour démarrer sur WeSafe",
 		accent: "muted",
-		priceMonthly: null,
-		priceYearly: null,
-		maxSessions: 3,
-		maxTrainers: 3,
-		maxTrainerOffers: 3,
-		hasStats: false,
-		hasMessaging: false,
-		hasAttendanceSheet: false,
+		...fromGrid("center_standard"),
 		features: [
-			"3 sessions actives",
-			"3 formateurs rattachés",
-			"3 offres de formateur sur 30 jours",
+			n(grid("center_standard").maxActiveSessions, "sessions actives"),
+			n(grid("center_standard").maxTrainers, "formateurs rattachés"),
+			n(grid("center_standard").maxTrainerOffers30d, "offres de formateur sur 30 jours"),
 			"Réservations illimitées",
+			"Badge « Centre vérifié » une fois validé",
 		],
 	},
 	{
@@ -34,19 +45,11 @@ export const CENTER_PLANS = [
 		label: "Plus",
 		subtitle: "Pour les centres en croissance",
 		accent: "info",
-		priceMonthly: 39,
-		priceYearly: 390,
-		maxSessions: 15,
-		maxTrainers: 15,
-		maxTrainerOffers: 10,
-		hasStats: true,
-		hasMessaging: true,
-		hasAttendanceSheet: true,
+		...fromGrid("center_plus"),
 		features: [
-			"15 sessions actives",
-			"15 formateurs rattachés",
-			"10 offres de formateur sur 30 jours",
-			"Badge « Centre vérifié »",
+			n(grid("center_plus").maxActiveSessions, "sessions actives"),
+			n(grid("center_plus").maxTrainers, "formateurs rattachés"),
+			n(grid("center_plus").maxTrainerOffers30d, "offres de formateur sur 30 jours"),
 			"Rappels J-7 et J-1 aux inscrits",
 			"Statistiques d'activité",
 			"Messagerie avec les inscrits",
@@ -59,14 +62,7 @@ export const CENTER_PLANS = [
 		label: "Premium",
 		subtitle: "Pour les centres qui veulent tout",
 		accent: "tint",
-		priceMonthly: 79,
-		priceYearly: 790,
-		maxSessions: null,
-		maxTrainers: null,
-		maxTrainerOffers: null,
-		hasStats: true,
-		hasMessaging: true,
-		hasAttendanceSheet: true,
+		...fromGrid("center_premium"),
 		features: [
 			"Sessions et formateurs illimités",
 			"Offres de formateur illimitées",
@@ -105,12 +101,6 @@ export const centerHasAttendanceSheet = (key) =>
 
 /** Le centre est-il mis en avant dans le catalogue ? */
 export const isHighlightedCenter = (key) => key === "center_premium";
-
-/** Remise de l'abonnement annuel par rapport à 12 mensualités. */
-export const yearlyDiscount = (plan) =>
-	plan.priceMonthly
-		? Math.round((1 - plan.priceYearly / (plan.priceMonthly * 12)) * 100)
-		: 0;
 
 /**
  * Erreur levée par un trigger de limite (message « Limite de votre

@@ -1,0 +1,149 @@
+{
+	"version": 1,
+	"vatRate": 0.2,
+	"companyPlans": [
+		{
+			"key": "standard",
+			"label": "Standard",
+			"monthlyHT": 0,
+			"yearlyHT": 0,
+			"maxJobs30d": 3,
+			"monthlyLastMinuteCredits": 0,
+			"popular": false,
+			"priorityListing": false,
+			"topListing": false,
+			"messaging": false,
+			"directory": false,
+			"prioritySupport": false,
+			"contracts": false,
+			"stripeLookupKey": null
+		},
+		{
+			"key": "standard_plus",
+			"label": "Standard+",
+			"monthlyHT": 39,
+			"yearlyHT": 390,
+			"maxJobs30d": 10,
+			"monthlyLastMinuteCredits": 0,
+			"popular": false,
+			"priorityListing": true,
+			"topListing": false,
+			"messaging": true,
+			"directory": true,
+			"prioritySupport": true,
+			"contracts": false,
+			"stripeLookupKey": {
+				"monthly": "wesafe_standard_plus_monthly",
+				"yearly": "wesafe_standard_plus_yearly"
+			}
+		},
+		{
+			"key": "premium",
+			"label": "Premium",
+			"monthlyHT": 79,
+			"yearlyHT": 790,
+			"maxJobs30d": null,
+			"monthlyLastMinuteCredits": 5,
+			"popular": true,
+			"priorityListing": true,
+			"topListing": true,
+			"messaging": true,
+			"directory": true,
+			"prioritySupport": true,
+			"contracts": true,
+			"stripeLookupKey": {
+				"monthly": "wesafe_premium_monthly",
+				"yearly": "wesafe_premium_yearly"
+			}
+		}
+	],
+	"centerPlans": [
+		{
+			"key": "center_standard",
+			"label": "Standard",
+			"monthlyHT": 0,
+			"yearlyHT": 0,
+			"maxActiveSessions": 3,
+			"maxTrainers": 3,
+			"maxTrainerOffers30d": 3,
+			"popular": false,
+			"stats": false,
+			"messaging": false,
+			"attendanceSheet": false,
+			"reminders": false,
+			"catalogBoost": false,
+			"stripeLookupKey": null
+		},
+		{
+			"key": "center_plus",
+			"label": "Plus",
+			"monthlyHT": 29,
+			"yearlyHT": 290,
+			"maxActiveSessions": 15,
+			"maxTrainers": 15,
+			"maxTrainerOffers30d": 10,
+			"popular": true,
+			"stats": true,
+			"messaging": true,
+			"attendanceSheet": true,
+			"reminders": true,
+			"catalogBoost": false,
+			"stripeLookupKey": {
+				"monthly": "wesafe_center_plus_monthly",
+				"yearly": "wesafe_center_plus_yearly"
+			}
+		},
+		{
+			"key": "center_premium",
+			"label": "Premium",
+			"monthlyHT": 59,
+			"yearlyHT": 590,
+			"maxActiveSessions": null,
+			"maxTrainers": null,
+			"maxTrainerOffers30d": null,
+			"popular": false,
+			"stats": true,
+			"messaging": true,
+			"attendanceSheet": true,
+			"reminders": true,
+			"catalogBoost": true,
+			"stripeLookupKey": {
+				"monthly": "wesafe_center_premium_monthly",
+				"yearly": "wesafe_center_premium_yearly"
+			}
+		}
+	],
+	"lastMinute": {
+		"unitHT": 6,
+		"pack": {
+			"credits": 10,
+			"priceHT": 50
+		},
+		"purchaseValidityMonths": 12,
+		"maxUnitsPerPurchase": 20,
+		"stripeLookupKey": {
+			"unit": "wesafe_lastminute_unit",
+			"pack": "wesafe_lastminute_pack"
+		}
+	},
+	"sponsorship": [
+		{
+			"key": "1w",
+			"label": "1 semaine",
+			"days": 7,
+			"priceHT": 9.99
+		},
+		{
+			"key": "2w",
+			"label": "2 semaines",
+			"days": 14,
+			"priceHT": 17.99
+		},
+		{
+			"key": "1m",
+			"label": "1 mois",
+			"days": 30,
+			"priceHT": 29.99
+		}
+	]
+}

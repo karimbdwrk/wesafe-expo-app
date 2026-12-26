@@ -65,7 +65,7 @@ const JobCard = ({
 	start_date,
 	end_date,
 	sponsorship_date,
-	subscription_plan,
+	verified,
 	// Appelé après l'ajout ou le retrait du favori (ex. retirer la carte de la liste des favoris)
 	onWishlistChange,
 }) => {
@@ -303,7 +303,7 @@ const JobCard = ({
 							}}>
 							{company_name || "Entreprise"}
 						</Text>
-						<VerifiedBadge palette={palette} plan={subscription_plan} />
+						<VerifiedBadge palette={palette} verified={verified} />
 					</View>
 					{city && (
 						<View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>

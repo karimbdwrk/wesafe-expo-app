@@ -166,6 +166,11 @@ export function navigateFromNotificationData(data, router) {
 		return;
 	}
 
+	if (data.type === "credits_gifted" || data.go === "credits") {
+		router.push({ pathname: "/buycredits" });
+		return;
+	}
+
 	const docScreens = {
 		kbis_review: "/kbisdocumentverification",
 		signature_review: "/signature",

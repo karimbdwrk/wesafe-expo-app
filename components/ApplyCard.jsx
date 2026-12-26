@@ -28,7 +28,7 @@ import {
 } from "lucide-react-native";
 
 import { useTheme } from "@/context/ThemeContext";
-import VerifiedBadge from "@/components/VerifiedBadge";
+import VerifiedBadge, { isVerifiedCompany } from "@/components/VerifiedBadge";
 import Colors from "@/constants/Colors";
 
 // Tableau des catégories
@@ -438,7 +438,7 @@ const ApplyCard = ({
 						{role === "candidat" && (
 							<VerifiedBadge
 								palette={palette}
-								plan={application?.companies?.subscription_status}
+								verified={isVerifiedCompany(application?.companies)}
 							/>
 						)}
 					</View>

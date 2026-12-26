@@ -29,10 +29,10 @@ import {
 	CENTER_PLANS_WEB_PATH,
 	CENTER_PLAN_RANK,
 	getCenterPlan,
-	yearlyDiscount,
 } from "@/constants/centerPlans";
 import { createSupabaseClient } from "@/lib/supabase";
 import { openWebsite } from "@/utils/openWebsite";
+import { centerPlanOf, euros, ttcLabel, useBillingGrid, yearlyFreeMonths } from "@/utils/billingPlans";
 
 /** Jauge d'utilisation d'une limite. */
 const UsageRow = ({ palette, label, used, max, last }) => {
@@ -95,14 +95,14 @@ const UsageRow = ({ palette, label, used, max, last }) => {
 };
 
 /** Carte d'une offre. */
-const PlanCard = ({ palette, plan, interval, current, onChoose }) => {
+const PlanCard = ({ palette, plan, interval, current, onChoose, grid }) => {
 	const accent = palette[plan.accent] || palette.tint;
+	const amount = interval === "yearly" ? plan.priceYearly : plan.priceMonthly;
 	const price =
 		plan.priceMonthly == null
 			? "Gratuit"
-			: interval === "yearly"
-				? `${plan.priceYearly} € / an`
-				: `${plan.priceMonthly} € / mois`;
+			: `${euros(amount)} HT / ${interval === "yearly" ? "an" : "mois"}`;
+	const freeMonths = yearlyFreeMonths({ monthlyHT: plan.priceMonthly, yearlyHT: plan.priceYearly });
 	return (
 		<View
 			style={{
@@ -179,7 +179,7 @@ const PlanCard = ({ palette, plan, interval, current, onChoose }) => {
 					}}>
 					{price}
 				</Text>
-				{interval === "yearly" && yearlyDiscount(plan) > 0 ? (
+				{interval === "yearly" && freeMonths > 0 ? (
 					<Text
 						style={{
 							fontSize: 13,
@@ -187,10 +187,15 @@ const PlanCard = ({ palette, plan, interval, current, onChoose }) => {
 							fontFamily: "Inter_600SemiBold",
 							color: palette.success,
 						}}>
-						−{yearlyDiscount(plan)} %
+						{freeMonths} mois offerts
 					</Text>
 				) : null}
 			</View>
+			{plan.priceMonthly != null ? (
+				<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted, marginTop: -6 }}>
+					{ttcLabel(amount, grid)}
+				</Text>
+			) : null}
 			<View style={{ gap: 8 }}>
 				{plan.features.map((f) => (
 					<View
@@ -238,6 +243,7 @@ export default function CenterSubscription() {
 
 	const [usage, setUsage] = useState(null);
 	const [interval, setBillingInterval] = useState("monthly");
+	const billingGrid = useBillingGrid();
 	const [refreshing, setRefreshing] = useState(false);
 
 	const planKey =
@@ -356,9 +362,14 @@ export default function CenterSubscription() {
 					value={interval}
 					onChange={setBillingInterval}
 				/>
-				{CENTER_PLANS.map((p) => (
+				{CENTER_PLANS.map((base) => {
+					// Prix HT lus sur le site (copie de secours sinon)
+					const g = centerPlanOf(billingGrid, base.key);
+					return { ...base, priceMonthly: g.monthlyHT || null, priceYearly: g.yearlyHT || null };
+				}).map((p) => (
 					<PlanCard
 						key={p.key}
+						grid={billingGrid}
 						palette={palette}
 						plan={p}
 						interval={interval}

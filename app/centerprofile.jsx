@@ -26,6 +26,7 @@ import Colors from "@/constants/Colors";
 import { createSupabaseClient } from "@/lib/supabase";
 import { fetchPublicTrainings } from "@/utils/publicTrainings";
 import { useTrainingCategories } from "@/utils/trainingCategories";
+import { isVerifiedCenter } from "@/components/VerifiedBadge";
 
 const websiteUrl = (site) => (/^https?:\/\//.test(site) ? site : `https://${site}`);
 
@@ -120,7 +121,7 @@ export default function CenterProfileScreen() {
 					palette={palette}
 					name={center.name}
 					logoUrl={center.logo_url}
-					plan={center.subscription_status}
+					verified={isVerifiedCenter(center)}
 					kind='Centre de formation'
 					place={center.city}
 				/>

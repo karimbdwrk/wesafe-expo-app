@@ -9,6 +9,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { createSupabaseClient } from "@/lib/supabase";
 import { BUY_CREDITS, CREDITS_RECEIVED } from "@/utils/activityEvents";
+import { companyPlanOf, euros, ttcLabel, useBillingGrid } from "@/utils/billingPlans";
 
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
@@ -104,6 +105,23 @@ const StepRow = ({ palette, icon: IconCmp, title, subtitle, last }) => (
 	</View>
 );
 
+/** Origine d'un lot de crédits (registre des crédits, migration 20270205090000). */
+const SOURCE_LABEL = {
+	monthly_premium: "Premium du mois",
+	purchase: "Achetés",
+	admin_grant: "Offerts par WeSafe",
+};
+const MOVE_LABEL = {
+	grant: "Ajout",
+	consume: "Annonce Last Minute",
+	expire: "Expiration",
+	revoke: "Retrait",
+	refund: "Remboursement",
+	adjust: "Ajustement",
+};
+const shortDate = (iso) =>
+	new Date(iso).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+
 const BuyCreditsScreen = () => {
 	const { user, userCompany, accessToken, refreshToken } = useAuth();
 	const { getById, trackActivity } = useDataContext();
@@ -130,11 +148,45 @@ const BuyCreditsScreen = () => {
 	}, [userCompany?.company_status]);
 
 	const [credits, setCredits] = useState(0);
+	const [lots, setLots] = useState([]);
+	const [moves, setMoves] = useState([]);
+	const grid = useBillingGrid();
+	const pack = grid.lastMinute.pack;
+	const unitHT = grid.lastMinute.unitHT;
+	const packUnit = Math.round((pack.priceHT / pack.credits) * 100) / 100;
+	const packSaving = Math.round((1 - pack.priceHT / (unitHT * pack.credits)) * 100);
+	const includedMonthly = companyPlanOf(grid, userCompany?.subscription_status).monthlyLastMinuteCredits;
+
+	// Lots disponibles et derniers mouvements (lecture par l'entreprise elle-même, RLS)
+	const loadLedger = async () => {
+		if (!user?.id || !accessToken) return;
+		const supabase = createSupabaseClient(accessToken);
+		const [g, t] = await Promise.all([
+			supabase
+				.from("credit_grants")
+				.select("id, source, remaining, expires_at")
+				.eq("company_id", user.id)
+				.is("expired_at", null)
+				.is("revoked_at", null)
+				.gt("remaining", 0)
+				.order("expires_at", { ascending: true, nullsFirst: false }),
+			supabase
+				.from("credit_transactions")
+				.select("id, kind, quantity, reason, created_at")
+				.eq("company_id", user.id)
+				.order("created_at", { ascending: false })
+				.limit(15),
+		]);
+		const now = Date.now();
+		setLots((g.data ?? []).filter((l) => !l.expires_at || new Date(l.expires_at).getTime() > now));
+		setMoves(t.data ?? []);
+	};
 
 	const loadCompanyCredits = async () => {
 		if (!user?.id) return;
 		const data = await getById("companies", user.id, `last_minute_credits`);
 		setCredits(data?.last_minute_credits ?? 0);
+		loadLedger();
 	};
 
 	useFocusEffect(
@@ -166,6 +218,7 @@ const BuyCreditsScreen = () => {
 							}
 							return newCredits;
 						});
+						loadLedger();
 					},
 				)
 				.subscribe();
@@ -176,7 +229,8 @@ const BuyCreditsScreen = () => {
 		}, [user?.id, accessToken]),
 	);
 
-	const openWebsite = async (source = "banner") => {
+	// (nommée openBilling : un nom « openWebsite » masquait la fonction importée et s'appelait en boucle)
+	const openBilling = async (source = "banner") => {
 		trackActivity(BUY_CREDITS, { source });
 		await openWebsite(accessToken, "/dashboard/billing", {
 			refreshToken,
@@ -253,7 +307,59 @@ const BuyCreditsScreen = () => {
 					}}>
 					1 crédit = 1 annonce publiée en Last Minute
 				</Text>
+				{includedMonthly > 0 ? (
+					<Text
+						style={{
+							marginTop: 4,
+							fontSize: 13,
+							lineHeight: 18,
+							color: palette.muted,
+							textAlign: "center",
+						}}>
+						{`Votre formule inclut ${includedMonthly} crédits par mois, remis à ${includedMonthly} au début de chaque mois d'abonnement et utilisés en premier.`}
+					</Text>
+				) : null}
 			</View>
+
+			{/* ── Détail du solde ── */}
+			{lots.length > 0 ? (
+				<View>
+					<GroupLabel palette={palette}>Vos crédits</GroupLabel>
+					<View style={groupCard(palette)}>
+						{lots.map((l, i) => (
+							<View
+								key={l.id}
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									justifyContent: "space-between",
+									paddingHorizontal: 16,
+									paddingVertical: 12,
+									borderTopWidth: i ? 1 : 0,
+									borderTopColor: palette.border,
+								}}>
+								<View style={{ flex: 1, gap: 1 }}>
+									<Text style={{ fontSize: 15, lineHeight: 20, fontFamily: "Inter_500Medium", color: palette.text }}>
+										{SOURCE_LABEL[l.source] ?? l.source}
+									</Text>
+									<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+										{l.expires_at ? `À utiliser avant le ${shortDate(l.expires_at)}` : "Sans date de fin"}
+									</Text>
+								</View>
+								<Text
+									style={{
+										fontSize: 17,
+										fontFamily: "Inter_600SemiBold",
+										color: palette.text,
+										fontVariant: ["tabular-nums"],
+									}}>
+									{l.remaining}
+								</Text>
+							</View>
+						))}
+					</View>
+				</View>
+			) : null}
 
 			{/* ── Pack ── */}
 			<View>
@@ -275,7 +381,7 @@ const BuyCreditsScreen = () => {
 									fontFamily: "Inter_600SemiBold",
 									color: palette.text,
 								}}>
-								Pack 10 crédits
+								{`Pack ${pack.credits} crédits`}
 							</Text>
 							<Text
 								style={{
@@ -283,7 +389,7 @@ const BuyCreditsScreen = () => {
 									lineHeight: 19,
 									color: palette.muted,
 								}}>
-								3 € l'annonce au lieu de 5 €
+								{`${euros(packUnit)} HT l'annonce au lieu de ${euros(unitHT)} HT`}
 							</Text>
 						</View>
 						<View
@@ -300,7 +406,7 @@ const BuyCreditsScreen = () => {
 									fontFamily: "Inter_600SemiBold",
 									color: palette.success,
 								}}>
-								−40 %
+								{`−${packSaving} %`}
 							</Text>
 						</View>
 					</View>
@@ -319,32 +425,17 @@ const BuyCreditsScreen = () => {
 								fontFamily: "Inter_700Bold",
 								color: palette.text,
 							}}>
-							30 €
+							{euros(pack.priceHT)}
 						</Text>
-						<Text
-							style={{
-								fontSize: 17,
-								lineHeight: 22,
-								color: palette.muted,
-								textDecorationLine: "line-through",
-							}}>
-							50 €
-						</Text>
-						<Text
-							style={{
-								fontSize: 14,
-								lineHeight: 19,
-								fontFamily: "Inter_500Medium",
-								color: palette.success,
-							}}>
-							20 € d'économie
+						<Text style={{ fontSize: 15, lineHeight: 20, color: palette.muted }}>
+							{`HT · ${ttcLabel(pack.priceHT, grid)}`}
 						</Text>
 					</View>
 
 					<PressableScale
-						onPress={() => openWebsite("pack_10_credits")}
+						onPress={() => openBilling("pack_10_credits")}
 						accessibilityRole='link'
-						accessibilityLabel='Acheter le pack de 10 crédits sur le site WeSafe'
+						accessibilityLabel='Acheter des crédits sur le site WeSafe'
 						accessibilityHint='Ouvre le navigateur'
 						style={{
 							height: 52,
@@ -384,6 +475,9 @@ const BuyCreditsScreen = () => {
 							Paiement sécurisé sur notre site
 						</Text>
 					</View>
+					<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted, textAlign: "center" }}>
+						{`Aussi à l'unité : ${euros(unitHT)} HT le crédit (${ttcLabel(unitHT, grid)}). Valables ${grid.lastMinute.purchaseValidityMonths} mois.`}
+					</Text>
 				</View>
 			</View>
 
@@ -412,6 +506,47 @@ const BuyCreditsScreen = () => {
 					/>
 				</View>
 			</View>
+
+			{/* ── Historique ── */}
+			{moves.length > 0 ? (
+				<View>
+					<GroupLabel palette={palette}>Historique</GroupLabel>
+					<View style={groupCard(palette)}>
+						{moves.map((m, i) => (
+							<View
+								key={m.id}
+								style={{
+									flexDirection: "row",
+									alignItems: "center",
+									justifyContent: "space-between",
+									gap: 12,
+									paddingHorizontal: 16,
+									paddingVertical: 12,
+									borderTopWidth: i ? 1 : 0,
+									borderTopColor: palette.border,
+								}}>
+								<View style={{ flex: 1, gap: 1 }}>
+									<Text style={{ fontSize: 15, lineHeight: 20, color: palette.text }}>
+										{MOVE_LABEL[m.kind] ?? m.kind}
+									</Text>
+									<Text numberOfLines={1} style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+										{[shortDate(m.created_at), m.kind === "consume" ? m.reason : null].filter(Boolean).join(" · ")}
+									</Text>
+								</View>
+								<Text
+									style={{
+										fontSize: 15,
+										fontFamily: "Inter_600SemiBold",
+										color: m.quantity > 0 ? palette.success : palette.text,
+										fontVariant: ["tabular-nums"],
+									}}>
+									{m.quantity > 0 ? `+${m.quantity}` : m.quantity}
+								</Text>
+							</View>
+						))}
+					</View>
+				</View>
+			) : null}
 		</ScrollView>
 	);
 };

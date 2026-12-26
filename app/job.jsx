@@ -189,7 +189,7 @@ const JobScreen = () => {
 		const data = await getById(
 			"jobs",
 			id,
-			`*, companies(name, email, logo_url, description, subscription_status), applications(id, candidate_id, current_status, profiles(firstname, lastname, avatar_url))`,
+			`*, companies(name, email, logo_url, description, subscription_status, company_status), applications(id, candidate_id, current_status, profiles(firstname, lastname, avatar_url))`,
 		);
 		console.log("Fetched job data:", data);
 		setJob(data);

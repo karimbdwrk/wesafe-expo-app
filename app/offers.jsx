@@ -18,6 +18,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { isVerifiedCompany } from "@/components/VerifiedBadge";
 
 const ITEMS_PER_PAGE = 10;
 
@@ -58,7 +59,7 @@ const OffersScreen = () => {
 		let filters = `&company_id=eq.${user.id}${lastMinuteFilter}`;
 		const { data, totalCount } = await getAll(
 			"jobs",
-			"*, companies(name, logo_url, subscription_status)",
+			"*, companies(name, logo_url, subscription_status, company_status)",
 			filters,
 			page,
 			ITEMS_PER_PAGE,
@@ -152,7 +153,7 @@ const OffersScreen = () => {
 								department={offer?.department_code}
 								logo={offer?.companies?.logo_url}
 								company_name={offer?.companies?.name}
-								subscription_plan={offer?.companies?.subscription_status}
+								verified={isVerifiedCompany(offer?.companies)}
 								isArchived={offer.status === "archived"}
 								contract_type={offer?.contract_type}
 								working_time={offer?.work_time}

@@ -24,7 +24,7 @@ import { toast } from "sonner-native";
 import { Text } from "@/components/ui/text";
 import { SegmentedControl } from "@/components/DocumentKit";
 import PressableScale from "@/components/PressableScale";
-import VerifiedBadge from "@/components/VerifiedBadge";
+import VerifiedBadge, { isVerifiedCenter } from "@/components/VerifiedBadge";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -97,7 +97,8 @@ const OfferCard = ({ palette, offer, specialities, status, onPress }) => {
 							</Text>
 							<VerifiedBadge
 								palette={palette}
-								plan={center?.subscription_status}
+								kind="center"
+								verified={isVerifiedCenter(center)}
 								size={13}
 							/>
 						</View>
@@ -178,14 +179,14 @@ export default function TrainerJobOffers() {
 				supabase
 					.from("trainer_job_offers")
 					.select(
-						"id, title, category_codes, contract_type, pay, location_type, city, published_at, training_centers(name, city, subscription_status)",
+						"id, title, category_codes, contract_type, pay, location_type, city, published_at, training_centers(name, city, subscription_status, status)",
 					)
 					.eq("status", "published")
 					.order("published_at", { ascending: false }),
 				supabase
 					.from("trainer_job_applications")
 					.select(
-						"id, status, created_at, trainer_job_offers(id, title, category_codes, contract_type, pay, location_type, city, status, training_centers(name, city, subscription_status))",
+						"id, status, created_at, trainer_job_offers(id, title, category_codes, contract_type, pay, location_type, city, status, training_centers(name, city, subscription_status, status))",
 					)
 					.eq("candidate_id", user.id)
 					.order("created_at", { ascending: false }),

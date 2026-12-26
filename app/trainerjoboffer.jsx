@@ -21,7 +21,7 @@ import { toast } from "sonner-native";
 import { Text } from "@/components/ui/text";
 import { FieldNote, FormSection, PrimaryButton } from "@/components/FormKit";
 import { BottomActionBar, InfoRow } from "@/components/DocumentKit";
-import VerifiedBadge from "@/components/VerifiedBadge";
+import VerifiedBadge, { isVerifiedCenter } from "@/components/VerifiedBadge";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -84,7 +84,7 @@ export default function TrainerJobOffer() {
 			const { data, error } = await supabase
 				.from("trainer_job_offers")
 				.select(
-					"*, training_centers(name, city, website, subscription_status)",
+					"*, training_centers(name, city, website, subscription_status, status)",
 				)
 				.eq("id", id)
 				.maybeSingle();
@@ -277,7 +277,8 @@ export default function TrainerJobOffer() {
 						</Text>
 						<VerifiedBadge
 							palette={palette}
-							plan={center?.subscription_status}
+							kind="center"
+							verified={isVerifiedCenter(center)}
 						/>
 					</View>
 				</View>

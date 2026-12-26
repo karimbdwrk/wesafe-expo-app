@@ -100,7 +100,7 @@ export default function CandidateBookingsList({ header = null }) {
 			const { data, error } = await createSupabaseClient(accessToken)
 				.from("training_bookings")
 				.select(
-					"id, status, cancelled_by, created_at, payment_status, payment_method, payment_note, payment_updated_at, training_sessions(id, start_date, end_date, schedule_details, trainings(id, title, location_type, city, training_centers(name, phone, subscription_status)))",
+					"id, status, cancelled_by, created_at, payment_status, payment_method, payment_note, payment_updated_at, training_sessions(id, start_date, end_date, schedule_details, trainings(id, title, location_type, city, training_centers(name, phone, subscription_status, status)))",
 				)
 				.eq("candidate_id", user.id)
 				.order("created_at", { ascending: false });

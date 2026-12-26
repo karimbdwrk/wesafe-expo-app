@@ -12,6 +12,13 @@ import {
 import FAQView from "@/components/FAQView";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { centerPlanOf, euros, STATIC_GRID as G } from "@/utils/billingPlans";
+
+// Chiffres tirés de la grille (copie embarquée de wesafe-dashboard/src/lib/billing/plans.ts), prix HT
+const CP = centerPlanOf(G, "center_plus");
+const CPR = centerPlanOf(G, "center_premium");
+const CST = centerPlanOf(G, "center_standard");
+const ht = (n) => `${euros(n)} HT`;
 
 /** Centre d'aide des centres de formation (même présentation que faq / faqpro). */
 const FAQCenterScreen = () => {
@@ -157,7 +164,7 @@ const FAQCenterScreen = () => {
 				{
 					id: "sub-1",
 					question: "Quelles sont les offres disponibles ?",
-					answer: "Standard (gratuit) : 3 sessions actives, 3 formateurs et 3 offres de formateur sur 30 jours. Plus (39 €/mois ou 390 €/an) : 15 sessions, 15 formateurs, 10 offres de formateur sur 30 jours, badge « Centre vérifié », rappels aux inscrits, statistiques d'activité, messagerie avec les inscrits et avec le support WeSafe. Premium (79 €/mois ou 790 €/an) : sessions, formateurs et offres de formateur illimités, et mise en avant dans le catalogue.",
+					answer: `Prix hors taxes, TVA 20 % en sus. Standard (gratuit) : ${CST.maxActiveSessions} sessions actives, ${CST.maxTrainers} formateurs et ${CST.maxTrainerOffers30d} offres de formateur sur 30 jours. Plus (${ht(CP.monthlyHT)}/mois ou ${ht(CP.yearlyHT)}/an) : ${CP.maxActiveSessions} sessions, ${CP.maxTrainers} formateurs, ${CP.maxTrainerOffers30d} offres de formateur sur 30 jours, rappels aux inscrits, statistiques d'activité, messagerie avec les inscrits et avec le support WeSafe. Premium (${ht(CPR.monthlyHT)}/mois ou ${ht(CPR.yearlyHT)}/an) : sessions, formateurs et offres de formateur illimités, et mise en avant dans le catalogue. Le badge « Centre vérifié » est accordé à tout centre validé, quelle que soit son offre.`,
 				},
 				{
 					id: "sub-2",

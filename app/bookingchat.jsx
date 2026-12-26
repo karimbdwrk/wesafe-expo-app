@@ -148,7 +148,7 @@ export default function BookingChat() {
 				supabase
 					.from("training_bookings")
 					.select(
-						"id, candidate_id, status, profiles(firstname, lastname), training_sessions(start_date, end_date, trainings(title, center_id, training_centers(name, subscription_status)))",
+						"id, candidate_id, status, profiles(firstname, lastname), training_sessions(start_date, end_date, trainings(title, center_id, training_centers(name, subscription_status, status)))",
 					)
 					.eq("id", id)
 					.maybeSingle(),

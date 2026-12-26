@@ -12,6 +12,14 @@ import {
 import FAQView from "@/components/FAQView";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { companyPlanOf, euros, STATIC_GRID as G } from "@/utils/billingPlans";
+
+// Chiffres tirés de la grille (copie embarquée de wesafe-dashboard/src/lib/billing/plans.ts), prix HT
+const SP = companyPlanOf(G, "standard_plus");
+const PR = companyPlanOf(G, "premium");
+const ST = companyPlanOf(G, "standard");
+const LM = G.lastMinute;
+const ht = (n) => `${euros(n)} HT`;
 
 const FAQProScreen = () => {
 	const { isDark } = useTheme();
@@ -94,7 +102,7 @@ const FAQProScreen = () => {
 				{
 					id: "jobs-3",
 					question: "Comment fonctionne une annonce Last Minute ?",
-					answer: "Les annonces Last Minute sont des missions urgentes mises en avant pour une visibilité maximale. Chaque publication consomme 1 crédit Last Minute. Les crédits s'achètent en pack sur wesafeapp.fr (pack de 10 crédits à 30€, soit 3€ l'annonce).",
+					answer: `Les annonces Last Minute sont des missions urgentes mises en avant pour une visibilité maximale. Chaque publication consomme 1 crédit Last Minute. Les crédits s'achètent sur wesafeapp.fr : ${ht(LM.unitHT)} l'unité ou ${ht(LM.pack.priceHT)} le pack de ${LM.pack.credits}, valables ${LM.purchaseValidityMonths} mois. Premium inclut ${PR.monthlyLastMinuteCredits} crédits par mois.`,
 				},
 				{
 					id: "jobs-4",
@@ -138,7 +146,7 @@ const FAQProScreen = () => {
 				{
 					id: "sub-1",
 					question: "Quels sont les plans disponibles ?",
-					answer: "WeSafe propose 3 plans : Standard (gratuit, 3 offres/mois), Standard+ (19€/mois ou 199€/an, 10 offres/mois, annonces prioritaires, messagerie avec les candidats, répertoire des candidats scannés, badge entreprise vérifiée, support prioritaire) et Premium (25€/mois ou 249€/an : tout Standard+, plus les offres illimitées, la génération et signature de contrats et les annonces en tête des résultats). Sans contrat généré, vous confirmez simplement la mission au candidat retenu.",
+					answer: `WeSafe propose 3 plans (prix hors taxes, TVA 20 % en sus) : Standard (gratuit, ${ST.maxJobs30d} offres sur 30 jours), Standard+ (${ht(SP.monthlyHT)}/mois ou ${ht(SP.yearlyHT)}/an : ${SP.maxJobs30d} offres sur 30 jours, annonces prioritaires, messagerie avec les candidats, répertoire des candidats scannés, support prioritaire) et Premium (${ht(PR.monthlyHT)}/mois ou ${ht(PR.yearlyHT)}/an : tout Standard+, plus les offres illimitées, ${PR.monthlyLastMinuteCredits} crédits Last Minute par mois, la génération et signature de contrats et les annonces en tête des résultats). Le badge entreprise vérifiée est accordé à toute entreprise validée, quelle que soit sa formule. Sans contrat généré, vous confirmez simplement la mission au candidat retenu.`,
 				},
 				{
 					id: "sub-2",
@@ -153,7 +161,7 @@ const FAQProScreen = () => {
 				{
 					id: "sub-4",
 					question: "Comment acheter des crédits Last Minute ?",
-					answer: "Les crédits Last Minute s'achètent sur wesafeapp.fr. Le pack de 10 crédits est à 30€ (3€ par annonce, au lieu de 5€ à l'unité). Vos crédits disponibles sont affichés en temps réel dans la section Crédits de votre tableau de bord.",
+					answer: `Les crédits Last Minute s'achètent sur wesafeapp.fr : ${ht(LM.unitHT)} l'unité, ou ${ht(LM.pack.priceHT)} le pack de ${LM.pack.credits} (${ht(LM.pack.priceHT / LM.pack.credits)} par annonce), valables ${LM.purchaseValidityMonths} mois. Vos crédits, leur date de fin et l'historique sont affichés dans la section Crédits de votre tableau de bord.`,
 				},
 			],
 		},

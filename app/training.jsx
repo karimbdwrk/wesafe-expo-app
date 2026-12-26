@@ -31,7 +31,7 @@ import { Text } from "@/components/ui/text";
 import { FieldNote, FormSection, PrimaryButton } from "@/components/FormKit";
 import { ChoiceRow, InfoRow } from "@/components/DocumentKit";
 import PressableScale from "@/components/PressableScale";
-import VerifiedBadge from "@/components/VerifiedBadge";
+import VerifiedBadge, { isVerifiedCenter } from "@/components/VerifiedBadge";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -101,7 +101,7 @@ export default function TrainingScreen() {
 			const { data, error } = await supabase
 				.from("trainings")
 				.select(
-					"*, training_centers(name, city, phone, website, subscription_status), training_sessions(*)",
+					"*, training_centers(name, city, phone, website, subscription_status, status), training_sessions(*)",
 				)
 				.eq("id", id)
 				.maybeSingle();
@@ -315,7 +315,8 @@ export default function TrainingScreen() {
 						</Text>
 						<VerifiedBadge
 							palette={palette}
-							plan={center?.subscription_status}
+							kind="center"
+							verified={isVerifiedCenter(center)}
 						/>
 					</View>
 				</View>

@@ -46,7 +46,7 @@ const Logo = ({ palette, uri, name }) => (
 	</View>
 );
 
-export const OrganizationHeader = ({ palette, name, logoUrl, plan, kind, place }) => (
+export const OrganizationHeader = ({ palette, name, logoUrl, verified, kind, place }) => (
 	<View style={{ alignItems: "center", gap: 12, paddingTop: 8 }}>
 		<Logo palette={palette} uri={logoUrl} name={name} />
 		<View style={{ alignItems: "center", gap: 4 }}>
@@ -71,7 +71,12 @@ export const OrganizationHeader = ({ palette, name, logoUrl, plan, kind, place }
 					}}>
 					{name}
 				</Text>
-				<VerifiedBadge palette={palette} plan={plan} size={18} />
+				<VerifiedBadge
+					palette={palette}
+					verified={verified}
+					kind={/centre/i.test(kind ?? "") ? "center" : "company"}
+					size={18}
+				/>
 			</View>
 			<Text
 				style={{

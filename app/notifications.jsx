@@ -14,6 +14,7 @@ import {
 	CreditCard,
 	FileCheck,
 	FileSignature,
+	Gift,
 	GraduationCap,
 	MessageCircle,
 } from "lucide-react-native";
@@ -65,6 +66,8 @@ const getNotificationVisual = (notification) => {
 		type === "document_created"
 	)
 		return { icon: FileCheck, accent: "success" };
+	// Crédits Last Minute offerts
+	if (type === "credits_gifted") return { icon: Gift, accent: "success" };
 	// Relance d'un dossier d'inscription incomplet
 	if (type === "onboarding_reminder")
 		return { icon: FileCheck, accent: "warning" };
@@ -290,6 +293,12 @@ const Notifications = () => {
 			router.push({ pathname: target });
 		} else if (notification.type === "kbis_status_update") {
 			router.push({ pathname: "/kbisdocumentverification" });
+		} else if (
+			notification.type === "credits_gifted" ||
+			notification.metadata?.go === "credits"
+		) {
+			// Crédits Last Minute offerts par l'équipe : solde et historique
+			router.push({ pathname: "/buycredits" });
 		} else if (
 			notification.type === "onboarding_reminder" &&
 			notification.metadata?.screen

@@ -48,6 +48,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { CATEGORY } from "@/constants/categories";
+import { isVerifiedCompany } from "@/components/VerifiedBadge";
 
 const CONTRACT_OPTIONS = [
 	{ label: "CDI", value: "CDI" },
@@ -390,7 +391,7 @@ export default function JobsList({
 
 			const { data, totalCount } = await getAll(
 				"jobs",
-				"*,companies(logo_url, name, subscription_status)",
+				"*,companies(logo_url, name, subscription_status, company_status)",
 				`&status=eq.published${filters}&isLastMinute=eq.${isLastMinute}${lmFilters}`,
 				page,
 				itemsPerPage,
@@ -1213,7 +1214,7 @@ export default function JobsList({
 									department={job?.department_code}
 									logo={job?.companies?.logo_url}
 									company_name={job?.companies?.name}
-									subscription_plan={job?.companies?.subscription_status}
+									verified={isVerifiedCompany(job?.companies)}
 									contract_type={job?.contract_type}
 									working_time={job?.work_time}
 									salary_hourly={job?.salary_hourly}

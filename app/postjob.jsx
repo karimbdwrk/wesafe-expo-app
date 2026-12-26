@@ -113,6 +113,7 @@ import { regions } from "@/constants/regions";
 import { createSupabaseClient } from "@/lib/supabase";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import PressableScale from "@/components/PressableScale";
+import { euros, STATIC_GRID } from "@/utils/billingPlans";
 import Reanimated, {
 	Easing as REasing,
 	useAnimatedStyle,
@@ -1852,8 +1853,7 @@ const PostJob = () => {
 										fontFamily: "Inter_600SemiBold",
 										color: palette.tint,
 									}}>
-									Acheter des crédits — 10 crédits pour 30 €
-									(3 €/crédit)
+									{`Acheter des crédits — ${STATIC_GRID.lastMinute.pack.credits} pour ${euros(STATIC_GRID.lastMinute.pack.priceHT)} HT, ou ${euros(STATIC_GRID.lastMinute.unitHT)} HT l'unité`}
 								</Text>
 							</PressableScale>
 						</View>

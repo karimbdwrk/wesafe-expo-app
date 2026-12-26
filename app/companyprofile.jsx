@@ -20,6 +20,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { isVerifiedCompany } from "@/components/VerifiedBadge";
 
 const HIDDEN_STATUSES = ["suspended", "deleted", "rejected"];
 
@@ -49,7 +50,7 @@ export default function CompanyProfileScreen() {
 				),
 				getAll(
 					"jobs",
-					"*,companies(logo_url, name, subscription_status)",
+					"*,companies(logo_url, name, subscription_status, company_status)",
 					// Sans les Last Minute périmées (règle en base)
 					`&company_id=eq.${id}&status=eq.published&is_listed=is.true`,
 					1,
@@ -123,7 +124,7 @@ export default function CompanyProfileScreen() {
 					palette={palette}
 					name={company.name}
 					logoUrl={company.logo_url}
-					plan={company.subscription_status}
+					verified={isVerifiedCompany(company)}
 					kind='Entreprise de sécurité'
 					place={company.city}
 				/>
@@ -149,7 +150,7 @@ export default function CompanyProfileScreen() {
 								department={job.department_code}
 								logo={job.companies?.logo_url}
 								company_name={job.companies?.name}
-								subscription_plan={job.companies?.subscription_status}
+								verified={isVerifiedCompany(job.companies)}
 								contract_type={job.contract_type}
 								working_time={job.work_time}
 								salary_hourly={job.salary_hourly}

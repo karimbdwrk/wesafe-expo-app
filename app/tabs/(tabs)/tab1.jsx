@@ -76,7 +76,7 @@ import { useDataContext } from "@/context/DataContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
-import VerifiedBadge from "@/components/VerifiedBadge";
+import VerifiedBadge, { isVerifiedCompany } from "@/components/VerifiedBadge";
 import { width } from "dom-helpers";
 import { Spinner } from "@/components/ui/spinner";
 import HomePro from "../../../components/HomePro";
@@ -190,7 +190,7 @@ export default function Tab1() {
 			const searchTerm = query.toLowerCase();
 			const { data: jobs } = await getAll(
 				"jobs",
-				"*, companies(name, logo_url, subscription_status)",
+				"*, companies(name, logo_url, subscription_status, company_status)",
 				// is_listed : sans les Last Minute périmées (règle en base)
 				`&status=eq.published&is_listed=is.true&or=(title.ilike.*${searchTerm}*,description.ilike.*${searchTerm}*,city.ilike.*${searchTerm}*,department.ilike.*${searchTerm}*,region.ilike.*${searchTerm}*,category.ilike.*${searchTerm}*)`,
 				1,
@@ -308,7 +308,7 @@ export default function Tab1() {
 				}
 				const { data: jobs } = await getAll(
 					"jobs",
-					"*, companies(name, logo_url, subscription_status)",
+					"*, companies(name, logo_url, subscription_status, company_status)",
 					// Sans les Last Minute périmées (règle en base)
 					`&status=eq.published&is_listed=is.true`,
 					1,
@@ -1313,10 +1313,7 @@ export default function Tab1() {
 																	</Text>
 																	<VerifiedBadge
 																		palette={palette}
-																		plan={
-																			job.companies
-																				?.subscription_status
-																		}
+																		verified={isVerifiedCompany(job.companies)}
 																		size={12}
 																	/>
 																	{job.city && (
@@ -1649,7 +1646,7 @@ export default function Tab1() {
 									category={job.category}
 									company_id={job.company_id}
 									company_name={job.companies?.name}
-									subscription_plan={job.companies?.subscription_status}
+									verified={isVerifiedCompany(job.companies)}
 									city={job.city}
 									postcode={job.postcode}
 									logo={job.companies?.logo_url}

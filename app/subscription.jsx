@@ -9,6 +9,7 @@ import {
 import axios from "axios";
 import Constants from "expo-constants";
 import { openWebsite } from "@/utils/openWebsite";
+import { euros, ttcLabel, useBillingGrid, yearlyFreeMonths } from "@/utils/billingPlans";
 import { Text } from "@/components/ui/text";
 import {
 	AlertDialog,
@@ -46,62 +47,59 @@ import {
 
 // accent : clé de token de couleur (constants/Colors.ts)
 // Chaque formule ne liste que ce qu'elle ajoute à la précédente (intro « Tout …, plus : »).
-// Mêmes libellés que le site (wesafe-dashboard/src/lib/pricing-data.ts) ; règles dans
-// utils/companyPlan.js.
-const PLANS = [
-	{
-		key: "standard",
-		label: "Standard",
-		subtitle: "Pour commencer à recruter",
-		Icon: CreditCard,
-		accent: "muted",
-		priceMonthly: null,
-		priceYearly: null,
-		features: [
-			"3 offres publiées par mois",
-			"Suivi des candidatures",
-			"Support par email",
-		],
-	},
-	{
-		key: "standard_plus",
-		label: "Standard+",
+// Mêmes libellés que le site (wesafe-dashboard/src/lib/pricing-data.ts) ; prix, quotas et
+// crédits tirés de la grille (utils/billingPlans.js : prix HT, TTC calculé).
+const PLAN_STYLE = {
+	standard: { subtitle: "Pour commencer à recruter", Icon: CreditCard, accent: "muted" },
+	standard_plus: {
 		subtitle: "L'essentiel pour gérer vos recrutements efficacement",
-		popular: true,
 		Icon: Zap,
 		accent: "info",
-		priceMonthly: 19,
-		priceYearly: 199,
 		intro: "Tout Standard, plus :",
-		features: [
-			"10 offres publiées par mois",
-			"Annonces prioritaires",
-			"Messagerie avec les candidats",
-			"Répertoire des candidats scannés",
-			"Badge entreprise vérifiée",
-			"Support prioritaire",
-		],
 	},
-	{
-		key: "premium",
-		label: "Premium",
+	premium: {
 		subtitle: "Le meilleur de WeSafe",
 		Icon: Star,
 		accent: "success",
-		priceMonthly: 25,
-		priceYearly: 249,
 		intro: "Tout Standard+, plus :",
-		features: [
-			"Offres illimitées",
-			"Génération et signature de contrats",
-			"Annonces en tête des résultats",
-		],
 	},
-];
+};
 
-/** Remise de l'abonnement annuel par rapport à 12 mensualités. */
-const yearlyDiscount = (plan) =>
-	Math.round((1 - plan.priceYearly / (plan.priceMonthly * 12)) * 100);
+const offers = (n) => (n == null ? "Offres illimitées" : `${n} offres publiées sur 30 jours`);
+
+/** Formules d'après la grille. */
+const buildPlans = (grid) =>
+	grid.companyPlans.map((p) => {
+		const features =
+			p.key === "standard"
+				? [offers(p.maxJobs30d), "Suivi des candidatures", "Badge entreprise vérifiée", "Support par email"]
+				: p.key === "standard_plus"
+					? [
+							offers(p.maxJobs30d),
+							"Annonces prioritaires",
+							"Messagerie avec les candidats",
+							"Répertoire des candidats scannés",
+							"Support prioritaire",
+						]
+					: [
+							offers(p.maxJobs30d),
+							...(p.monthlyLastMinuteCredits
+								? [`${p.monthlyLastMinuteCredits} crédits Last Minute offerts chaque mois`]
+								: []),
+							"Génération et signature de contrats",
+							"Annonces en tête des résultats",
+						];
+		return {
+			key: p.key,
+			label: p.label,
+			popular: p.popular,
+			monthlyHT: p.monthlyHT || null,
+			yearlyHT: p.yearlyHT || null,
+			freeMonths: yearlyFreeMonths(p),
+			features,
+			...PLAN_STYLE[p.key],
+		};
+	});
 
 /** Pastille de statut. */
 const Pill = ({ palette, accent, label }) => (
@@ -164,6 +162,8 @@ const SubscriptionScreen = () => {
 
 	const [subscriptions, setSubscriptions] = useState([]);
 	const [interval, setInterval] = useState("monthly");
+	const grid = useBillingGrid();
+	const PLANS = buildPlans(grid);
 	const [showCancelDialog, setShowCancelDialog] = useState(false);
 	const [cancelLoading, setCancelLoading] = useState(false);
 
@@ -311,14 +311,12 @@ const SubscriptionScreen = () => {
 				: null;
 	const activePrice =
 		activeInterval === "yearly"
-			? activePlan?.priceYearly
-			: activePlan?.priceMonthly;
+			? activePlan?.yearlyHT
+			: activePlan?.monthlyHT;
 
 	const willEnd = activeSub?.status !== "active" && !isExpiredOrCanceled;
 	const activeAccent = activePlan?.accent ?? "tint";
-	const maxDiscount = Math.max(
-		...PLANS.filter((p) => p.priceMonthly).map(yearlyDiscount),
-	);
+	const freeMonths = Math.max(...PLANS.map((p) => p.freeMonths));
 
 	return (
 		<ScrollView
@@ -399,7 +397,7 @@ const SubscriptionScreen = () => {
 					{activePrice ? (
 						<Text
 							style={{ fontSize: 15, lineHeight: 21, color: palette.muted }}>
-							{activePrice} € par {activeInterval === "yearly" ? "an" : "mois"}
+							{euros(activePrice)} HT par {activeInterval === "yearly" ? "an" : "mois"} ({ttcLabel(activePrice, grid)})
 							{activeIntervalLabel ? ` · ${activeIntervalLabel}` : ""}
 						</Text>
 					) : null}
@@ -510,7 +508,7 @@ const SubscriptionScreen = () => {
 					}}>
 					{[
 						{ value: "monthly", label: "Mensuel" },
-						{ value: "yearly", label: `Annuel · jusqu’à −${maxDiscount} %` },
+						{ value: "yearly", label: `Annuel · ${freeMonths} mois offerts` },
 					].map((opt) => {
 						const active = interval === opt.value;
 						return (
@@ -614,7 +612,7 @@ const SubscriptionScreen = () => {
 							</View>
 
 							{/* Prix */}
-							{plan.priceMonthly === null ? (
+							{plan.monthlyHT === null ? (
 								<Text
 									style={{
 										fontSize: 28,
@@ -641,13 +639,10 @@ const SubscriptionScreen = () => {
 												fontFamily: "Inter_700Bold",
 												color: palette.text,
 											}}>
-											{interval === "yearly"
-												? plan.priceYearly
-												: plan.priceMonthly}{" "}
-											€
+											{euros(interval === "yearly" ? plan.yearlyHT : plan.monthlyHT)}
 										</Text>
 										<Text style={{ fontSize: 15, color: palette.muted }}>
-											{interval === "yearly" ? "par an" : "par mois"}
+											{interval === "yearly" ? "HT par an" : "HT par mois"}
 										</Text>
 									</View>
 									<Text
@@ -656,25 +651,17 @@ const SubscriptionScreen = () => {
 											lineHeight: 18,
 											color: palette.muted,
 										}}>
+										{ttcLabel(interval === "yearly" ? plan.yearlyHT : plan.monthlyHT, grid)}
 										{interval === "yearly" ? (
 											<Text
 												style={{
 													fontFamily: "Inter_600SemiBold",
 													color: palette.success,
 												}}>
-												−{yearlyDiscount(plan)} % par rapport au mensuel
+												{` · ${plan.freeMonths} mois offerts`}
 											</Text>
 										) : (
-											<>
-												ou {plan.priceYearly} € par an{" "}
-												<Text
-													style={{
-														fontFamily: "Inter_600SemiBold",
-														color: palette.success,
-													}}>
-													(−{yearlyDiscount(plan)} %)
-												</Text>
-											</>
+											` · ou ${euros(plan.yearlyHT)} HT par an`
 										)}
 									</Text>
 								</View>

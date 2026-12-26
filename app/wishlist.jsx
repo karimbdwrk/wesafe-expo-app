@@ -22,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useDataContext } from "@/context/DataContext";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
+import { isVerifiedCompany } from "@/components/VerifiedBadge";
 
 const ITEMS_PER_PAGE = 5;
 
@@ -166,9 +167,7 @@ const WishlistScreen = () => {
 											? job.companies.name
 											: "Entreprise"
 									}
-									subscription_plan={
-										job?.companies?.subscription_status
-									}
+									verified={isVerifiedCompany(job?.companies)}
 									logo={
 										job?.companies
 											? job.companies.logo_url

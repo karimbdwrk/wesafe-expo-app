@@ -135,17 +135,19 @@ Connexion / inscription email (OTP email à 6 chiffres), mot de passe oublié, f
 - Génération de contrat (`contractgeneration`) puis signature des deux côtés (`contract`)
 - Scanner QR candidat (`scanner` → `verify-qr-token` → `profile`), répertoire de profils (`profilelist`) avec contact appel/SMS/WhatsApp/email
 - Entreprise : `updatecompany`, `kbisdocumentverification`, tampon (`stamp` : traitement noir/transparent sur l'appareil via Skia — `lib/stampToBW.ts`, `lib/stampMatrix.ts`, `components/StampPreview.tsx`), logo
-- Abonnements `subscription` / crédits `buycredits` : **l'achat se fait sur le dashboard web** (ouverture du navigateur avec les tokens dans le hash), résiliation via `cancel-subscription` depuis l'app
+- Abonnements `subscription` / crédits `buycredits` : **l'achat se fait sur le dashboard web** (ouverture du navigateur avec les tokens dans le hash), résiliation via `cancel-subscription` depuis l'app. `buycredits` affiche aussi le solde détaillé (lots `credit_grants` : origine, reste, échéance) et l'historique (`credit_transactions`). Notification `credits_gifted` (crédits offerts par l'équipe, `metadata.go = credits`) → `buycredits`, dans la liste et au clic sur le push
 
 ### Plans (`companies.subscription_status`)
 
-| Plan            | Prix                 | Principales features                                                          |
-| --------------- | -------------------- | ----------------------------------------------------------------------------- |
-| `standard`      | gratuit              | 3 offres/mois, suivi candidatures                                             |
-| `standard_plus` | 19 €/mois · 199 €/an | 10 offres/mois, annonces prioritaires, messagerie candidatures, badge vérifié |
-| `premium`       | 25 €/mois · 249 €/an | illimité + génération de contrats + répertoire candidats                      |
+**Prix et quotas : jamais en dur.** Grille lue sur le site par `utils/billingPlans.js` (`GET <WEBSITE_URL>/api/billing/plans`, `loadBillingGrid()` / hook `useBillingGrid()`), avec repli sur la copie embarquée `constants/billingPlans.json` (`STATIC_GRID`, régénérée par `npm run sync:plans` dans wesafe-dashboard ; source unique `wesafe-dashboard/src/lib/billing/plans.ts`). Prix **HT** affichés en grand, TTC en dessous (`htLabel`, `ttcLabel`, TVA 20 %). `utils/companyPlan.js` et `constants/centerPlans.js` lisent cette grille.
 
-Crédits Last Minute : pack 10 crédits = 30 €.
+| Plan            | Prix HT             | Principales features                                                                 |
+| --------------- | ------------------- | ------------------------------------------------------------------------------------ |
+| `standard`      | gratuit             | 3 offres / 30 j, suivi candidatures                                                  |
+| `standard_plus` | 39 €/mois · 390 €/an | 10 offres / 30 j, annonces prioritaires, messagerie candidats, répertoire, support prioritaire |
+| `premium`       | 79 €/mois · 790 €/an | illimité, contrats, annonces en tête, 5 crédits Last Minute / mois (non cumulables)  |
+
+Crédits Last Minute : 6 € HT l'unité ou pack de 10 à 50 € HT, valables 12 mois. **Badge « Entreprise vérifiée » / « Centre vérifié » = compte validé, quelle que soit la formule** : `isVerifiedCompany(company)` (`company_status = active`) et `isVerifiedCenter(center)` (`status = verified`) de `components/VerifiedBadge.jsx` (`<VerifiedBadge verified kind="company|center" />`) ; les requêtes qui affichent le badge lisent donc `company_status` / `status`.
 
 ## Cycles de statut
 
@@ -269,9 +271,9 @@ Limite sur les **sessions publiées simultanément**, jamais sur les réservatio
 
 | Plan              | Prix                 | Principales features                                                                                               |
 | ----------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `center_standard` | gratuit              | 3 sessions actives, 3 formateurs rattachés, 3 offres de formateur / 30 j glissants, réservations illimitées       |
-| `center_plus`     | 39 €/mois · 390 €/an | 15 sessions, 15 formateurs, 10 offres de formateur / 30 j, badge « Centre vérifié », statistiques d'activité, messagerie inscrits, liste d'émargement PDF, rappels J-7/J-1 |
-| `center_premium`  | 79 €/mois · 790 €/an | illimité (dont offres de formateur) + recyclages ciblés + mise en avant dans les résultats                         |
+| `center_standard` | gratuit              | 3 sessions actives, 3 formateurs rattachés, 3 offres de formateur / 30 j glissants, réservations illimitées, badge « Centre vérifié » une fois validé |
+| `center_plus`     | 29 € HT/mois · 290 € HT/an | 15 sessions, 15 formateurs, 10 offres de formateur / 30 j, statistiques d'activité, messagerie inscrits, liste d'émargement PDF, rappels J-7/J-1 |
+| `center_premium`  | 59 € HT/mois · 590 € HT/an | illimité (dont offres de formateur) + recyclages ciblés + mise en avant dans les résultats                         |
 
 Quotas de toutes les formules (entreprises et centres) dans la table **`plan_limits`** (migration `20270204090000_plan_limits`, valeurs = grille `wesafe-dashboard/src/lib/billing/plans.ts`, source unique des prix et quotas) ; le quota d'offres des entreprises (3 / 10 / illimité sur 30 jours) est appliqué en base par le trigger `job_quota` (journal `job_publications`, RPC `company_job_quota()`, refus P0001 « Limite de votre abonnement : … »).
 
