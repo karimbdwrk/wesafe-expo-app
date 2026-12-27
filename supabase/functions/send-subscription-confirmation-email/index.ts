@@ -201,13 +201,17 @@ Deno.serve(async (req) => {
       return jsonResponse({ error: "Aucun abonnement payant en cours" }, 409);
     }
 
-    // Dernier abonnement Stripe journalisé : rythme et fin de période
-    const [sub] = await restSelect<{ interval: string | null; current_period_end: string | null }>(
-      "subscriptions",
-      `company_id=eq.${auth.id}&select=interval,current_period_end&order=created_at.desc&limit=1`,
+    // Abonnement Stripe tenu par le webhook du site : rythme et fin de période
+    const [sub] = await restSelect<{
+      billing_cycle: string | null;
+      current_period_end: string | null;
+      cancel_at: string | null;
+    }>(
+      "company_subscriptions",
+      `company_id=eq.${auth.id}&select=billing_cycle,current_period_end,cancel_at&limit=1`,
     ).catch(() => []);
-    const interval: Interval = validIntervals.includes(sub?.interval as Interval)
-      ? (sub?.interval as Interval)
+    const interval: Interval = validIntervals.includes(sub?.billing_cycle as Interval)
+      ? (sub?.billing_cycle as Interval)
       : "monthly";
 
     const payload: Payload = {
@@ -217,7 +221,7 @@ Deno.serve(async (req) => {
       plan,
       interval,
       action,
-      periodEnd: sub?.current_period_end ?? undefined,
+      periodEnd: sub?.cancel_at ?? sub?.current_period_end ?? undefined,
     };
     const { email } = payload;
 

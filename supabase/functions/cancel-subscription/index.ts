@@ -1,6 +1,7 @@
 // Résiliation d'un abonnement Stripe par son titulaire.
 // - L'appelant est identifié par son jeton de session et doit être le titulaire
-//   de l'abonnement (métadonnées Stripe, client Stripe ou table subscriptions).
+//   de l'abonnement (métadonnées Stripe, client Stripe ou table company_subscriptions,
+//   tenue par le webhook du site).
 // - Par défaut, la résiliation prend effet en fin de période : l'accès payé
 //   reste actif jusqu'à current_period_end, puis le webhook repasse en Standard.
 import { serve } from "https://deno.land/std@0.224.0/http/server.ts";
@@ -17,7 +18,7 @@ const ownsSubscription = async (sub: Stripe.Subscription, userId: string) => {
   if ([meta.company_id, meta.companyId, meta.center_id].includes(userId)) return true;
   const customerId = typeof sub.customer === "string" ? sub.customer : sub.customer?.id;
   const [byTable, byCompany, byCenter] = await Promise.all([
-    restSelect("subscriptions", `stripe_subscription_id=eq.${encodeURIComponent(sub.id)}&company_id=eq.${userId}&select=id&limit=1`).catch(() => []),
+    restSelect("company_subscriptions", `stripe_subscription_id=eq.${encodeURIComponent(sub.id)}&company_id=eq.${userId}&select=company_id&limit=1`).catch(() => []),
     customerId
       ? restSelect("companies", `id=eq.${userId}&stripe_customer_id=eq.${encodeURIComponent(customerId)}&select=id&limit=1`).catch(() => [])
       : Promise.resolve([]),

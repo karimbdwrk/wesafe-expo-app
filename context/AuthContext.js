@@ -8,6 +8,7 @@ import { toast } from "sonner-native";
 import { trackAuthActivity } from "../utils/trackAuthActivity";
 import { SIGN_IN, SIGN_UP } from "../utils/activityEvents";
 import { lockSensitive } from "../utils/sensitiveUnlock";
+import { isSubscriptionActive, subscriptionView } from "@/utils/companySubscription";
 
 const { SUPABASE_URL, SUPABASE_API_KEY } = Constants.expoConfig.extra;
 
@@ -530,30 +531,24 @@ export const AuthProvider = ({ children }) => {
 			return false;
 		}
 		try {
+			// Abonnement Stripe tenu par le webhook du site (company_subscriptions)
 			const { data } = await axios.get(
-				`${SUPABASE_URL}/rest/v1/subscriptions`,
+				`${SUPABASE_URL}/rest/v1/company_subscriptions`,
 				{
 					headers: {
 						apikey: SUPABASE_API_KEY,
 						Authorization: `Bearer ${token}`,
 					},
 					params: {
-						select: "*",
-						order: "created_at.desc",
-						company_id: `eq.${company_id}`, // Filtrer par company_id
-						status: "in.(active,canceled)", // Filtrer par statut si RLS ne le fait pas déjà
+						select: "stripe_subscription_id, plan, status, billing_cycle, cancel_at_period_end, cancel_at, current_period_end",
+						company_id: `eq.${company_id}`,
+						limit: 1,
 					},
 				},
 			);
 
 			if (data.length > 0) {
-				const latestSubscription = data[0];
-				// Vérifier si l'abonnement est actif (non annulé et période non expirée)
-				const isActive =
-					latestSubscription.status === "active" ||
-					(latestSubscription.status === "canceled" &&
-						new Date(latestSubscription.current_period_end) >
-							new Date());
+				const isActive = isSubscriptionActive(subscriptionView(data[0]));
 				setHasSubscription(isActive);
 				return isActive;
 			}

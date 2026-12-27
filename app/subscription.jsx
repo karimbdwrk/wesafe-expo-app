@@ -11,6 +11,7 @@ import Constants from "expo-constants";
 import { toast as notify } from "sonner-native";
 import { openWebsite } from "@/utils/openWebsite";
 import { openCheckout, reloadAfterPayment } from "@/utils/openCheckout";
+import { companySubscriptionQuery, subscriptionView } from "@/utils/companySubscription";
 import { euros, ttcLabel, useBillingGrid, yearlyFreeMonths } from "@/utils/billingPlans";
 import { Text } from "@/components/ui/text";
 import {
@@ -222,8 +223,11 @@ const SubscriptionScreen = () => {
 			// l'accès reste actif jusqu'à current_period_end.
 			// Le downgrade se fait via webhook Stripe à expiration.
 			setShowCancelDialog(false);
+			// Affichage immédiat ; la table est mise à jour par le webhook du site
+			// quelques secondes plus tard, relue ensuite
+			setSubscriptions((prev) => prev.map((sub) => ({ ...sub, status: "canceled" })));
 			await refreshUser();
-			await loadData();
+			for (const delay of [3000, 8000, 15000]) setTimeout(() => loadData(), delay);
 
 			// Email de confirmation de résiliation
 			try {
@@ -255,16 +259,11 @@ const SubscriptionScreen = () => {
 		}
 	};
 
+	// Abonnement Stripe tenu par le webhook du site (company_subscriptions)
 	const loadData = async () => {
-		const { data } = await getAll(
-			"subscriptions",
-			"*",
-			``,
-			1,
-			5,
-			"created_at.desc",
-		);
-		setSubscriptions(data);
+		if (!user?.id) return;
+		const { data } = await getAll(...companySubscriptionQuery(user.id));
+		setSubscriptions((data ?? []).map(subscriptionView).filter(Boolean));
 	};
 
 	useFocusEffect(
