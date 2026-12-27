@@ -11,6 +11,10 @@
  *
  * Le zoom minimum est celui où l'image couvre tout le cadre, et l'image est
  * recalée au relâcher : le recadrage respecte toujours le ratio du cadre.
+ *
+ * allowZoomOut : on peut aussi dézoomer jusqu'à voir toute l'image dans le
+ * cadre (tampon) ; le recadrage garde alors seulement la partie de l'image
+ * visible dans le cadre (ratio libre).
  */
 import { useEffect, useRef, useState } from "react";
 import {
@@ -38,6 +42,7 @@ export default function CropPreview({
 	tint,
 	frameRatio = 4 / 3,
 	initialCropWidth,
+	allowZoomOut = false,
 	onConfirm,
 	onCancel,
 	onClose,
@@ -65,14 +70,22 @@ export default function CropPreview({
 	const pinchRef = useRef({ startDist: null, startScale: 1 });
 
 	// Géométrie courante, lue par le PanResponder (créé une seule fois)
-	const geomRef = useRef({ imgW: 0, imgH: 0 });
+	const geomRef = useRef({ imgW: 0, imgH: 0, minZoom: MIN_ZOOM });
+
+	// Zoom minimum : image qui couvre le cadre, ou (allowZoomOut) image entière dans le cadre
+	const minZoomOf = (nw, nh) => {
+		if (!allowZoomOut || !nw || !nh) return MIN_ZOOM;
+		const cover = Math.max(FRAME_W / nw, FRAME_H / nh);
+		const contain = Math.min(FRAME_W / nw, FRAME_H / nh);
+		return contain / cover;
+	};
 
 	// Zoom initial : retrouve le cadrage de l'aperçu caméra si fourni
 	const getInitialZoom = (nw, nh) => {
 		if (!initialCropWidth || !nw || !nh) return 1;
 		const coverScale = Math.max(FRAME_W / nw, FRAME_H / nh);
 		const zoom = FRAME_W / initialCropWidth / coverScale;
-		return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, zoom));
+		return Math.max(minZoomOf(nw, nh), Math.min(MAX_ZOOM, zoom));
 	};
 
 	useEffect(() => {
@@ -91,8 +104,10 @@ export default function CropPreview({
 	const clampPanToFrame = () => {
 		const { imgW, imgH } = geomRef.current;
 		const z = scaleVal.current;
-		const maxX = Math.max(0, (imgW * z - FRAME_W) / 2);
-		const maxY = Math.max(0, (imgH * z - FRAME_H) / 2);
+		// Image plus grande que le cadre : le cadre reste couvert ; plus petite
+		// (dézoom du tampon) : l'image reste dans le cadre
+		const maxX = Math.abs(imgW * z - FRAME_W) / 2;
+		const maxY = Math.abs(imgH * z - FRAME_H) / 2;
 		const { x, y } = panVal.current;
 		const cx = Math.max(-maxX, Math.min(maxX, x));
 		const cy = Math.max(-maxY, Math.min(maxY, y));
@@ -146,7 +161,7 @@ export default function CropPreview({
 					const ratio = d / pinchRef.current.startDist;
 					scale.setValue(
 						Math.max(
-							MIN_ZOOM,
+							geomRef.current.minZoom,
 							Math.min(MAX_ZOOM, pinchRef.current.startScale * ratio),
 						),
 					);
@@ -222,6 +237,38 @@ export default function CropPreview({
 		// s0 = scale initiale qui couvre le cadre
 		const s0 = Math.max(FRAME_W / rotatedNW, FRAME_H / rotatedNH);
 		const totalScale = s0 * scaleVal.current;
+		// Centre du cadre en coordonnées image
+		const centerX = rotatedNW / 2 - panVal.current.x / totalScale;
+		const centerY = rotatedNH / 2 - panVal.current.y / totalScale;
+		if (allowZoomOut) {
+			// Partie de l'image visible dans le cadre (ratio libre si l'image est plus petite)
+			const halfW = FRAME_W / totalScale / 2;
+			const halfH = FRAME_H / totalScale / 2;
+			const left = Math.max(0, Math.round(centerX - halfW));
+			const top = Math.max(0, Math.round(centerY - halfH));
+			const right = Math.min(rotatedNW, Math.round(centerX + halfW));
+			const bottom = Math.min(rotatedNH, Math.round(centerY + halfH));
+			try {
+				const result = await ImageManipulator.manipulateAsync(
+					rotatedUri,
+					[
+						{
+							crop: {
+								originX: left,
+								originY: top,
+								width: Math.max(1, right - left),
+								height: Math.max(1, bottom - top),
+							},
+						},
+					],
+					{ compress: 0.85, format: ImageManipulator.SaveFormat.JPEG },
+				);
+				onConfirm(result);
+			} catch (e) {
+				console.error("CropPreview confirm error:", e);
+			}
+			return;
+		}
 		// Dimensions de la zone cropée en pixels image
 		let cropW = FRAME_W / totalScale;
 		let cropH = FRAME_H / totalScale;
@@ -269,7 +316,7 @@ export default function CropPreview({
 			: 1;
 	const imgW = rotatedNW * s0;
 	const imgH = rotatedNH * s0;
-	geomRef.current = { imgW, imgH };
+	geomRef.current = { imgW, imgH, minZoom: minZoomOf(rotatedNW, rotatedNH) };
 	const frameTop = containerH > 0 ? (containerH - FRAME_H) / 2 : 0;
 
 	return (

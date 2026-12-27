@@ -222,6 +222,9 @@ const StampScreen = () => {
 	const danger20 = isDark ? Colors.dark.danger20 : Colors.light.danger20;
 
 	const [showCameraModal, setShowCameraModal] = useState(false);
+	// Caméra montée seulement une fois la fenêtre ouverte : montée pendant
+	// l'animation, l'aperçu iOS garde une taille fausse (moitié d'écran, cadre décalé)
+	const [modalShown, setModalShown] = useState(false);
 	const [rawPhoto, setRawPhoto] = useState(null);
 	// Photo recadrée en attente de réglage du seuil (StampPreview)
 	const [croppedUri, setCroppedUri] = useState(null);
@@ -355,6 +358,7 @@ const StampScreen = () => {
 		setRawPhoto(null);
 		setCroppedUri(null);
 		setShowCameraModal(false);
+		setModalShown(false);
 	};
 
 	const handlePickFromGallery = async () => {
@@ -603,7 +607,9 @@ const StampScreen = () => {
 				visible={showCameraModal}
 				animationType='slide'
 				presentationStyle='fullScreen'
+				onShow={() => setModalShown(true)}
 				onDismiss={() => {
+					setModalShown(false);
 					if (pendingReopenGallery) {
 						setPendingReopenGallery(false);
 						handlePickFromGallery();
@@ -629,6 +635,7 @@ const StampScreen = () => {
 							screenWidth={screenWidth}
 							frameRatio={1}
 							initialCropWidth={rawPhoto.initialCropWidth}
+							allowZoomOut
 							tint={palette.tint}
 							onConfirm={(result) => {
 								setRawPhoto(null);
@@ -649,11 +656,13 @@ const StampScreen = () => {
 										height: e.nativeEvent.layout.height,
 									})
 								}>
-								<CameraView
-									ref={cameraRef}
-									style={{ flex: 1 }}
-									facing={facing}
-								/>
+								{modalShown ? (
+									<CameraView
+										ref={cameraRef}
+										style={{ flex: 1 }}
+										facing={facing}
+									/>
+								) : null}
 								<View
 									style={{
 										...StyleSheet.absoluteFillObject,
@@ -723,7 +732,7 @@ const StampScreen = () => {
 
 								{/* Fermer */}
 								<PressableScale
-									onPress={() => setShowCameraModal(false)}
+									onPress={closeCaptureModal}
 									pressedScale={0.9}
 									hitSlop={8}
 									accessibilityRole='button'
