@@ -1,7 +1,8 @@
 /**
  * Écran protégé par Face ID / empreinte / code du téléphone
  * (utils/sensitiveUnlock.js) : contrats, signature, tampon, K-BIS, documents
- * pro. Usage : `export default withSensitiveGate(MonEcran, { … })`.
+ * pro, messageries. Usage : `export default withSensitiveGate(MonEcran, { … })`,
+ * ou `<SensitiveGate>` autour d'une partie d'écran.
  *
  * - L'écran n'est monté qu'après le premier déverrouillage : rien n'est chargé
  *   (fichiers, URLs signées) avant.
@@ -113,6 +114,112 @@ function LockedCover({ palette, title, message, method, onUnlock, busy, compact 
 }
 
 /**
+ * Zone protégée (écran entier ou partie d'écran, ex. messagerie dans une feuille).
+ * Les enfants ne sont montés qu'après le premier déverrouillage.
+ *
+ * @param {object} props
+ * @param {boolean} [props.enabled] protection active (lue au montage)
+ * @param {string} [props.title]
+ * @param {string} [props.message]
+ * @param {string} [props.prompt] texte de la fenêtre Face ID
+ */
+export function SensitiveGate({
+	children,
+	enabled = true,
+	title = "Contenu protégé",
+	message = "Déverrouillez pour afficher ce contenu.",
+	prompt = "Afficher vos documents",
+}) {
+	const { isDark } = useTheme();
+	const palette = isDark ? Colors.dark : Colors.light;
+	const [protectedZone] = useState(() => !!enabled);
+	const unlocked = useSensitiveUnlocked();
+	const appActive = useAppActive();
+	const [method, setMethod] = useState(null);
+	const [busy, setBusy] = useState(false);
+	const [mounted, setMounted] = useState(!protectedZone || unlocked);
+	const focused = useRef(false);
+	// Valeurs à jour pour les rappels (focus, minuteries)
+	const unlockedRef = useRef(unlocked);
+	const activeRef = useRef(appActive);
+	const promptRef = useRef(prompt);
+	unlockedRef.current = unlocked;
+	activeRef.current = appActive;
+	promptRef.current = prompt;
+
+	useEffect(() => {
+		if (unlocked) setMounted(true);
+	}, [unlocked]);
+
+	useEffect(() => {
+		if (protectedZone) getUnlockMethodLabel().then(setMethod);
+	}, [protectedZone]);
+
+	const askUnlock = useCallback(async () => {
+		setBusy(true);
+		await unlockSensitive(promptRef.current);
+		setBusy(false);
+	}, []);
+
+	// Face ID à l'ouverture (montage ou retour sur l'écran) si verrouillé
+	useFocusEffect(
+		useCallback(() => {
+			focused.current = true;
+			if (protectedZone && !unlockedRef.current && activeRef.current) {
+				askUnlock();
+			}
+			return () => {
+				focused.current = false;
+			};
+		}, [protectedZone, askUnlock]),
+	);
+
+	// Retour dans l'app après un reverrouillage : redemander
+	const wasActive = useRef(appActive);
+	useEffect(() => {
+		if (
+			appActive &&
+			!wasActive.current &&
+			protectedZone &&
+			focused.current &&
+			!unlocked
+		) {
+			askUnlock();
+		}
+		wasActive.current = appActive;
+	}, [appActive, unlocked, protectedZone, askUnlock]);
+
+	// Déverrouillage prolongé tant que la zone reste affichée
+	useEffect(() => {
+		if (!protectedZone || !unlocked) return;
+		const timer = setInterval(() => {
+			if (focused.current) keepSensitiveUnlocked();
+		}, KEEP_ALIVE_MS);
+		return () => clearInterval(timer);
+	}, [protectedZone, unlocked]);
+
+	if (!protectedZone) return children;
+
+	const covered = !unlocked || !appActive;
+	return (
+		<View style={{ flex: 1, backgroundColor: palette.background }}>
+			{mounted ? children : null}
+			{covered ? (
+				<LockedCover
+					palette={palette}
+					title={title}
+					message={message}
+					method={method}
+					onUnlock={askUnlock}
+					busy={busy}
+					compact={!appActive}
+				/>
+			) : null}
+		</View>
+	);
+}
+
+/**
  * @param {React.ComponentType} Screen
  * @param {object} [options]
  * @param {(auth: object) => boolean} [options.enabled] protection active (lue à
@@ -122,100 +229,19 @@ function LockedCover({ palette, title, message, method, onUnlock, busy, compact 
  * @param {string} [options.prompt] texte de la fenêtre Face ID
  */
 export function withSensitiveGate(Screen, options = {}) {
-	const {
-		enabled,
-		title = "Contenu protégé",
-		message = "Déverrouillez pour afficher ce contenu.",
-		prompt = "Afficher vos documents",
-	} = options;
+	const { enabled, title, message, prompt } = options;
 
 	function SensitiveScreen(props) {
 		const auth = useAuth();
-		const { isDark } = useTheme();
-		const palette = isDark ? Colors.dark : Colors.light;
 		const [protectedScreen] = useState(() => (enabled ? !!enabled(auth) : true));
-		const unlocked = useSensitiveUnlocked();
-		const appActive = useAppActive();
-		const [method, setMethod] = useState(null);
-		const [busy, setBusy] = useState(false);
-		const [mounted, setMounted] = useState(!protectedScreen || unlocked);
-		const focused = useRef(false);
-		// Valeurs à jour pour les rappels (focus, minuteries)
-		const unlockedRef = useRef(unlocked);
-		const activeRef = useRef(appActive);
-		unlockedRef.current = unlocked;
-		activeRef.current = appActive;
-
-		useEffect(() => {
-			if (unlocked) setMounted(true);
-		}, [unlocked]);
-
-		useEffect(() => {
-			if (protectedScreen) getUnlockMethodLabel().then(setMethod);
-		}, [protectedScreen]);
-
-		const askUnlock = useCallback(async () => {
-			setBusy(true);
-			await unlockSensitive(prompt);
-			setBusy(false);
-		}, []);
-
-		// Face ID à l'ouverture (et au retour sur l'écran) si verrouillé
-		useFocusEffect(
-			useCallback(() => {
-				focused.current = true;
-				if (protectedScreen && !unlockedRef.current && activeRef.current) {
-					askUnlock();
-				}
-				return () => {
-					focused.current = false;
-				};
-				// eslint-disable-next-line react-hooks/exhaustive-deps
-			}, [protectedScreen]),
-		);
-
-		// Retour dans l'app après un reverrouillage : redemander
-		const wasActive = useRef(appActive);
-		useEffect(() => {
-			if (
-				appActive &&
-				!wasActive.current &&
-				protectedScreen &&
-				focused.current &&
-				!unlocked
-			) {
-				askUnlock();
-			}
-			wasActive.current = appActive;
-		}, [appActive, unlocked, protectedScreen, askUnlock]);
-
-		// Déverrouillage prolongé tant que l'écran reste ouvert
-		useEffect(() => {
-			if (!protectedScreen || !unlocked) return;
-			const timer = setInterval(() => {
-				if (focused.current) keepSensitiveUnlocked();
-			}, KEEP_ALIVE_MS);
-			return () => clearInterval(timer);
-		}, [protectedScreen, unlocked]);
-
-		if (!protectedScreen) return <Screen {...props} />;
-
-		const covered = !unlocked || !appActive;
 		return (
-			<View style={{ flex: 1, backgroundColor: palette.background }}>
-				{mounted ? <Screen {...props} /> : null}
-				{covered ? (
-					<LockedCover
-						palette={palette}
-						title={title}
-						message={message}
-						method={method}
-						onUnlock={askUnlock}
-						busy={busy}
-						compact={!appActive}
-					/>
-				) : null}
-			</View>
+			<SensitiveGate
+				enabled={protectedScreen}
+				title={title}
+				message={message}
+				prompt={prompt}>
+				<Screen {...props} />
+			</SensitiveGate>
 		);
 	}
 

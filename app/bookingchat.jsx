@@ -34,6 +34,7 @@ import Colors from "@/constants/Colors";
 import { centerHasMessaging } from "@/constants/centerPlans";
 import { formatSessionDates } from "@/constants/trainingCatalog";
 import { createSupabaseClient } from "@/lib/supabase";
+import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const timeLabel = (iso) =>
 	new Date(iso).toLocaleTimeString("fr-FR", {
@@ -94,7 +95,7 @@ const Bubble = ({ palette, message, mine, pending }) => (
 	</View>
 );
 
-export default function BookingChat() {
+function BookingChat() {
 	const { id } = useLocalSearchParams();
 	const router = useRouter();
 	const insets = useSafeAreaInsets();
@@ -521,3 +522,9 @@ export default function BookingChat() {
 		</KeyboardAvoidingContainer>
 	);
 }
+
+export default withSensitiveGate(BookingChat, {
+	title: "Messagerie protégée",
+	message: "Déverrouillez pour afficher vos messages.",
+	prompt: "Afficher vos messages",
+});

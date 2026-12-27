@@ -17,6 +17,7 @@ import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
+import { SensitiveGate } from "@/components/SensitiveScreenGate";
 import {
 	ArrowUp,
 	Check,
@@ -188,7 +189,7 @@ const ThreadNotice = ({
 	</View>
 );
 
-const MessageThread = ({
+const MessageThreadContent = ({
 	applyId,
 	isReadOnly = false,
 	otherPartyName,
@@ -1621,5 +1622,16 @@ const MessageThread = ({
 		</View>
 	);
 };
+
+// Messagerie déverrouillée par Face ID / empreinte / code du téléphone :
+// rien n'est chargé (messages, présence, lus) avant le déverrouillage.
+const MessageThread = (props) => (
+	<SensitiveGate
+		title='Messagerie protégée'
+		message='Déverrouillez pour afficher vos messages.'
+		prompt='Afficher vos messages'>
+		<MessageThreadContent {...props} />
+	</SensitiveGate>
+);
 
 export default MessageThread;
