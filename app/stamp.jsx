@@ -657,9 +657,11 @@ const StampScreen = () => {
 									})
 								}>
 								{modalShown ? (
+									// Position absolue (comme le scanner) : en flex, l'aperçu iOS
+									// ne prenait que le haut de l'écran, au-dessus du voile
 									<CameraView
 										ref={cameraRef}
-										style={{ flex: 1 }}
+										style={StyleSheet.absoluteFill}
 										facing={facing}
 									/>
 								) : null}

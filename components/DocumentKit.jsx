@@ -8,6 +8,7 @@ import {
 	Image,
 	Platform,
 	Pressable,
+	StyleSheet,
 	View,
 	useWindowDimensions,
 } from "react-native";
@@ -794,9 +795,11 @@ export const DocumentCameraView = ({
 	return (
 		<View style={{ flex: 1, backgroundColor: "#000000" }}>
 			<View style={{ flex: 1 }}>
+				{/* Position absolue (comme le scanner) : en flex, l'aperçu iOS ne
+				    prenait que le haut de l'écran */}
 				<CameraView
 					ref={cameraRef}
-					style={{ flex: 1 }}
+					style={StyleSheet.absoluteFill}
 					facing={facing}
 				/>
 				<View
