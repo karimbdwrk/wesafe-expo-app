@@ -14,7 +14,7 @@ import {
 } from "react-native";
 import { Redirect, useFocusEffect } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Check, ExternalLink } from "lucide-react-native";
+import { Check, CreditCard, Lock } from "lucide-react-native";
 import { toast } from "sonner-native";
 
 import { Text } from "@/components/ui/text";
@@ -26,12 +26,12 @@ import Colors from "@/constants/Colors";
 import {
 	BILLING_WEB_PATH,
 	CENTER_PLANS,
-	CENTER_PLANS_WEB_PATH,
 	CENTER_PLAN_RANK,
 	getCenterPlan,
 } from "@/constants/centerPlans";
 import { createSupabaseClient } from "@/lib/supabase";
 import { openWebsite } from "@/utils/openWebsite";
+import { openCheckout, reloadAfterPayment } from "@/utils/openCheckout";
 import { centerPlanOf, euros, ttcLabel, useBillingGrid, yearlyFreeMonths } from "@/utils/billingPlans";
 
 /** Jauge d'utilisation d'une limite. */
@@ -95,7 +95,7 @@ const UsageRow = ({ palette, label, used, max, last }) => {
 };
 
 /** Carte d'une offre. */
-const PlanCard = ({ palette, plan, interval, current, onChoose, grid }) => {
+const PlanCard = ({ palette, plan, interval, current, onChoose, grid, loading, disabled }) => {
 	const accent = palette[plan.accent] || palette.tint;
 	const amount = interval === "yearly" ? plan.priceYearly : plan.priceMonthly;
 	const price =
@@ -227,6 +227,8 @@ const PlanCard = ({ palette, plan, interval, current, onChoose, grid }) => {
 					palette={palette}
 					label={`Passer à ${plan.label}`}
 					onPress={onChoose}
+					loading={loading}
+					disabled={disabled}
 					height={44}
 				/>
 			) : null}
@@ -290,13 +292,34 @@ export default function CenterSubscription() {
 
 	if (role && role !== "center") return <Redirect href='/tabs/(tabs)' />;
 
-	// Le site rouvre cet écran via « Retourner dans l'app »
+	// Factures et gestion : page du site dans une feuille de l'app
 	const openSite = (path) =>
-		openWebsite(accessToken, path, {
+		openWebsite(accessToken, path, { refreshToken, inApp: true });
+
+	// Paiement de l'offre choisie dans une feuille de l'app (abonnement en cours :
+	// changement d'offre au prorata), puis offre relue
+	const [paying, setPaying] = useState(null);
+	const choose = async (key) => {
+		if (paying) return;
+		setPaying(key);
+		const result = await openCheckout({
+			accessToken,
 			refreshToken,
-			returnTo: "centersubscription",
+			params: { achat: "abonnement-centre", plan: key, cycle: interval },
 		});
-	const choose = () => openSite(CENTER_PLANS_WEB_PATH);
+		setPaying(null);
+		if (result === "cancelled") return;
+		toast.success(
+			result === "scheduled" ? "Changement d’offre programmé" : "Paiement confirmé",
+			{
+				description:
+					result === "scheduled"
+						? "Il prendra effet à la fin de la période en cours."
+						: "Votre offre est mise à jour.",
+			},
+		);
+		reloadAfterPayment(load);
+	};
 
 	return (
 		<ScrollView
@@ -375,13 +398,15 @@ export default function CenterSubscription() {
 						interval={interval}
 						current={p.key === plan.key}
 						onChoose={
-							CENTER_PLAN_RANK[p.key] > rank ? choose : null
+							CENTER_PLAN_RANK[p.key] > rank ? () => choose(p.key) : null
 						}
+						loading={paying === p.key}
+						disabled={Boolean(paying) && paying !== p.key}
 					/>
 				))}
-				<FieldNote palette={palette} icon={ExternalLink}>
-					Le paiement se fait sur notre site sécurisé. Votre offre est
-					mise à jour dès votre retour dans l’app.
+				<FieldNote palette={palette} icon={Lock}>
+					Paiement sécurisé par Stripe sur wesafeapp.fr, sans quitter
+					l’app. Votre offre est mise à jour dès le paiement confirmé.
 				</FieldNote>
 			</View>
 
@@ -391,7 +416,7 @@ export default function CenterSubscription() {
 					footer='Changement d’offre, factures ou résiliation : votre abonnement reste actif jusqu’à la fin de la période payée.'>
 					<ChoiceRow
 						palette={palette}
-						icon={ExternalLink}
+						icon={CreditCard}
 						title='Gérer mon abonnement'
 						subtitle='Factures, changement d’offre, résiliation'
 						onPress={() => openSite(BILLING_WEB_PATH)}

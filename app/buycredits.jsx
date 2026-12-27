@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from "react";
-import { View, ScrollView } from "react-native";
+import { View, ScrollView, ActivityIndicator } from "react-native";
+import { toast as notify } from "sonner-native";
 import { useFocusEffect, useRouter } from "expo-router";
-import { openWebsite } from "@/utils/openWebsite";
+import { openCheckout, reloadAfterPayment } from "@/utils/openCheckout";
 import Animated, { FadeIn, useReducedMotion } from "react-native-reanimated";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -16,7 +17,8 @@ import PressableScale from "@/components/PressableScale";
 import {
 	Zap,
 	ShieldCheck,
-	ExternalLink,
+	Minus,
+	Plus,
 	ShoppingBag,
 	RefreshCw,
 	Send,
@@ -229,13 +231,33 @@ const BuyCreditsScreen = () => {
 		}, [user?.id, accessToken]),
 	);
 
-	// (nommée openBilling : un nom « openWebsite » masquait la fonction importée et s'appelait en boucle)
-	const openBilling = async (source = "banner") => {
-		trackActivity(BUY_CREDITS, { source });
-		await openWebsite(accessToken, "/dashboard/billing", {
-			refreshToken,
-			returnTo: "buycredits",
+	// Paiement dans une feuille de l'app (page /paiement-app du site), puis
+	// solde relu (le temps réel le met aussi à jour à l'arrivée du webhook)
+	const [units, setUnits] = useState(1);
+	const [paying, setPaying] = useState(null);
+	const maxUnits = grid.lastMinute.maxUnitsPerPurchase ?? 20;
+	const buy = async (kind) => {
+		if (paying) return;
+		trackActivity(BUY_CREDITS, {
+			source: kind === "pack" ? "pack_10_credits" : "unit",
+			quantity: kind === "pack" ? pack.credits : units,
 		});
+		setPaying(kind);
+		const result = await openCheckout({
+			accessToken,
+			refreshToken,
+			params:
+				kind === "pack"
+					? { achat: "credits", type: "pack" }
+					: { achat: "credits", type: "unite", quantite: units },
+		});
+		setPaying(null);
+		if (result !== "paid") return;
+		const added = kind === "pack" ? pack.credits : units;
+		notify.success("Paiement confirmé", {
+			description: `${added} crédit${added > 1 ? "s" : ""} Last Minute ajouté${added > 1 ? "s" : ""} à votre solde.`,
+		});
+		reloadAfterPayment(loadCompanyCredits);
 	};
 
 	// ── Rendu
@@ -433,10 +455,11 @@ const BuyCreditsScreen = () => {
 					</View>
 
 					<PressableScale
-						onPress={() => openBilling("pack_10_credits")}
-						accessibilityRole='link'
-						accessibilityLabel='Acheter des crédits sur le site WeSafe'
-						accessibilityHint='Ouvre le navigateur'
+						onPress={() => buy("pack")}
+						disabled={Boolean(paying)}
+						accessibilityRole='button'
+						accessibilityLabel={`Acheter le pack de ${pack.credits} crédits`}
+						accessibilityHint='Ouvre le paiement sécurisé'
 						style={{
 							height: 52,
 							borderRadius: 12,
@@ -452,9 +475,11 @@ const BuyCreditsScreen = () => {
 								fontFamily: "Inter_600SemiBold",
 								color: "#FFFFFF",
 							}}>
-							Acheter sur wesafeapp.fr
+							{`Acheter le pack · ${euros(pack.priceHT)} HT`}
 						</Text>
-						<ExternalLink size={17} color='#FFFFFF' />
+						{paying === "pack" ? (
+							<ActivityIndicator size='small' color='#FFFFFF' />
+						) : null}
 					</PressableScale>
 
 					<View
@@ -472,12 +497,111 @@ const BuyCreditsScreen = () => {
 								letterSpacing: 0.1,
 								color: palette.muted,
 							}}>
-							Paiement sécurisé sur notre site
+							Paiement sécurisé par Stripe, sans quitter l’app
 						</Text>
 					</View>
-					<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted, textAlign: "center" }}>
-						{`Aussi à l'unité : ${euros(unitHT)} HT le crédit (${ttcLabel(unitHT, grid)}). Valables ${grid.lastMinute.purchaseValidityMonths} mois.`}
-					</Text>
+				</View>
+			</View>
+
+			{/* ── À l'unité ── */}
+			<View>
+				<GroupLabel palette={palette}>À l’unité</GroupLabel>
+				<View style={[groupCard(palette), { padding: 20, gap: 16 }]}>
+					<View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+						<View style={{ flex: 1, gap: 2 }}>
+							<Text
+								style={{
+									fontSize: 17,
+									lineHeight: 22,
+									fontFamily: "Inter_600SemiBold",
+									color: palette.text,
+								}}>
+								{`${euros(unitHT)} HT le crédit`}
+							</Text>
+							<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+								{`${ttcLabel(unitHT, grid)} · valables ${grid.lastMinute.purchaseValidityMonths} mois`}
+							</Text>
+						</View>
+						<View
+							style={{
+								flexDirection: "row",
+								alignItems: "center",
+								borderRadius: 12,
+								backgroundColor: palette.muted20,
+							}}>
+							<PressableScale
+								onPress={() => setUnits((n) => Math.max(1, n - 1))}
+								disabled={units <= 1}
+								hitSlop={6}
+								accessibilityRole='button'
+								accessibilityLabel='Un crédit de moins'
+								style={{
+									width: 40,
+									height: 40,
+									alignItems: "center",
+									justifyContent: "center",
+									opacity: units <= 1 ? 0.35 : 1,
+								}}>
+								<Minus size={18} color={palette.text} />
+							</PressableScale>
+							<Text
+								accessibilityLiveRegion='polite'
+								style={{
+									minWidth: 28,
+									textAlign: "center",
+									fontSize: 17,
+									fontFamily: "Inter_600SemiBold",
+									fontVariant: ["tabular-nums"],
+									color: palette.text,
+								}}>
+								{units}
+							</Text>
+							<PressableScale
+								onPress={() => setUnits((n) => Math.min(maxUnits, n + 1))}
+								disabled={units >= maxUnits}
+								hitSlop={6}
+								accessibilityRole='button'
+								accessibilityLabel='Un crédit de plus'
+								style={{
+									width: 40,
+									height: 40,
+									alignItems: "center",
+									justifyContent: "center",
+									opacity: units >= maxUnits ? 0.35 : 1,
+								}}>
+								<Plus size={18} color={palette.text} />
+							</PressableScale>
+						</View>
+					</View>
+					<PressableScale
+						onPress={() => buy("unit")}
+						disabled={Boolean(paying)}
+						accessibilityRole='button'
+						accessibilityLabel={`Acheter ${units} crédit${units > 1 ? "s" : ""}`}
+						accessibilityHint='Ouvre le paiement sécurisé'
+						style={{
+							height: 48,
+							borderRadius: 12,
+							borderWidth: 1,
+							borderColor: palette.warning,
+							flexDirection: "row",
+							alignItems: "center",
+							justifyContent: "center",
+							gap: 8,
+							opacity: paying && paying !== "unit" ? 0.5 : 1,
+						}}>
+						<Text
+							style={{
+								fontSize: 16,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.warning,
+							}}>
+							{`Acheter ${units} crédit${units > 1 ? "s" : ""} · ${euros(Math.round(unitHT * units * 100) / 100)} HT`}
+						</Text>
+						{paying === "unit" ? (
+							<ActivityIndicator size='small' color={palette.warning} />
+						) : null}
+					</PressableScale>
 				</View>
 			</View>
 
@@ -488,8 +612,8 @@ const BuyCreditsScreen = () => {
 					<StepRow
 						palette={palette}
 						icon={ShoppingBag}
-						title='Achetez sur le site'
-						subtitle='Vous êtes connecté automatiquement à votre espace.'
+						title='Payez en quelques secondes'
+						subtitle='Paiement sécurisé par Stripe, facture envoyée par email.'
 					/>
 					<StepRow
 						palette={palette}

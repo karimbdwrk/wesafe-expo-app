@@ -7,7 +7,7 @@ import {
 	useRouter,
 } from "expo-router";
 import { toast } from "sonner-native";
-import { Alert, ScrollView, View } from "react-native";
+import { ActivityIndicator, Alert, ScrollView, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -20,7 +20,8 @@ import { Text } from "@/components/ui/text";
 import { Modal, ModalBackdrop, ModalContent } from "@/components/ui/modal";
 
 import { useAuth } from "@/context/AuthContext";
-import { openWebsite } from "@/utils/openWebsite";
+import { openCheckout, reloadAfterPayment } from "@/utils/openCheckout";
+import SponsorSheet from "@/components/SponsorSheet";
 import { useDataContext } from "@/context/DataContext";
 import {
 	TOGGLE_WISHLIST_JOB,
@@ -53,7 +54,6 @@ import {
 	ShieldCheck,
 	Archive,
 	ArchiveRestore,
-	ExternalLink,
 } from "lucide-react-native";
 
 // Tableau des catégories métiers
@@ -184,8 +184,9 @@ const JobScreen = () => {
 	// 	console.warn("job is applied ?", isApplied);
 	// }, [isApplied, user]);
 
-	const loadJob = async () => {
-		setIsLoading(true);
+	// silent : relecture sans squelette (après un paiement)
+	const loadJob = async (silent = false) => {
+		if (!silent) setIsLoading(true);
 		const data = await getById(
 			"jobs",
 			id,
@@ -415,6 +416,28 @@ const JobScreen = () => {
 	const isOwner = role === "pro" && user?.id === (job?.company_id ?? company_id);
 	const isSponsored =
 		job?.sponsorship_date && new Date(job.sponsorship_date) >= new Date();
+
+	// Sponsoring : durée choisie dans une feuille, paiement dans une feuille de l'app
+	const [showSponsor, setShowSponsor] = useState(false);
+	const [sponsorPaying, setSponsorPaying] = useState(false);
+	const sponsor = async (duration) => {
+		setShowSponsor(false);
+		if (sponsorPaying || !job?.id) return;
+		setSponsorPaying(true);
+		// Laisser la feuille se fermer avant d'ouvrir le paiement (iOS)
+		await new Promise((resolve) => setTimeout(resolve, 350));
+		const result = await openCheckout({
+			accessToken,
+			refreshToken,
+			params: { achat: "sponsoring", offre: job.id, duree: duration },
+		});
+		setSponsorPaying(false);
+		if (result !== "paid") return;
+		toast.success("Paiement confirmé", {
+			description: "Votre offre passe en tête des résultats.",
+		});
+		reloadAfterPayment(() => loadJob(true));
+	};
 	const isVerifiedCompany =
 		job?.companies?.subscription_status === "standard_plus" ||
 		job?.companies?.subscription_status === "premium";
@@ -1235,24 +1258,18 @@ const JobScreen = () => {
 							</View>
 						)}
 
-						{/* === Sponsoring (pro propriétaire) : achat sur le site === */}
+						{/* === Sponsoring (pro propriétaire) : paiement Stripe dans une feuille === */}
 						{isOwner && job && !job.isLastMinute && !isArchived && (
 							<PressableScale
-								disabled={Boolean(isSponsored)}
-								onPress={() =>
-									openWebsite(
-										accessToken,
-										`/dashboard/my-jobs?sponsor=${job.id}`,
-										{ refreshToken, returnTo: `job?id=${job.id}` },
-									)
-								}
-								accessibilityRole={isSponsored ? "text" : "link"}
+								disabled={Boolean(isSponsored) || sponsorPaying}
+								onPress={() => setShowSponsor(true)}
+								accessibilityRole={isSponsored ? "text" : "button"}
 								accessibilityLabel={
 									isSponsored
 										? `Offre sponsorisée jusqu'au ${new Date(job.sponsorship_date).toLocaleDateString("fr-FR")}`
-										: "Sponsoriser l'offre sur le site WeSafe"
+										: "Sponsoriser l'offre"
 								}
-								accessibilityHint={isSponsored ? undefined : "Ouvre le navigateur"}
+								accessibilityHint={isSponsored ? undefined : "Choisir la durée et payer"}
 								style={{
 									...cardStyle,
 									flexDirection: "row",
@@ -1290,12 +1307,15 @@ const JobScreen = () => {
 										}}>
 										{isSponsored
 											? `En tête des résultats jusqu'au ${new Date(job.sponsorship_date).toLocaleDateString("fr-FR")}`
-											: "Placez-la en tête des résultats, sur le site WeSafe"}
+											: "Placez-la en tête des résultats"}
 									</Text>
 								</View>
-								{!isSponsored && (
-									<ExternalLink size={18} color={palette.muted} />
-								)}
+								{!isSponsored &&
+									(sponsorPaying ? (
+										<ActivityIndicator size='small' color={palette.muted} />
+									) : (
+										<ChevronRight size={18} color={palette.muted} />
+									))}
 							</PressableScale>
 						)}
 
@@ -1389,6 +1409,16 @@ const JobScreen = () => {
 					</PressableScale>
 				</View>
 			)}
+
+			{/* Sponsoring : choix de la durée (pro propriétaire) */}
+			{isOwner ? (
+				<SponsorSheet
+					palette={palette}
+					isOpen={showSponsor}
+					onClose={() => setShowSponsor(false)}
+					onChoose={sponsor}
+				/>
+			) : null}
 
 			{/* Confirmation — archivage (pro propriétaire) */}
 			<ConfirmDialog

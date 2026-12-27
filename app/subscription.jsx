@@ -8,7 +8,9 @@ import {
 } from "react-native";
 import axios from "axios";
 import Constants from "expo-constants";
+import { toast as notify } from "sonner-native";
 import { openWebsite } from "@/utils/openWebsite";
+import { openCheckout, reloadAfterPayment } from "@/utils/openCheckout";
 import { euros, ttcLabel, useBillingGrid, yearlyFreeMonths } from "@/utils/billingPlans";
 import { Text } from "@/components/ui/text";
 import {
@@ -30,7 +32,6 @@ import {
 	Zap,
 	Star,
 	Check,
-	ExternalLink,
 	ShieldCheck,
 	ChevronRight,
 } from "lucide-react-native";
@@ -167,9 +168,37 @@ const SubscriptionScreen = () => {
 	const [showCancelDialog, setShowCancelDialog] = useState(false);
 	const [cancelLoading, setCancelLoading] = useState(false);
 
-	// Le site rouvre cet écran via « Retourner dans l'app »
+	// Factures et gestion de l'abonnement : page du site dans une feuille de l'app
 	const openSite = (path) =>
-		openWebsite(accessToken, path, { refreshToken, returnTo: "subscription" });
+		openWebsite(accessToken, path, { refreshToken, inApp: true });
+
+	// Paiement de la formule choisie dans une feuille de l'app (abonnement en
+	// cours : changement d'offre au prorata), puis mise à jour de l'écran
+	const [paying, setPaying] = useState(null);
+	const buyPlan = async (planKey) => {
+		if (paying) return;
+		setPaying(planKey);
+		const result = await openCheckout({
+			accessToken,
+			refreshToken,
+			params: { achat: "abonnement", plan: planKey, cycle: interval },
+		});
+		setPaying(null);
+		if (result === "cancelled") return;
+		notify.success(
+			result === "scheduled" ? "Changement de formule programmé" : "Paiement confirmé",
+			{
+				description:
+					result === "scheduled"
+						? "Il prendra effet à la fin de la période en cours."
+						: "Votre formule est mise à jour.",
+			},
+		);
+		reloadAfterPayment(async () => {
+			await refreshUser();
+			await loadData();
+		});
+	};
 
 	const handleCancel = async () => {
 		if (!activeSub?.stripe_subscription_id) return;
@@ -424,8 +453,8 @@ const SubscriptionScreen = () => {
 				palette={palette}
 				footer={
 					<FieldNote palette={palette}>
-						Le paiement et les factures sont gérés sur notre site sécurisé. Vous
-						y êtes connecté automatiquement.
+						Paiement sécurisé par Stripe sur wesafeapp.fr, sans quitter l’app.
+						Retrouvez ici vos factures et la gestion de votre abonnement.
 					</FieldNote>
 				}>
 				<Pressable
@@ -465,10 +494,10 @@ const SubscriptionScreen = () => {
 							</Text>
 							<Text
 								style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
-								wesafeapp.fr
+								Factures, carte, résiliation
 							</Text>
 						</View>
-						<ExternalLink size={18} color={palette.muted} />
+						<ChevronRight size={18} color={palette.muted} />
 					</View>
 				</Pressable>
 			</FormSection>
@@ -710,10 +739,11 @@ const SubscriptionScreen = () => {
 											interval,
 											action: isUpgrade ? "upgrade" : "select",
 										});
-										openSite("/dashboard/billing");
+										buyPlan(plan.key);
 									}}
+									disabled={Boolean(paying)}
 									accessibilityRole='button'
-									accessibilityHint='Ouvre le site wesafeapp.fr'
+									accessibilityHint='Ouvre le paiement sécurisé'
 									style={{
 										height: 50,
 										borderRadius: 12,
@@ -722,6 +752,7 @@ const SubscriptionScreen = () => {
 										justifyContent: "center",
 										gap: 8,
 										backgroundColor: palette[plan.accent],
+										opacity: paying && paying !== plan.key ? 0.5 : 1,
 									}}>
 									<Text
 										style={{
@@ -733,7 +764,9 @@ const SubscriptionScreen = () => {
 											? "Passer à " + plan.label
 											: "Choisir " + plan.label}
 									</Text>
-									<ExternalLink size={16} color='#FFFFFF' />
+									{paying === plan.key ? (
+										<ActivityIndicator size='small' color='#FFFFFF' />
+									) : null}
 								</PressableScale>
 							)}
 						</View>

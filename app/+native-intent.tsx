@@ -9,13 +9,23 @@
  *   /formations?categorie=x → /trainings?category=x
  *   /go/<cible>[/<id>]      → /go/… (liens des emails, utils/goLinks.js)
  *   wesafe-app://go/…       → /go/… (page /go du site sur mobile, si le lien universel n'a pas joué)
+ *   wesafe-app://paiement?… → ignoré : fin d'un paiement, lu par utils/openCheckout.js
  *
  * Les autres liens (schéma wesafe-app://, notifications) passent tels quels.
  */
 const SITE_HOSTS = ["wesafeapp.fr", "www.wesafeapp.fr"];
 
-export function redirectSystemPath({ path }: { path: string; initial: boolean }) {
+export function redirectSystemPath({
+	path,
+	initial,
+}: {
+	path: string;
+	initial: boolean;
+}): string | null {
 	try {
+		// Fin d'un paiement (feuille de paiement) : aucune navigation (accueil si
+		// l'app avait été fermée pendant le paiement)
+		if (/^wesafe-app:\/\/paiement(\/|\?|$)/i.test(path)) return initial ? "/" : null;
 		const isWebUrl = /^https?:\/\//i.test(path);
 		const url = new URL(path, "https://wesafeapp.fr");
 		// wesafe-app://go/<cible>/<id> (filet de secours de la page /go du site) :
