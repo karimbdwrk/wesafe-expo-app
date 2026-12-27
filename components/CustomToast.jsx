@@ -3,9 +3,12 @@
  * colorée, titre et description. ToastCard est réutilisée par la notification
  * in-app (NotificationToast) pour garder un seul langage visuel.
  */
+import { useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 
 import { Text } from "@/components/ui/text";
+import { useToast } from "@/components/ui/toast";
+import SwipeUpToDismiss from "@/components/SwipeUpToDismiss";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
 
@@ -104,16 +107,33 @@ export const ToastCard = ({
 	);
 };
 
-/** Toast gluestack (`toast.show({ render: ({ id }) => <CustomToast … /> })`). */
-const CustomToast = ({ id, icon, color, title, description }) => (
-	<ToastCard
-		nativeID={id}
-		icon={icon}
-		color={color}
-		title={title}
-		description={description}
-		descriptionLines={3}
-	/>
-);
+/**
+ * Toast gluestack (`toast.show({ render: ({ id }) => <CustomToast … /> })`).
+ * Se ferme en le balayant vers le haut.
+ */
+const CustomToast = ({ id, icon, color, title, description }) => {
+	const toast = useToast();
+	const [hidden, setHidden] = useState(false);
+	if (hidden) return null;
+	return (
+		<SwipeUpToDismiss
+			onDismiss={() => {
+				setHidden(true);
+				// Le toast est rendu hors du ToastProvider : fermeture best effort
+				try {
+					toast?.close?.(id);
+				} catch {}
+			}}>
+			<ToastCard
+				nativeID={id}
+				icon={icon}
+				color={color}
+				title={title}
+				description={description}
+				descriptionLines={3}
+			/>
+		</SwipeUpToDismiss>
+	);
+};
 
 export default CustomToast;

@@ -6,6 +6,7 @@ import * as Updates from "expo-updates";
 import { RefreshCw, X } from "lucide-react-native";
 
 import { Text } from "@/components/ui/text";
+import SwipeUpToDismiss from "@/components/SwipeUpToDismiss";
 import PressableScale from "@/components/PressableScale";
 import { useTheme } from "@/context/ThemeContext";
 import Colors from "@/constants/Colors";
@@ -60,87 +61,90 @@ export default function UpdateBanner() {
 				right: 12,
 				zIndex: 1000,
 			}}>
-			<View
-				accessibilityRole='alert'
-				style={{
-					flexDirection: "row",
-					alignItems: "center",
-					gap: 12,
-					paddingVertical: 10,
-					paddingLeft: 12,
-					paddingRight: 8,
-					borderRadius: 16,
-					backgroundColor: palette.cardBackground,
-					borderWidth: 1,
-					borderColor: palette.border,
-					shadowColor: "#000000",
-					shadowOffset: { width: 0, height: 8 },
-					shadowOpacity: isDark ? 0.4 : 0.12,
-					shadowRadius: 24,
-					elevation: 8,
-				}}>
+			<SwipeUpToDismiss onDismiss={() => setDismissed(true)}>
 				<View
+					accessibilityRole='alert'
+					accessibilityHint='Balayez vers le haut pour la masquer'
 					style={{
-						width: 36,
-						height: 36,
-						borderRadius: 10,
+						flexDirection: "row",
 						alignItems: "center",
-						justifyContent: "center",
-						backgroundColor: palette.tint20,
-					}}>
-					<RefreshCw size={18} color={palette.tint} />
-				</View>
-				<View style={{ flex: 1 }}>
-					<Text
-						style={{
-							fontSize: 15,
-							lineHeight: 20,
-							fontFamily: "Inter_600SemiBold",
-							color: palette.text,
-						}}>
-						Nouvelle version disponible
-					</Text>
-					<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
-						Redémarrez pour l'appliquer.
-					</Text>
-				</View>
-				<PressableScale
-					onPress={() => Updates.reloadAsync().catch(() => {})}
-					accessibilityRole='button'
-					accessibilityLabel="Redémarrer l'app"
-					style={{
-						height: 36,
-						paddingHorizontal: 14,
-						borderRadius: 10,
-						alignItems: "center",
-						justifyContent: "center",
-						backgroundColor: palette.tint,
-					}}>
-					<Text
-						style={{
-							fontSize: 14,
-							fontFamily: "Inter_600SemiBold",
-							color: "#FFFFFF",
-						}}>
-						Redémarrer
-					</Text>
-				</PressableScale>
-				<Pressable
-					onPress={() => setDismissed(true)}
-					accessibilityRole='button'
-					accessibilityLabel='Plus tard'
-					hitSlop={8}
-					style={({ pressed }) => ({
-						width: 32,
-						height: 32,
+						gap: 12,
+						paddingVertical: 10,
+						paddingLeft: 12,
+						paddingRight: 8,
 						borderRadius: 16,
-						alignItems: "center",
-						justifyContent: "center",
-						backgroundColor: pressed ? palette.muted20 : "transparent",
-					})}>
-					<X size={18} color={palette.muted} />
-				</Pressable>
-			</View>
+						backgroundColor: palette.cardBackground,
+						borderWidth: 1,
+						borderColor: palette.border,
+						shadowColor: "#000000",
+						shadowOffset: { width: 0, height: 8 },
+						shadowOpacity: isDark ? 0.4 : 0.12,
+						shadowRadius: 24,
+						elevation: 8,
+					}}>
+					<View
+						style={{
+							width: 36,
+							height: 36,
+							borderRadius: 10,
+							alignItems: "center",
+							justifyContent: "center",
+							backgroundColor: palette.tint20,
+						}}>
+						<RefreshCw size={18} color={palette.tint} />
+					</View>
+					<View style={{ flex: 1 }}>
+						<Text
+							style={{
+								fontSize: 15,
+								lineHeight: 20,
+								fontFamily: "Inter_600SemiBold",
+								color: palette.text,
+							}}>
+							Nouvelle version disponible
+						</Text>
+						<Text style={{ fontSize: 13, lineHeight: 18, color: palette.muted }}>
+							Redémarrez pour l'appliquer.
+						</Text>
+					</View>
+					<PressableScale
+						onPress={() => Updates.reloadAsync().catch(() => {})}
+						accessibilityRole='button'
+						accessibilityLabel="Redémarrer l'app"
+						style={{
+							height: 36,
+							paddingHorizontal: 14,
+							borderRadius: 10,
+							alignItems: "center",
+							justifyContent: "center",
+							backgroundColor: palette.tint,
+						}}>
+						<Text
+							style={{
+								fontSize: 14,
+								fontFamily: "Inter_600SemiBold",
+								color: "#FFFFFF",
+							}}>
+							Redémarrer
+						</Text>
+					</PressableScale>
+					<Pressable
+						onPress={() => setDismissed(true)}
+						accessibilityRole='button'
+						accessibilityLabel='Plus tard'
+						hitSlop={8}
+						style={({ pressed }) => ({
+							width: 32,
+							height: 32,
+							borderRadius: 16,
+							alignItems: "center",
+							justifyContent: "center",
+							backgroundColor: pressed ? palette.muted20 : "transparent",
+						})}>
+						<X size={18} color={palette.muted} />
+					</Pressable>
+				</View>
+			</SwipeUpToDismiss>
 		</Animated.View>
 	);
 }
