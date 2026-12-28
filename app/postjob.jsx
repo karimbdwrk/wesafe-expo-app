@@ -4593,15 +4593,29 @@ const PostJob = () => {
 															minHeight: 52,
 															paddingHorizontal: 16,
 														}}>
-														<Text
+														<View
 															style={{
 																flex: 1,
-																fontSize: 16,
-																lineHeight: 21,
-																color: palette.text,
+																paddingVertical: 14,
 															}}>
-															{opt.label}
-														</Text>
+															<Text
+																style={{
+																	fontSize: 16,
+																	lineHeight: 21,
+																	color: palette.text,
+																}}>
+																{opt.label}
+															</Text>
+														</View>
+														{/* Interrupteur dans un conteneur centré, comme les autres
+														    lignes (posé directement, il était décalé sur iOS 26) */}
+														<View
+															style={{
+																alignItems:
+																	"center",
+																justifyContent:
+																	"center",
+															}}>
 														<Switch
 															value={
 																formData[
@@ -4623,6 +4637,7 @@ const PostJob = () => {
 															thumbColor='#FFFFFF'
 															ios_backgroundColor={palette.muted50}
 														/>
+														</View>
 													</View>
 													{idx === 0 && (
 														<View
