@@ -4,9 +4,9 @@ import {
 	Platform,
 	View,
 	Pressable,
-	Switch,
 	Share,
 } from "react-native";
+import { Switch } from "@/components/ui/switch";
 import { useRouter } from "expo-router";
 import Constants from "expo-constants";
 import { Text } from "@/components/ui/text";

@@ -16,10 +16,10 @@ import {
 	Alert,
 	Keyboard,
 	Pressable,
-	Switch,
 	View,
 	useWindowDimensions,
 } from "react-native";
+import { Switch } from "@/components/ui/switch";
 
 import { Text } from "@/components/ui/text";
 import {

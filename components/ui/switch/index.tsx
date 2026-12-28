@@ -1,6 +1,6 @@
 'use client';
 import React from 'react';
-import { Switch as RNSwitch } from 'react-native';
+import { Platform, Switch as RNSwitch } from 'react-native';
 import { createSwitch } from '@gluestack-ui/core/switch/creator';
 import { tva } from '@gluestack-ui/utils/nativewind-utils';
 import { withStyleContext } from '@gluestack-ui/utils/nativewind-utils';
@@ -27,10 +27,22 @@ type ISwitchProps = React.ComponentProps<typeof UISwitch> &
 const Switch = React.forwardRef<
   React.ComponentRef<typeof UISwitch>,
   ISwitchProps
->(function Switch({ className, size = 'md', ...props }, ref) {
+>(function Switch(
+  { className, size = 'md', trackColor, thumbColor, ios_backgroundColor, ...props },
+  ref
+) {
+  // iOS 26 : une couleur « éteint » (trackColor.false, ios_backgroundColor) ou
+  // une couleur de pastille force l'ancien interrupteur, plus haut que la place
+  // mesurée (nouveau style) → interrupteur décalé vers le bas. Sur iOS, on ne
+  // garde que la couleur « allumé ».
+  const colorProps =
+    Platform.OS === 'ios'
+      ? { trackColor: trackColor?.true ? { true: trackColor.true } : undefined }
+      : { trackColor, thumbColor, ios_backgroundColor };
   return (
     <UISwitch
       ref={ref}
+      {...colorProps}
       {...props}
       className={switchStyle({ size, class: className })}
     />

@@ -6,12 +6,12 @@ import {
 	Dimensions,
 	KeyboardAvoidingView,
 	Platform,
-	Switch,
 	Keyboard,
 	View,
 	Animated,
 	Easing,
 } from "react-native";
+import { Switch } from "@/components/ui/switch";
 import { useRouter, useFocusEffect } from "expo-router";
 import Animated2, { FadeIn } from "react-native-reanimated";
 import { LineChart, BarChart, PieChart } from "react-native-gifted-charts";
