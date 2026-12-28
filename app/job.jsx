@@ -174,6 +174,7 @@ const JobScreen = () => {
 	const [isApplied, setIsApplied] = useState(false);
 	const [isArchived, setIsArchived] = useState(false);
 	const [showArchiveDialog, setShowArchiveDialog] = useState(false);
+	const [showRepublishDialog, setShowRepublishDialog] = useState(false);
 	// Offre archivée (jobs.status) : plus de candidature possible
 	const jobArchived = job?.status === "archived";
 	const [showApplyModal, setShowApplyModal] = useState(false);
@@ -363,9 +364,14 @@ const JobScreen = () => {
 					? "Elle n'est plus visible par les candidats."
 					: "Elle est de nouveau visible et ouverte aux candidatures.",
 			});
-		} catch {
+		} catch (err) {
+			// Refus de la base (quota atteint, Last Minute sans crédit ou date passée)
+			const data = err?.response?.data;
 			toast.error("Action impossible", {
-				description: "Une erreur est survenue. Réessayez dans un instant.",
+				description:
+					data?.code === "P0001" && data?.message
+						? data.message
+						: "Une erreur est survenue. Réessayez dans un instant.",
 			});
 		}
 	};
@@ -377,7 +383,13 @@ const JobScreen = () => {
 		await updateArchived(true);
 	};
 
-	const handleRepublish = () => updateArchived(false);
+	// Remise en ligne = nouvelle publication (quota, crédit Last Minute : règles en base)
+	const handleRepublish = () => setShowRepublishDialog(true);
+
+	const confirmRepublish = async () => {
+		setShowRepublishDialog(false);
+		await updateArchived(false);
+	};
 
 	const checkWishlist = async () => {
 		const inWishlist = await isJobInWishlist(id, user.id);
@@ -1427,9 +1439,20 @@ const JobScreen = () => {
 				icon={Archive}
 				accent='danger'
 				title='Archiver cette offre ?'
-				message='Êtes-vous sûr de vouloir archiver cette offre ? Elle ne sera plus visible par les candidats et ne recevra plus de candidatures. Vous pourrez la remettre en ligne à tout moment.'
+				message={`Elle ne sera plus visible par les candidats et ne recevra plus de candidatures. La remettre en ligne plus tard comptera comme une nouvelle publication : 1 offre de votre quota sur 30 jours${job?.isLastMinute ? " et 1 crédit Last Minute" : ""}. Archiver ne libère pas de place dans votre quota.`}
 				confirmLabel='Archiver'
 				onConfirm={confirmArchive}
+			/>
+
+			{/* Confirmation — remise en ligne (nouvelle publication) */}
+			<ConfirmDialog
+				isOpen={showRepublishDialog}
+				onClose={() => setShowRepublishDialog(false)}
+				icon={ArchiveRestore}
+				title='Remettre l’offre en ligne ?'
+				message={`C'est une nouvelle publication : elle utilise 1 offre de votre quota sur 30 jours${job?.isLastMinute ? " et 1 crédit Last Minute (visible 7 jours, jusqu'à sa date de début)" : ""}.`}
+				confirmLabel='Remettre en ligne'
+				onConfirm={confirmRepublish}
 			/>
 
 			{/* Modal de confirmation pour postuler */}
