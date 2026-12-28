@@ -489,6 +489,8 @@ const PostJob = () => {
 	const profileInputRef = useRef(null);
 	const hoursInputRef = useRef(null);
 	const salaryInputRef = useRef(null);
+	// Premier champ du montant : focus (clavier numérique) au choix du type de salaire
+	const salaryFirstInputRef = useRef(null);
 	const [currentMission, setCurrentMission] = useState("");
 	const [currentProfile, setCurrentProfile] = useState("");
 	const [currentDiploma, setCurrentDiploma] = useState("");
@@ -951,6 +953,15 @@ const PostJob = () => {
 				);
 			}, 100);
 		}
+	};
+
+	// Choix d'un type de salaire avec montant : focus sur le premier champ
+	// (clavier numérique), le onFocus du champ le remonte au-dessus du clavier
+	const focusSalaryInput = (salaryType) => {
+		if (salaryType === "selon_profil") return;
+		setTimeout(() => salaryFirstInputRef.current?.focus(), 150);
+		// Second passage une fois le clavier ouvert (zone visible réduite)
+		setTimeout(() => scrollToInput(salaryInputRef, 1, 100), 500);
 	};
 
 	const formatTimeInput = (value, field) => {
@@ -4132,8 +4143,8 @@ const PostJob = () => {
 																	disabled={
 																		isDisabled
 																	}
-																	onPress={() =>
-																		!isDisabled &&
+																	onPress={() => {
+																		if (isDisabled) return;
 																		setFormData(
 																			(
 																				prev,
@@ -4154,8 +4165,11 @@ const PostJob = () => {
 																				daily_hours:
 																					"",
 																			}),
-																		)
-																	}
+																		);
+																		focusSalaryInput(
+																			opt.value,
+																		);
+																	}}
 																	accessibilityRole='radio'
 																	accessibilityState={{
 																		selected:
@@ -4282,6 +4296,7 @@ const PostJob = () => {
 																	"vacations"
 															}>
 															<RowInput
+															inputRef={salaryFirstInputRef}
 																palette={
 																	palette
 																}
@@ -4514,6 +4529,7 @@ const PostJob = () => {
 														rowRef={salaryInputRef}
 														last>
 														<RowInput
+															inputRef={salaryFirstInputRef}
 															palette={palette}
 															placeholder='2 500'
 															value={
@@ -4535,13 +4551,11 @@ const PostJob = () => {
 																	}),
 																);
 															}}
-															onFocus={() =>
-																scrollToInput(
-																	salaryInputRef,
-																	1,
-																	100,
-																)
-															}
+															onFocus={() => {
+																scrollToInput(salaryInputRef, 1, 100);
+																setNumericKeyboardVisible(true);
+															}}
+															onBlur={() => setNumericKeyboardVisible(false)}
 															keyboardType='numeric'
 														/>
 														<Text
@@ -4567,6 +4581,7 @@ const PostJob = () => {
 														rowRef={salaryInputRef}
 														last>
 														<RowInput
+															inputRef={salaryFirstInputRef}
 															palette={palette}
 															placeholder='35 000'
 															value={
@@ -4588,13 +4603,11 @@ const PostJob = () => {
 																	}),
 																);
 															}}
-															onFocus={() =>
-																scrollToInput(
-																	salaryInputRef,
-																	1,
-																	100,
-																)
-															}
+															onFocus={() => {
+																scrollToInput(salaryInputRef, 1, 100);
+																setNumericKeyboardVisible(true);
+															}}
+															onBlur={() => setNumericKeyboardVisible(false)}
 															keyboardType='numeric'
 														/>
 														<Text
@@ -4619,6 +4632,7 @@ const PostJob = () => {
 																step2Errors.salary_monthly_min
 															}>
 															<RowInput
+															inputRef={salaryFirstInputRef}
 																palette={
 																	palette
 																}
@@ -4646,13 +4660,11 @@ const PostJob = () => {
 																		}),
 																	);
 																}}
-																onFocus={() =>
-																	scrollToInput(
-																		salaryInputRef,
-																		1,
-																		100,
-																	)
-																}
+																onFocus={() => {
+																	scrollToInput(salaryInputRef, 1, 100);
+																	setNumericKeyboardVisible(true);
+																}}
+																onBlur={() => setNumericKeyboardVisible(false)}
 																keyboardType='numeric'
 															/>
 															<Text
@@ -4699,13 +4711,11 @@ const PostJob = () => {
 																		}),
 																	);
 																}}
-																onFocus={() =>
-																	scrollToInput(
-																		salaryInputRef,
-																		1,
-																		100,
-																	)
-																}
+																onFocus={() => {
+																	scrollToInput(salaryInputRef, 1, 100);
+																	setNumericKeyboardVisible(true);
+																}}
+																onBlur={() => setNumericKeyboardVisible(false)}
 																keyboardType='numeric'
 															/>
 															<Text
@@ -4731,6 +4741,7 @@ const PostJob = () => {
 																step2Errors.salary_annual_min
 															}>
 															<RowInput
+															inputRef={salaryFirstInputRef}
 																palette={
 																	palette
 																}
@@ -4758,13 +4769,11 @@ const PostJob = () => {
 																		}),
 																	);
 																}}
-																onFocus={() =>
-																	scrollToInput(
-																		salaryInputRef,
-																		1,
-																		100,
-																	)
-																}
+																onFocus={() => {
+																	scrollToInput(salaryInputRef, 1, 100);
+																	setNumericKeyboardVisible(true);
+																}}
+																onBlur={() => setNumericKeyboardVisible(false)}
 																keyboardType='numeric'
 															/>
 															<Text
@@ -4811,13 +4820,11 @@ const PostJob = () => {
 																		}),
 																	);
 																}}
-																onFocus={() =>
-																	scrollToInput(
-																		salaryInputRef,
-																		1,
-																		100,
-																	)
-																}
+																onFocus={() => {
+																	scrollToInput(salaryInputRef, 1, 100);
+																	setNumericKeyboardVisible(true);
+																}}
+																onBlur={() => setNumericKeyboardVisible(false)}
 																keyboardType='numeric'
 															/>
 															<Text
