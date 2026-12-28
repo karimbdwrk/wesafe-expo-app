@@ -3,7 +3,6 @@ import {
 	ScrollView,
 	Platform,
 	TouchableOpacity,
-	Animated,
 	Dimensions,
 	KeyboardAvoidingView,
 	Keyboard,
@@ -116,6 +115,9 @@ import PressableScale from "@/components/PressableScale";
 import { euros, STATIC_GRID } from "@/utils/billingPlans";
 import Reanimated, {
 	Easing as REasing,
+	FadeIn,
+	FadeInLeft,
+	FadeInRight,
 	useAnimatedStyle,
 	useReducedMotion,
 	useSharedValue,
@@ -138,13 +140,29 @@ const WORK_SCHEDULE = ["Jour", "Nuit", "Variable"];
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
+// 5 étapes de saisie, puis le récapitulatif avant publication
 const STEPS = [
-	{ id: 1, title: "Informations principales" },
-	{ id: 2, title: "Localisation et contrat" },
-	{ id: 3, title: "Rémunération" },
-	{ id: 4, title: "Récapitulatif" },
-	// { id: 4, title: "Détails" },
+	{ id: 1, title: "Le poste", hint: "Intitulé, catégorie et mise en avant" },
+	{ id: 2, title: "Lieu et dates", hint: "Où et quand se déroule la mission" },
+	{
+		id: 3,
+		title: "Horaires et salaire",
+		hint: "Temps de travail, horaires et rémunération",
+	},
+	{
+		id: 4,
+		title: "Description et profil",
+		hint: "Présentez la mission et les qualifications attendues",
+	},
+	{
+		id: 5,
+		title: "Exigences et avantages",
+		hint: "Facultatif : permis, langues, frais et avantages",
+	},
+	{ id: 6, title: "Récapitulatif", hint: "Relisez votre offre avant de la publier" },
 ];
+const FORM_STEPS = STEPS.length - 1;
+const RECAP_STEP = STEPS.length;
 
 /**
  * Feuille de choix groupés (catégorie, diplômes, certifications…) :
@@ -471,8 +489,14 @@ const PostJob = () => {
 	const [showConfirmModal, setShowConfirmModal] = useState(false);
 	const [currentStep, setCurrentStep] = useState(1);
 	const [jobCount, setJobCount] = useState(null);
-	const scrollX = useRef(new Animated.Value(0)).current;
-	const scrollViewRefs = useRef([null, null, null, null]);
+	const scrollViewRefs = useRef([]);
+	// Sections à rejoindre en cas d'erreur de saisie (clé → vue)
+	const sectionRefs = useRef({});
+	// Sens de la dernière transition : 1 = suivante, -1 = précédente, 0 = ouverture
+	const stepDirection = useRef(0);
+	// Étape ouverte depuis « Modifier » du récapitulatif : on y revient ensuite
+	const [returnToRecap, setReturnToRecap] = useState(false);
+	const reduceMotion = useReducedMotion();
 	const titleInputRef = useRef(null);
 	const descriptionInputRef = useRef(null);
 	const postcodeInputRef = useRef(null);
@@ -929,10 +953,13 @@ const PostJob = () => {
 		offset = 100,
 		skipIfVisible = false,
 	) => {
-		if (inputRef.current && scrollViewRefs.current[stepIndex]) {
+		// `stepIndex` conservé pour les appels existants : le défilement est
+		// toujours celui de l'étape affichée
+		const scroller = scrollViewRefs.current[currentStep - 1];
+		if (inputRef.current && scroller) {
 			setTimeout(() => {
-				inputRef.current.measureLayout(
-					scrollViewRefs.current[stepIndex],
+				inputRef.current?.measureLayout(
+					scroller,
 					(x, y) => {
 						if (skipIfVisible) {
 							// Vérifier si l'élément est déjà visible (pas en dessous du clavier)
@@ -944,8 +971,8 @@ const PostJob = () => {
 								return; // Ne pas scroller si déjà visible
 							}
 						}
-						scrollViewRefs.current[stepIndex].scrollTo({
-							y: y - offset,
+						scroller.scrollTo({
+							y: Math.max(0, y - offset),
 							animated: true,
 						});
 					},
@@ -1005,44 +1032,44 @@ const PostJob = () => {
 		updateField(field, formatted);
 	};
 
-	const goToNextStep = () => {
-		if (currentStep < STEPS.length) {
-			Animated.timing(scrollX, {
-				toValue: -SCREEN_WIDTH * currentStep,
-				duration: 300,
-				useNativeDriver: true,
-			}).start();
-			setCurrentStep(currentStep + 1);
-			// Scroll vers le haut de la prochaine étape
-			setTimeout(() => {
-				if (scrollViewRefs.current[currentStep]) {
-					scrollViewRefs.current[currentStep].scrollTo({
-						y: 0,
-						animated: true,
-					});
-				}
-			}, 100);
-		}
+	// Changement d'étape : l'étape entre du côté où l'on va (glissé court + fondu)
+	const goToStep = (step) => {
+		if (step === currentStep) return;
+		stepDirection.current = step > currentStep ? 1 : -1;
+		Keyboard.dismiss();
+		if (step === RECAP_STEP) setReturnToRecap(false);
+		setCurrentStep(step);
 	};
 
 	const goToPreviousStep = () => {
-		if (currentStep > 1) {
-			Animated.timing(scrollX, {
-				toValue: -SCREEN_WIDTH * (currentStep - 2),
-				duration: 300,
-				useNativeDriver: true,
-			}).start();
-			setCurrentStep(currentStep - 1);
-			// Scroll vers le haut de l'étape précédente
-			setTimeout(() => {
-				if (scrollViewRefs.current[currentStep - 2]) {
-					scrollViewRefs.current[currentStep - 2].scrollTo({
-						y: 0,
-						animated: true,
-					});
-				}
-			}, 100);
+		if (currentStep > 1) goToStep(currentStep - 1);
+	};
+
+	// « Modifier » dans le récapitulatif
+	const editStep = (step) => {
+		goToStep(step);
+		setReturnToRecap(true);
+	};
+
+	// Fait défiler l'étape affichée jusqu'à la section en erreur
+	const revealSection = (key) => {
+		const scroller = scrollViewRefs.current[currentStep - 1];
+		if (!scroller) return;
+		const node = key ? sectionRefs.current[key] : null;
+		if (!node) {
+			scroller.scrollTo({ y: 0, animated: true });
+			return;
 		}
+		node.measureLayout(
+			scroller,
+			(x, y) => scroller.scrollTo({ y: Math.max(0, y - 12), animated: true }),
+			() => scroller.scrollTo({ y: 0, animated: true }),
+		);
+	};
+
+	// Repère de section : `sectionRef={sectionRef("lieu")}`
+	const sectionRef = (key) => (node) => {
+		sectionRefs.current[key] = node;
 	};
 
 	const showError = (title, message) => {
@@ -1170,57 +1197,53 @@ const PostJob = () => {
 		});
 	};
 
-	const validateStep = () => {
-		switch (currentStep) {
+	// Valide une étape ; `reveal` : faire défiler jusqu'à la section en erreur
+	// (seulement pour l'étape affichée)
+	const validateStep = (step = currentStep, reveal = step === currentStep) => {
+		const fail = (key, message) => {
+			showError("Erreur", message);
+			if (reveal) revealSection(key);
+			return false;
+		};
+		const isVacations =
+			formData.contract_type === "CDD" && formData.date_mode === "vacations";
+		const lastMinuteLimit = () => {
+			const limit = new Date();
+			limit.setHours(0, 0, 0, 0);
+			limit.setDate(limit.getDate() + 7);
+			return limit;
+		};
+
+		switch (step) {
 			case 1:
-				if (
-					!formData.title ||
-					!formData.category ||
-					!formData.description
-				) {
-					setStep1Errors({
+				if (!formData.title || !formData.category) {
+					setStep1Errors((prev) => ({
+						...prev,
 						title: !formData.title,
 						category: !formData.category,
-						description: !formData.description,
-					});
-					showError(
-						"Erreur",
-						"Veuillez remplir tous les champs obligatoires",
+					}));
+					return fail(
+						"offre",
+						"Indiquez l'intitulé et la catégorie du poste",
 					);
-					return false;
 				}
 				break;
 			case 2:
 				if (!formData.city) {
 					setStep2Errors((prev) => ({ ...prev, city: true }));
-					showError(
-						"Erreur",
-						"Veuillez remplir tous les champs obligatoires (localisation)",
-					);
-					return false;
+					return fail("lieu", "Indiquez le lieu de la mission");
 				}
-				// Validation selon le mode de planification
-				if (
-					formData.contract_type === "CDD" &&
-					formData.date_mode === "vacations"
-				) {
+				if (!formData.contract_type) {
+					setStep2Errors((prev) => ({ ...prev, contract_type: true }));
+					return fail("contrat", "Sélectionnez un type de contrat");
+				}
+				if (isVacations) {
 					if (formData.vacations.length === 0) {
-						setStep2Errors((prev) => ({
-							...prev,
-							vacations: true,
-						}));
-						showError(
-							"Erreur",
-							"Veuillez ajouter au moins une vacation",
-						);
-						return false;
+						setStep2Errors((prev) => ({ ...prev, vacations: true }));
+						return fail("dates", "Ajoutez au moins une vacation");
 					}
-					// Contrainte lastMinute sur les vacations
 					if (formData.isLastMinute) {
-						const today = new Date();
-						today.setHours(0, 0, 0, 0);
-						const limit = new Date(today);
-						limit.setDate(limit.getDate() + 7);
+						const limit = lastMinuteLimit();
 						limit.setHours(23, 59, 59, 999);
 						const hasOutOfRange = formData.vacations.some((v) => {
 							const d = new Date(v.date);
@@ -1228,118 +1251,66 @@ const PostJob = () => {
 							return d > limit;
 						});
 						if (hasOutOfRange) {
-							showError(
-								"Erreur",
+							return fail(
+								"dates",
 								"Une offre \u00ab Dernière minute \u00bb ne peut contenir que des vacations dans les 7 prochains jours",
 							);
-							return false;
 						}
 					}
 				} else {
 					if (!formData.start_date && !formData.start_date_asap) {
-						setStep2Errors((prev) => ({
-							...prev,
-							start_date: true,
-						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer une date de début",
-						);
-						return false;
+						setStep2Errors((prev) => ({ ...prev, start_date: true }));
+						return fail("dates", "Indiquez une date de début");
 					}
-					if (
-						formData.contract_type !== "CDI" &&
-						!formData.end_date
-					) {
-						setStep2Errors((prev) => ({
-							...prev,
-							end_date: true,
-						}));
-						showError(
-							"Erreur",
+					if (formData.contract_type !== "CDI" && !formData.end_date) {
+						setStep2Errors((prev) => ({ ...prev, end_date: true }));
+						return fail(
+							"dates",
 							"La date de fin est obligatoire pour ce type de contrat",
 						);
-						return false;
 					}
-					// Contrainte lastMinute sur la date de début
-					if (formData.isLastMinute && formData.start_date) {
-						const today = new Date();
-						today.setHours(0, 0, 0, 0);
-						const limit = new Date(today);
-						limit.setDate(limit.getDate() + 7);
-						if (new Date(formData.start_date) > limit) {
-							showError(
-								"Erreur",
-								"Une offre \u00ab Dernière minute \u00bb doit commencer dans les 7 prochains jours",
-							);
-							return false;
-						}
+					if (
+						formData.isLastMinute &&
+						formData.start_date &&
+						new Date(formData.start_date) > lastMinuteLimit()
+					) {
+						return fail(
+							"dates",
+							"Une offre \u00ab Dernière minute \u00bb doit commencer dans les 7 prochains jours",
+						);
 					}
 				}
-				if (!formData.contract_type) {
-					setStep2Errors((prev) => ({
-						...prev,
-						contract_type: true,
-					}));
-					showError(
-						"Erreur",
-						"Veuillez sélectionner un type de contrat",
-					);
-					return false;
-				}
+				break;
+			case 3:
 				if (!formData.work_time) {
 					setStep2Errors((prev) => ({ ...prev, work_time: true }));
-					showError(
-						"Erreur",
-						"Veuillez sélectionner un temps de travail",
-					);
-					return false;
+					return fail("temps", "Sélectionnez un temps de travail");
 				}
-
-				// Validation selon le type de salaire
 				if (formData.salary_type === "hourly") {
 					if (!formData.salary_hourly) {
-						setStep2Errors((prev) => ({
-							...prev,
-							salary_hourly: true,
-						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer le salaire horaire",
-						);
-						return false;
+						setStep2Errors((prev) => ({ ...prev, salary_hourly: true }));
+						return fail("salaire", "Indiquez le taux horaire");
 					}
 					if (
 						formData.work_hours_type === "jour" &&
 						!formData.daily_hours &&
-						!(
-							formData.contract_type === "CDD" &&
-							formData.date_mode === "vacations"
-						)
+						!isVacations
 					) {
-						setStep2Errors((prev) => ({
-							...prev,
-							daily_hours: true,
-						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer le nombre d'heures par jour",
+						setStep2Errors((prev) => ({ ...prev, daily_hours: true }));
+						return fail(
+							"salaire",
+							"Indiquez le nombre d'heures par jour",
 						);
-						return false;
 					}
 					if (
 						formData.work_hours_type === "semaine" &&
 						!formData.weekly_hours
 					) {
-						setStep2Errors((prev) => ({
-							...prev,
-							weekly_hours: true,
-						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer le nombre d'heures par semaine",
+						setStep2Errors((prev) => ({ ...prev, weekly_hours: true }));
+						return fail(
+							"salaire",
+							"Indiquez le nombre d'heures par semaine",
 						);
-						return false;
 					}
 				} else if (formData.salary_type === "monthly_fixed") {
 					if (!formData.salary_monthly_fixed) {
@@ -1347,11 +1318,7 @@ const PostJob = () => {
 							...prev,
 							salary_monthly_fixed: true,
 						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer le salaire mensuel",
-						);
-						return false;
+						return fail("salaire", "Indiquez le salaire mensuel");
 					}
 				} else if (formData.salary_type === "annual_fixed") {
 					if (!formData.salary_annual_fixed) {
@@ -1359,50 +1326,54 @@ const PostJob = () => {
 							...prev,
 							salary_annual_fixed: true,
 						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer le salaire annuel",
-						);
-						return false;
+						return fail("salaire", "Indiquez le salaire annuel");
 					}
 				} else if (formData.salary_type === "monthly_range") {
-					if (
-						!formData.salary_monthly_min ||
-						!formData.salary_monthly_max
-					) {
+					if (!formData.salary_monthly_min || !formData.salary_monthly_max) {
 						setStep2Errors((prev) => ({
 							...prev,
 							salary_monthly_min: !formData.salary_monthly_min,
 							salary_monthly_max: !formData.salary_monthly_max,
 						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer la fourchette de salaire mensuel (min et max)",
+						return fail(
+							"salaire",
+							"Indiquez la fourchette de salaire mensuel (min et max)",
 						);
-						return false;
 					}
 				} else if (formData.salary_type === "annual_range") {
-					if (
-						!formData.salary_annual_min ||
-						!formData.salary_annual_max
-					) {
+					if (!formData.salary_annual_min || !formData.salary_annual_max) {
 						setStep2Errors((prev) => ({
 							...prev,
 							salary_annual_min: !formData.salary_annual_min,
 							salary_annual_max: !formData.salary_annual_max,
 						}));
-						showError(
-							"Erreur",
-							"Veuillez indiquer la fourchette de salaire annuel (min et max)",
+						return fail(
+							"salaire",
+							"Indiquez la fourchette de salaire annuel (min et max)",
 						);
-						return false;
 					}
 				}
+				break;
+			case 4:
+				if (!formData.description) {
+					setStep1Errors((prev) => ({ ...prev, description: true }));
+					return fail("description", "Ajoutez une description du poste");
+				}
+				break;
+			default:
+				// Étape 5 (exigences et avantages) : tout est facultatif
+				break;
+		}
+		return true;
+	};
 
-				break;
-			case 3:
-				// Pas de validation obligatoire pour l'étape 3 (Détails)
-				break;
+	// Valide les étapes `from` à 5 ; à la première en erreur, on l'ouvre
+	const validateFrom = (from) => {
+		for (let step = from; step <= FORM_STEPS; step++) {
+			if (!validateStep(step)) {
+				if (step !== currentStep) goToStep(step);
+				return false;
+			}
 		}
 		return true;
 	};
@@ -1428,17 +1399,23 @@ const PostJob = () => {
 	};
 
 	const handleNextStep = () => {
-		if (validateStep()) {
-			if (currentStep === STEPS.length) {
-				if (lacksLastMinuteCredit) {
-					showNoCreditToast();
-					return;
-				}
-				setShowConfirmModal(true);
-			} else {
-				goToNextStep();
+		// Récapitulatif : tout est revérifié avant la confirmation
+		if (currentStep === RECAP_STEP) {
+			if (!validateFrom(1)) return;
+			if (lacksLastMinuteCredit) {
+				showNoCreditToast();
+				return;
 			}
+			setShowConfirmModal(true);
+			return;
 		}
+		// Étape ouverte depuis « Modifier » : retour direct au récapitulatif,
+		// après vérification des étapes qui peuvent en dépendre
+		if (returnToRecap) {
+			if (validateFrom(currentStep)) goToStep(RECAP_STEP);
+			return;
+		}
+		if (validateStep()) goToStep(currentStep + 1);
 	};
 
 	const handleSubmit = async () => {
@@ -1762,8 +1739,9 @@ const PostJob = () => {
 			setCurrentVacation({ date: null, start_time: "", end_time: "" });
 
 			// Retourner au step 1
+			stepDirection.current = 0;
+			setReturnToRecap(false);
 			setCurrentStep(1);
-			scrollX.setValue(0);
 
 			// Rediriger vers la liste des offres
 			router.back();
@@ -1814,6 +1792,12 @@ const PostJob = () => {
 		userCompany?.subscription_status === "standard_plus" ? 10 : 3;
 
 	// Lignes du récapitulatif (les entrées falsy sont ignorées)
+	const recapEdit = (step) => ({
+		label: "Modifier",
+		accessibilityLabel: `Modifier : ${STEPS[step - 1].title}`,
+		onPress: () => editStep(step),
+	});
+
 	const renderInfoRows = (rows) =>
 		rows
 			.filter(Boolean)
@@ -1826,7 +1810,7 @@ const PostJob = () => {
 				/>
 			));
 
-	// Section « Mise en avant » (Last Minute), affichée aux étapes 1 et 2
+	// Section « Mise en avant » (Last Minute), à l'étape 1 (elle limite les dates)
 	const renderLastMinuteSection = () => (
 		<FormSection
 			palette={palette}
@@ -1943,6 +1927,17 @@ const PostJob = () => {
 		</FormSection>
 	);
 
+	// Entrée d'une étape : glissé court + fondu (ease-out), du côté où l'on va ;
+	// simple fondu si « Réduire les animations » est activé
+	const stepEntering =
+		stepDirection.current === 0
+			? undefined
+			: reduceMotion
+				? FadeIn.duration(200)
+				: (stepDirection.current > 0 ? FadeInRight : FadeInLeft)
+						.duration(320)
+						.easing(REasing.out(REasing.cubic));
+
 	return (
 		<>
 			<Stack.Screen
@@ -2007,7 +2002,9 @@ const PostJob = () => {
 								fontFamily: "Inter_500Medium",
 								color: palette.muted,
 							}}>
-							Étape {currentStep} sur {STEPS.length}
+							{currentStep === RECAP_STEP
+								? "Dernière vérification"
+								: `Étape ${currentStep} sur ${FORM_STEPS}`}
 						</Text>
 						<Text
 							accessibilityRole='header'
@@ -2020,16 +2017,25 @@ const PostJob = () => {
 							}}>
 							{STEPS[currentStep - 1].title}
 						</Text>
+						<Text
+							style={{
+								fontSize: 15,
+								lineHeight: 20,
+								fontFamily: "Inter_400Regular",
+								color: palette.muted,
+							}}>
+							{STEPS[currentStep - 1].hint}
+						</Text>
 					</View>
 					<View
 						accessibilityRole='progressbar'
 						accessibilityValue={{
 							min: 1,
-							max: STEPS.length,
-							now: currentStep,
+							max: FORM_STEPS,
+							now: Math.min(currentStep, FORM_STEPS),
 						}}
 						style={{ flexDirection: "row", gap: 6 }}>
-						{STEPS.map((step) => (
+						{STEPS.slice(0, FORM_STEPS).map((step) => (
 							<ProgressSegment
 								key={step.id}
 								palette={palette}
@@ -2208,14 +2214,12 @@ const PostJob = () => {
 							? "none"
 							: "auto";
 					})()}>
-					{/* Étape 1: Informations principales */}
+					{/* Étape 1 : Le poste */}
 					{currentStep === 1 && (
-						<Box
-							style={{
-								width: SCREEN_WIDTH,
-								flex: 1,
-								paddingBottom: 30,
-							}}>
+						<Reanimated.View
+							key='step-1'
+							entering={stepEntering}
+							style={{ width: SCREEN_WIDTH, flex: 1 }}>
 							<KeyboardAvoidingView
 								behavior={
 									Platform.OS === "ios" ? "padding" : "height"
@@ -2231,7 +2235,7 @@ const PostJob = () => {
 										space='lg'
 										style={{
 											padding: 20,
-											paddingBottom: 100,
+											paddingBottom: 140,
 										}}>
 										{/* Décompte offres restantes — standard & standard_plus */}
 										{(userCompany?.subscription_status ===
@@ -2300,12 +2304,12 @@ const PostJob = () => {
 													</View>
 												);
 											})()}
-										{renderLastMinuteSection()}
 
 										{/* L'offre : intitulé et catégorie */}
 										<FormSection
 											palette={palette}
 											title='L’offre'
+											sectionRef={sectionRef("offre")}
 											footer={
 												step1Errors.title ||
 												step1Errors.category ||
@@ -2331,6 +2335,10 @@ const PostJob = () => {
 													placeholder='Agent de sécurité H/F'
 													autoCapitalize='sentences'
 													returnKeyType='next'
+													onSubmitEditing={() => {
+														if (!formData.category)
+															setShowCategorySheet(true);
+													}}
 													value={formData.title}
 													onChangeText={(value) =>
 														updateField(
@@ -2366,717 +2374,19 @@ const PostJob = () => {
 											/>
 										</FormSection>
 
-										{/* Description */}
-										<View ref={descriptionInputRef}>
-											<FormSection
-												palette={palette}
-												title={
-													<Text
-														style={{
-															color: step1Errors.description
-																? palette.danger
-																: palette.muted,
-														}}>
-														Description du poste *
-													</Text>
-												}
-												footer={
-													<FieldNote
-														palette={palette}>
-														Missions, contexte du
-														site, profil attendu :
-														plus c’est précis, plus
-														les candidatures sont
-														pertinentes.
-													</FieldNote>
-												}>
-												<TextInput
-													multiline
-													textAlignVertical='top'
-													autoCapitalize='sentences'
-													placeholder='Décrivez le poste et les responsabilités…'
-													placeholderTextColor={
-														palette.muted
-													}
-													value={formData.description}
-													onChangeText={(value) =>
-														updateField(
-															"description",
-															value,
-														)
-													}
-													onFocus={() =>
-														scrollToInput(
-															descriptionInputRef,
-															0,
-														)
-													}
-													style={{
-														minHeight: 140,
-														paddingHorizontal: 16,
-														paddingTop: 14,
-														paddingBottom: 14,
-														fontSize: 16,
-														lineHeight: 22,
-														fontFamily:
-															"Inter_400Regular",
-														color: palette.text,
-													}}
-												/>
-											</FormSection>
-										</View>
-
-										{/* Missions principales */}
-										{/* <Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={FileText}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Missions principales
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-
-												<HStack space='sm'>
-													<VStack
-														ref={missionInputRef}
-														style={{ flex: 1 }}>
-														<Input
-															variant='outline'
-															size='md'
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															}}>
-															<InputField
-																placeholder='Ajouter une mission...'
-																value={
-																	currentMission
-																}
-																autoCapitalize='sentences'
-																onChangeText={
-																	setCurrentMission
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		missionInputRef,
-																		0,
-																	)
-																}
-																onSubmitEditing={
-																	addMission
-																}
-																returnKeyType='done'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-													</VStack>
-													<Button
-														size='md'
-														onPress={addMission}
-														style={{
-															backgroundColor:
-																Colors.light
-																	.tint,
-														}}>
-														<ButtonIcon
-															as={Plus}
-															style={{
-																color: Colors
-																	.light
-																	.cardBackground,
-															}}
-														/>
-													</Button>
-												</HStack>
-												{formData.missions.length >
-													0 && (
-													<VStack
-														space='xs'
-														style={{
-															marginTop: 8,
-														}}>
-														{formData.missions.map(
-															(
-																mission,
-																index,
-															) => (
-																<HStack
-																	key={index}
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"center",
-																		padding: 8,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.background,
-																		borderRadius: 8,
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.tint,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}>
-																		{
-																			mission
-																		}
-																	</Text>
-																	<Button
-																		size='xs'
-																		variant='link'
-																		onPress={() =>
-																			removeMission(
-																				index,
-																			)
-																		}>
-																		<ButtonIcon
-																			as={
-																				Trash2
-																			}
-																			size='sm'
-																			style={{
-																				color: Colors
-																					.dark
-																					.danger,
-																			}}
-																		/>
-																	</Button>
-																</HStack>
-															),
-														)}
-													</VStack>
-												)}
-											</VStack>
-										</Card> */}
-
-										{/* Profil recherché */}
-										{/* <Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={Users}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}
-													/>
-													<Heading
-														size='md'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Profil recherché
-													</Heading>
-												</HStack>
-
-												<Divider
-													style={{
-														backgroundColor: isDark
-															? Colors.dark.border
-															: Colors.light
-																	.border,
-													}}
-												/>
-
-												<HStack space='sm'>
-													<VStack
-														ref={profileInputRef}
-														style={{ flex: 1 }}>
-														<Input
-															variant='outline'
-															size='md'
-															style={{
-																backgroundColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.background
-																		: Colors
-																				.light
-																				.cardBackground,
-																borderColor:
-																	isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															}}>
-															<InputField
-																placeholder='Ajouter une compétence...'
-																value={
-																	currentProfile
-																}
-																autoCapitalize='sentences'
-																onChangeText={
-																	setCurrentProfile
-																}
-																onFocus={() =>
-																	scrollToInput(
-																		profileInputRef,
-																		0,
-																	)
-																}
-																onSubmitEditing={
-																	addProfile
-																}
-																returnKeyType='done'
-																style={{
-																	color: isDark
-																		? Colors
-																				.dark
-																				.text
-																		: Colors
-																				.light
-																				.text,
-																}}
-															/>
-														</Input>
-													</VStack>
-													<Button
-														size='md'
-														onPress={addProfile}
-														style={{
-															backgroundColor:
-																Colors.light
-																	.tint,
-														}}>
-														<ButtonIcon
-															as={Plus}
-															style={{
-																color: Colors
-																	.light
-																	.cardBackground,
-															}}
-														/>
-													</Button>
-												</HStack>
-												{formData.searched_profile
-													.length > 0 && (
-													<VStack
-														space='xs'
-														style={{
-															marginTop: 8,
-														}}>
-														{formData.searched_profile.map(
-															(
-																profile,
-																index,
-															) => (
-																<HStack
-																	key={index}
-																	space='sm'
-																	style={{
-																		alignItems:
-																			"center",
-																		padding: 8,
-																		backgroundColor:
-																			isDark
-																				? Colors
-																						.dark
-																						.background
-																				: Colors
-																						.light
-																						.background,
-																		borderRadius: 8,
-																	}}>
-																	<Box
-																		style={{
-																			width: 6,
-																			height: 6,
-																			borderRadius: 3,
-																			backgroundColor:
-																				Colors
-																					.light
-																					.success,
-																		}}
-																	/>
-																	<Text
-																		size='sm'
-																		style={{
-																			flex: 1,
-																			color: isDark
-																				? Colors
-																						.dark
-																						.text
-																				: Colors
-																						.light
-																						.text,
-																		}}>
-																		{
-																			profile
-																		}
-																	</Text>
-																	<Button
-																		size='xs'
-																		variant='link'
-																		onPress={() =>
-																			removeProfile(
-																				index,
-																			)
-																		}>
-																		<ButtonIcon
-																			as={
-																				Trash2
-																			}
-																			size='sm'
-																			style={{
-																				color: Colors
-																					.dark
-																					.danger,
-																			}}
-																		/>
-																	</Button>
-																</HStack>
-															),
-														)}
-													</VStack>
-												)}
-											</VStack>
-										</Card> */}
-
-										{/* Qualifications requises */}
-										<FormSection
-											palette={palette}
-											title='Qualifications requises'
-											footer={
-												<FieldNote palette={palette}>
-													Facultatif. Les
-													qualifications choisies
-													s’affichent sur l’offre.
-												</FieldNote>
-											}>
-											<PickerRow
-												palette={palette}
-												label='Diplômes'
-												value={formData.diplomas_required.join(
-													", ",
-												)}
-												placeholder='Aucun'
-												onPress={() =>
-													setShowDiplomaSheet(true)
-												}
-											/>
-											<PickerRow
-												palette={palette}
-												label='Certifications'
-												value={formData.certifications_required.join(
-													", ",
-												)}
-												placeholder='Aucune'
-												onPress={() =>
-													setShowCertificationSheet(
-														true,
-													)
-												}
-												last
-											/>
-										</FormSection>
-
-										{/* Cartes CNAPS requises */}
-										{/* <Card
-											style={{
-												padding: 20,
-												backgroundColor: isDark
-													? Colors.dark.cardBackground
-													: Colors.light
-															.cardBackground,
-												borderRadius: 12,
-												borderWidth: 1,
-												borderColor: isDark
-													? Colors.dark.border
-													: Colors.light.border,
-											}}>
-											<VStack space='md'>
-												<HStack
-													space='sm'
-													style={{
-														alignItems: "center",
-													}}>
-													<Icon
-														as={IdCard}
-														size='lg'
-														style={{
-															color: isDark
-																? Colors.dark
-																		.tint
-																: Colors.light
-																		.tint,
-														}}
-													/>
-													<Text
-														size='md'
-														style={{
-															fontWeight: "600",
-															color: isDark
-																? Colors.dark
-																		.text
-																: Colors.light
-																		.text,
-														}}>
-														Cartes CNAPS requises
-													</Text>
-												</HStack>
-												<TouchableOpacity
-													activeOpacity={0.7}
-													onPress={() =>
-														setShowCnapsSheet(true)
-													}>
-													<Box
-														style={{
-															flexDirection:
-																"row",
-															alignItems:
-																"center",
-															justifyContent:
-																"space-between",
-															padding: 12,
-															borderRadius: 8,
-															borderWidth: 1,
-															borderColor:
-																formData
-																	.cnaps_required
-																	.length > 0
-																	? Colors
-																			.light
-																			.tint
-																	: isDark
-																		? Colors
-																				.dark
-																				.border
-																		: Colors
-																				.light
-																				.border,
-															backgroundColor:
-																isDark
-																	? Colors
-																			.dark
-																			.cardBackground
-																	: Colors
-																			.light
-																			.cardBackground,
-														}}>
-														<Text
-															style={{
-																flex: 1,
-																color:
-																	formData
-																		.cnaps_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-																fontWeight:
-																	formData
-																		.cnaps_required
-																		.length >
-																	0
-																		? "600"
-																		: "400",
-															}}>
-															{formData
-																.cnaps_required
-																.length > 0
-																? `${formData.cnaps_required.length} carte${formData.cnaps_required.length > 1 ? "s" : ""} sélectionnée${formData.cnaps_required.length > 1 ? "s" : ""}`
-																: "Sélectionnez les cartes CNAPS requises"}
-														</Text>
-														<Icon
-															as={ChevronDown}
-															size='sm'
-															style={{
-																color:
-																	formData
-																		.cnaps_required
-																		.length >
-																	0
-																		? Colors
-																				.light
-																				.tint
-																		: isDark
-																			? Colors
-																					.dark
-																					.muted
-																			: Colors
-																					.light
-																					.muted,
-															}}
-														/>
-													</Box>
-												</TouchableOpacity>
-												{formData.cnaps_required
-													.length > 0 && (
-													<HStack
-														space='xs'
-														style={{
-															flexWrap: "wrap",
-															marginTop: 6,
-														}}>
-														{formData.cnaps_required.map(
-															(acronym) => (
-																<Box
-																	key={
-																		acronym
-																	}
-																	style={{
-																		paddingHorizontal: 8,
-																		paddingVertical: 3,
-																		borderRadius: 6,
-																		backgroundColor:
-																			Colors
-																				.light
-																				.tint,
-																		marginBottom: 4,
-																	}}>
-																	<Text
-																		style={{
-																			fontSize: 11,
-																			fontWeight:
-																				"800",
-																			color: Colors
-																				.light
-																				.cardBackground,
-																		}}>
-																		{
-																			acronym
-																		}
-																	</Text>
-																</Box>
-															),
-														)}
-													</HStack>
-												)}
-											</VStack>
-										</Card> */}
+										{renderLastMinuteSection()}
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
-						</Box>
+						</Reanimated.View>
 					)}
 
-					{/* Étape 2: Localisation et contrat */}
+					{/* Étape 2 : Lieu et dates */}
 					{currentStep === 2 && (
-						<Box style={{ width: SCREEN_WIDTH, flex: 1 }}>
+						<Reanimated.View
+							key='step-2'
+							entering={stepEntering}
+							style={{ width: SCREEN_WIDTH, flex: 1 }}>
 							<KeyboardAvoidingView
 								behavior={
 									Platform.OS === "ios" ? "padding" : "height"
@@ -3092,12 +2402,13 @@ const PostJob = () => {
 										space='lg'
 										style={{
 											padding: 20,
-											paddingBottom: 100,
+											paddingBottom: 140,
 										}}>
 										{/* Lieu de la mission */}
 										<FormSection
 											palette={palette}
 											title='Lieu de la mission'
+											sectionRef={sectionRef("lieu")}
 											footer={
 												step2Errors.city ? (
 													<FieldNote
@@ -3336,12 +2647,11 @@ const PostJob = () => {
 											) : null}
 										</FormSection>
 
-										{renderLastMinuteSection()}
-
 										{/* Type de contrat */}
 										<FormSection
 											palette={palette}
 											title='Type de contrat'
+											sectionRef={sectionRef("contrat")}
 											footer={
 												step2Errors.contract_type ? (
 													<FieldNote
@@ -3379,6 +2689,7 @@ const PostJob = () => {
 										<FormSection
 											palette={palette}
 											title='Dates'
+											sectionRef={sectionRef("dates")}
 											footer={
 												step2Errors.start_date ||
 												step2Errors.end_date ? (
@@ -3912,7 +3223,35 @@ const PostJob = () => {
 													</FormSection>
 												</>
 											)}
+									</VStack>
+								</ScrollView>
+							</KeyboardAvoidingView>
+						</Reanimated.View>
+					)}
 
+					{/* Étape 3 : Horaires et salaire */}
+					{currentStep === 3 && (
+						<Reanimated.View
+							key='step-3'
+							entering={stepEntering}
+							style={{ width: SCREEN_WIDTH, flex: 1 }}>
+							<KeyboardAvoidingView
+								behavior={
+									Platform.OS === "ios" ? "padding" : "height"
+								}
+								style={{ flex: 1 }}
+								keyboardVerticalOffset={100}>
+								<ScrollView
+									ref={(ref) =>
+										(scrollViewRefs.current[2] = ref)
+									}
+									keyboardShouldPersistTaps='handled'>
+									<VStack
+										space='lg'
+										style={{
+											padding: 20,
+											paddingBottom: 140,
+										}}>
 										{/* Temps de travail — masqué en mode vacations */}
 										{!(
 											formData.contract_type === "CDD" &&
@@ -3921,6 +3260,7 @@ const PostJob = () => {
 											<FormSection
 												palette={palette}
 												title='Temps de travail'
+												sectionRef={sectionRef("temps")}
 												footer={
 													step2Errors.work_time ? (
 														<FieldNote
@@ -4112,6 +3452,7 @@ const PostJob = () => {
 												<FormSection
 													palette={palette}
 													title='Rémunération'
+													sectionRef={sectionRef("salaire")}
 													footer={
 														isVacMode ? (
 															<FieldNote
@@ -4894,12 +4235,15 @@ const PostJob = () => {
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
-						</Box>
+						</Reanimated.View>
 					)}
 
-					{/* Étape 3: Détails */}
-					{currentStep === 3 && (
-						<Box style={{ width: SCREEN_WIDTH, flex: 1 }}>
+					{/* Étape 4 : Description et profil */}
+					{currentStep === 4 && (
+						<Reanimated.View
+							key='step-4'
+							entering={stepEntering}
+							style={{ width: SCREEN_WIDTH, flex: 1 }}>
 							<KeyboardAvoidingView
 								behavior={
 									Platform.OS === "ios" ? "padding" : "height"
@@ -4908,14 +4252,145 @@ const PostJob = () => {
 								keyboardVerticalOffset={100}>
 								<ScrollView
 									ref={(ref) =>
-										(scrollViewRefs.current[2] = ref)
+										(scrollViewRefs.current[3] = ref)
 									}
 									keyboardShouldPersistTaps='handled'>
 									<VStack
 										space='lg'
 										style={{
 											padding: 20,
-											paddingBottom: 100,
+											paddingBottom: 140,
+										}}>
+										{/* Description */}
+										<View
+											ref={(node) => {
+												descriptionInputRef.current = node;
+												sectionRefs.current.description = node;
+											}}
+											collapsable={false}>
+											<FormSection
+												palette={palette}
+												title={
+													<Text
+														style={{
+															color: step1Errors.description
+																? palette.danger
+																: palette.muted,
+														}}>
+														Description du poste *
+													</Text>
+												}
+												footer={
+													<FieldNote
+														palette={palette}>
+														Missions, contexte du
+														site, profil attendu :
+														plus c’est précis, plus
+														les candidatures sont
+														pertinentes.
+													</FieldNote>
+												}>
+												<TextInput
+													multiline
+													textAlignVertical='top'
+													autoCapitalize='sentences'
+													placeholder='Décrivez le poste et les responsabilités…'
+													placeholderTextColor={
+														palette.muted
+													}
+													value={formData.description}
+													onChangeText={(value) =>
+														updateField(
+															"description",
+															value,
+														)
+													}
+													onFocus={() =>
+														scrollToInput(
+															descriptionInputRef,
+															0,
+														)
+													}
+													style={{
+														minHeight: 140,
+														paddingHorizontal: 16,
+														paddingTop: 14,
+														paddingBottom: 14,
+														fontSize: 16,
+														lineHeight: 22,
+														fontFamily:
+															"Inter_400Regular",
+														color: palette.text,
+													}}
+												/>
+											</FormSection>
+										</View>
+
+										{/* Qualifications requises */}
+										<FormSection
+											palette={palette}
+											title='Qualifications requises'
+											footer={
+												<FieldNote palette={palette}>
+													Facultatif. Les
+													qualifications choisies
+													s’affichent sur l’offre.
+												</FieldNote>
+											}>
+											<PickerRow
+												palette={palette}
+												label='Diplômes'
+												value={formData.diplomas_required.join(
+													", ",
+												)}
+												placeholder='Aucun'
+												onPress={() =>
+													setShowDiplomaSheet(true)
+												}
+											/>
+											<PickerRow
+												palette={palette}
+												label='Certifications'
+												value={formData.certifications_required.join(
+													", ",
+												)}
+												placeholder='Aucune'
+												onPress={() =>
+													setShowCertificationSheet(
+														true,
+													)
+												}
+												last
+											/>
+										</FormSection>
+									</VStack>
+								</ScrollView>
+							</KeyboardAvoidingView>
+						</Reanimated.View>
+					)}
+
+					{/* Étape 5 : Exigences et avantages */}
+					{currentStep === 5 && (
+						<Reanimated.View
+							key='step-5'
+							entering={stepEntering}
+							style={{ width: SCREEN_WIDTH, flex: 1 }}>
+							<KeyboardAvoidingView
+								behavior={
+									Platform.OS === "ios" ? "padding" : "height"
+								}
+								style={{ flex: 1 }}
+								keyboardVerticalOffset={100}>
+								<ScrollView
+									ref={(ref) =>
+										(scrollViewRefs.current[4] = ref)
+									}
+									keyboardShouldPersistTaps='handled'>
+									<VStack
+										space='lg'
+										style={{
+											padding: 20,
+											paddingBottom: 140,
 										}}>
 										{/* Exigences : permis et langues */}
 										<FormSection
@@ -5165,18 +4640,23 @@ const PostJob = () => {
 									</VStack>
 								</ScrollView>
 							</KeyboardAvoidingView>
-						</Box>
+						</Reanimated.View>
 					)}
 
-					{/* Étape 4: Récapitulatif */}
-					{currentStep === 4 && (
-						<Box style={{ width: SCREEN_WIDTH, flex: 1 }}>
+					{/* Récapitulatif : aperçu, puis une carte par étape avec « Modifier » */}
+					{currentStep === RECAP_STEP && (
+						<Reanimated.View
+							key='step-recap'
+							entering={stepEntering}
+							style={{ width: SCREEN_WIDTH, flex: 1 }}>
 							<ScrollView
-								ref={(ref) => (scrollViewRefs.current[3] = ref)}
+								ref={(ref) =>
+									(scrollViewRefs.current[RECAP_STEP - 1] = ref)
+								}
 								showsVerticalScrollIndicator={false}>
 								<VStack
 									space='lg'
-									style={{ padding: 20, paddingBottom: 120 }}>
+									style={{ padding: 20, paddingBottom: 140 }}>
 									{/* Aperçu de l'offre */}
 									<View
 										style={{
@@ -5196,8 +4676,7 @@ const PostJob = () => {
 												fontFamily: "Inter_500Medium",
 												color: palette.muted,
 											}}>
-											Relisez votre offre avant de la
-											publier
+											Aperçu de l’offre
 										</Text>
 										<Text
 											style={{
@@ -5292,13 +4771,14 @@ const PostJob = () => {
 										</View>
 									</View>
 
-									{/* Infos principales */}
+									{/* Étape 1 : le poste */}
 									<FormSection
 										palette={palette}
-										title='L’offre'>
+										title='Le poste'
+										action={recapEdit(1)}>
 										{renderInfoRows([
 											{
-												label: "Titre",
+												label: "Intitulé",
 												value: formData.title || "—",
 											},
 											{
@@ -5315,38 +4795,23 @@ const PostJob = () => {
 																"—";
 												})(),
 											},
-											formData.isLastMinute && {
-												label: "Type",
-												value: "Last Minute",
-												tone: "warning",
-											},
-											formData.description && {
-												label: "Description",
-												value: formData.description,
-												stacked: true,
-											},
-											formData.missions.length > 0 && {
-												label: "Missions",
-												value: formData.missions
-													.map((m) => `• ${m}`)
-													.join("\n"),
-												stacked: true,
-											},
-											formData.searched_profile.length >
-												0 && {
-												label: "Profil recherché",
-												value: formData.searched_profile
-													.map((p) => `• ${p}`)
-													.join("\n"),
-												stacked: true,
+											{
+												label: "Mise en avant",
+												value: formData.isLastMinute
+													? "Last Minute"
+													: "Aucune",
+												tone: formData.isLastMinute
+													? "warning"
+													: undefined,
 											},
 										])}
 									</FormSection>
 
-									{/* Localisation et contrat */}
+									{/* Étape 2 : lieu et dates */}
 									<FormSection
 										palette={palette}
-										title='Lieu et contrat'>
+										title='Lieu et dates'
+										action={recapEdit(2)}>
 										{renderInfoRows([
 											{
 												label: "Ville",
@@ -5362,17 +4827,6 @@ const PostJob = () => {
 												label: "Contrat",
 												value:
 													formData.contract_type ||
-													"—",
-											},
-											{
-												label: "Temps de travail",
-												value:
-													formData.work_time || "—",
-											},
-											{
-												label: "Horaires",
-												value:
-													formData.work_schedule ||
 													"—",
 											},
 											!(
@@ -5394,20 +4848,6 @@ const PostJob = () => {
 													formData.end_date,
 												),
 											},
-											(formData.start_time ||
-												formData.end_time) && {
-												label: "Horaire",
-												value: [
-													formData.start_time
-														? `Début : ${formData.start_time}`
-														: null,
-													formData.end_time
-														? `Fin : ${formData.end_time}`
-														: null,
-												]
-													.filter(Boolean)
-													.join(" • "),
-											},
 											/* Vacations — mode CDD vacations */
 											formData.contract_type === "CDD" &&
 												formData.date_mode ===
@@ -5426,11 +4866,35 @@ const PostJob = () => {
 										])}
 									</FormSection>
 
-									{/* Rémunération */}
+									{/* Étape 3 : horaires et salaire */}
 									<FormSection
 										palette={palette}
-										title='Rémunération'>
+										title='Horaires et salaire'
+										action={recapEdit(3)}>
 										{renderInfoRows([
+											{
+												label: "Temps de travail",
+												value:
+													formData.work_time || "—",
+											},
+											formData.work_schedule && {
+												label: "Horaires",
+												value: formData.work_schedule,
+											},
+											(formData.start_time ||
+												formData.end_time) && {
+												label: "Horaire",
+												value: [
+													formData.start_time
+														? `Début : ${formData.start_time}`
+														: null,
+													formData.end_time
+														? `Fin : ${formData.end_time}`
+														: null,
+												]
+													.filter(Boolean)
+													.join(" • "),
+											},
 											{
 												label: "Salaire",
 												value: formatSalary(formData),
@@ -5447,80 +4911,101 @@ const PostJob = () => {
 										])}
 									</FormSection>
 
-									{/* Compétences & Avantages */}
-									{(formData.cnaps_required.length > 0 ||
-										formData.diplomas_required.length > 0 ||
-										formData.certifications_required
-											.length > 0 ||
-										formData.driving_licenses.length > 0 ||
-										formData.languages.length > 0 ||
-										formData.reimbursements.length > 0 ||
-										formData.packed_lunch ||
-										formData.accommodations) && (
-										<FormSection
-											palette={palette}
-											title='Exigences et avantages'>
-											{renderInfoRows([
-												formData.cnaps_required.length >
-													0 && {
-													label: "Cartes CNAPS",
-													value: formData.cnaps_required.join(
+									{/* Étape 4 : description et profil */}
+									<FormSection
+										palette={palette}
+										title='Description et profil'
+										action={recapEdit(4)}>
+										{renderInfoRows([
+											{
+												label: "Description",
+												value:
+													formData.description || "—",
+												stacked: true,
+											},
+											formData.missions.length > 0 && {
+												label: "Missions",
+												value: formData.missions
+													.map((m) => `• ${m}`)
+													.join("\n"),
+												stacked: true,
+											},
+											formData.searched_profile.length >
+												0 && {
+												label: "Profil recherché",
+												value: formData.searched_profile
+													.map((p) => `• ${p}`)
+													.join("\n"),
+												stacked: true,
+											},
+											formData.cnaps_required.length >
+												0 && {
+												label: "Cartes CNAPS",
+												value: formData.cnaps_required.join(
+													", ",
+												),
+											},
+											{
+												label: "Diplômes",
+												value:
+													formData.diplomas_required.join(
 														", ",
-													),
-												},
-												formData.diplomas_required
-													.length > 0 && {
-													label: "Diplômes",
-													value: formData.diplomas_required.join(
+													) || "Aucun",
+											},
+											{
+												label: "Certifications",
+												value:
+													formData.certifications_required.join(
 														", ",
-													),
-												},
-												formData.certifications_required
-													.length > 0 && {
-													label: "Certifications",
-													value: formData.certifications_required.join(
+													) || "Aucune",
+											},
+										])}
+									</FormSection>
+
+									{/* Étape 5 : exigences et avantages */}
+									<FormSection
+										palette={palette}
+										title='Exigences et avantages'
+										action={recapEdit(5)}>
+										{renderInfoRows([
+											{
+												label: "Permis",
+												value:
+													formData.driving_licenses.join(
 														", ",
-													),
-												},
-												formData.driving_licenses
-													.length > 0 && {
-													label: "Permis",
-													value: formData.driving_licenses.join(
+													) || "Aucun",
+											},
+											{
+												label: "Langues",
+												value:
+													formData.languages.join(
 														", ",
-													),
-												},
-												formData.languages.length >
-													0 && {
-													label: "Langues",
-													value: formData.languages.join(
+													) || "Aucune",
+											},
+											{
+												label: "Remboursements",
+												value:
+													formData.reimbursements.join(
 														", ",
-													),
-												},
-												formData.reimbursements.length >
-													0 && {
-													label: "Remboursements",
-													value: formData.reimbursements.join(
-														", ",
-													),
-												},
-												(formData.packed_lunch ||
-													formData.accommodations) && {
-													label: "Avantages",
-													value: [
+													) || "Aucun",
+											},
+											{
+												label: "Avantages",
+												value:
+													[
 														formData.packed_lunch &&
 															"Panier repas",
 														formData.accommodations &&
 															"Hébergement",
 													]
 														.filter(Boolean)
-														.join(", "),
-												},
-											])}
-										</FormSection>
-									)}
+														.join(", ") || "Aucun",
+											},
+										])}
+									</FormSection>
 								</VStack>
 							</ScrollView>
-						</Box>
+						</Reanimated.View>
 					)}
 				</Box>
 
@@ -5582,11 +5067,15 @@ const PostJob = () => {
 								fontFamily: "Inter_600SemiBold",
 								color: "#FFFFFF",
 							}}>
-							{currentStep === STEPS.length
+							{currentStep === RECAP_STEP
 								? loading
 									? "Publication…"
 									: "Publier l’offre"
-								: "Continuer"}
+								: returnToRecap
+									? "Revenir au récapitulatif"
+									: currentStep === FORM_STEPS
+										? "Voir le récapitulatif"
+										: "Continuer"}
 						</Text>
 					</PressableScale>
 				</View>

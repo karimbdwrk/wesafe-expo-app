@@ -26,19 +26,60 @@ export const Hairline = ({ palette, inset = 16 }) => (
 	/>
 );
 
-/** Section : titre en petites capitales, carte groupée, note de bas optionnelle. */
-export const FormSection = ({ palette, title, footer, children }) => (
-	<View>
-		{title ? (
+/** Section : titre en petites capitales, carte groupée, note de bas optionnelle.
+ * `sectionRef` : repère pour faire défiler jusqu'à la section (erreur de saisie).
+ * `action` : lien à droite du titre ({ label, onPress, accessibilityLabel }). */
+const sectionTitleStyle = (palette) => ({
+	fontSize: 13,
+	lineHeight: 18,
+	letterSpacing: 0.2,
+	fontFamily: "Inter_600SemiBold",
+	color: palette.muted,
+	textTransform: "uppercase",
+});
+
+export const FormSection = ({
+	palette,
+	title,
+	footer,
+	children,
+	sectionRef,
+	action,
+}) => (
+	<View ref={sectionRef} collapsable={sectionRef ? false : undefined}>
+		{action ? (
+			<View
+				style={{
+					flexDirection: "row",
+					alignItems: "center",
+					justifyContent: "space-between",
+					marginLeft: 4,
+					marginBottom: 8,
+				}}>
+				<Text accessibilityRole='header' style={sectionTitleStyle(palette)}>
+					{title}
+				</Text>
+				<PressableScale
+					onPress={action.onPress}
+					hitSlop={10}
+					accessibilityRole='button'
+					accessibilityLabel={action.accessibilityLabel || action.label}>
+					<Text
+						style={{
+							fontSize: 15,
+							lineHeight: 20,
+							fontFamily: "Inter_500Medium",
+							color: palette.tint,
+						}}>
+						{action.label}
+					</Text>
+				</PressableScale>
+			</View>
+		) : title ? (
 			<Text
 				accessibilityRole='header'
 				style={{
-					fontSize: 13,
-					lineHeight: 18,
-					letterSpacing: 0.2,
-					fontFamily: "Inter_600SemiBold",
-					color: palette.muted,
-					textTransform: "uppercase",
+					...sectionTitleStyle(palette),
 					marginLeft: 4,
 					marginBottom: 8,
 				}}>
