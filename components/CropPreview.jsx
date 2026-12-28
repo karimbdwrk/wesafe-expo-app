@@ -438,7 +438,7 @@ export default function CropPreview({
 					{/* Couche geste (hors barre boutons) */}
 					<View
 						style={{
-							...StyleSheet.absoluteFillObject,
+							...StyleSheet.absoluteFill,
 							bottom: BUTTON_BAR_H,
 						}}
 						{...panResponder.panHandlers}

@@ -192,7 +192,7 @@ export default function CameraScreen() {
 				{/* Overlay sombre */}
 				<Box
 					style={{
-						...StyleSheet.absoluteFillObject,
+						...StyleSheet.absoluteFill,
 						backgroundColor: "rgba(0,0,0,0.45)",
 					}}
 				/>

@@ -505,7 +505,7 @@ const StampScreen = () => {
 							{uploading && (
 								<View
 									style={{
-										...StyleSheet.absoluteFillObject,
+										...StyleSheet.absoluteFill,
 										alignItems: "center",
 										justifyContent: "center",
 										gap: 10,
@@ -667,7 +667,7 @@ const StampScreen = () => {
 								) : null}
 								<View
 									style={{
-										...StyleSheet.absoluteFillObject,
+										...StyleSheet.absoluteFill,
 										zIndex: 5,
 									}}
 									pointerEvents='none'>

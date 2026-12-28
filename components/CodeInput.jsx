@@ -206,7 +206,7 @@ const styles = StyleSheet.create({
 	// Champ réel, invisible, posé sur les cases : il reçoit les appuis,
 	// le clavier, le collage et le remplissage automatique.
 	hiddenInput: {
-		...StyleSheet.absoluteFillObject,
+		...StyleSheet.absoluteFill,
 		color: "transparent",
 		opacity: 0.015,
 		fontSize: 1,
