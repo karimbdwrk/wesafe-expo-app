@@ -4,7 +4,6 @@ import {
 	ScrollView,
 	Platform,
 	Pressable,
-	Animated,
 	Dimensions,
 	KeyboardAvoidingView,
 	Keyboard,
@@ -18,6 +17,9 @@ import { useRouter, useLocalSearchParams } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Reanimated, {
 	Easing as REasing,
+	FadeIn,
+	FadeInLeft,
+	FadeInRight,
 	useAnimatedStyle,
 	useReducedMotion,
 	useSharedValue,
@@ -83,13 +85,53 @@ import { withSensitiveGate } from "@/components/SensitiveScreenGate";
 
 const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
+// 5 étapes de saisie, puis le récapitulatif
 const STEPS = [
-	{ id: 1, title: "Informations du contrat" },
-	{ id: 2, title: "Poste & Lieu de travail" },
-	{ id: 3, title: "Rémunération" },
-	{ id: 4, title: "Clauses & Équipement" },
-	{ id: 5, title: "Récapitulatif" },
+	{
+		id: 1,
+		title: "Le contrat",
+		hint: "Choisissez le type de contrat et ses dates.",
+	},
+	{
+		id: 2,
+		title: "Le poste",
+		hint: "L'intitulé, le lieu de travail et les missions confiées.",
+	},
+	{
+		id: 3,
+		title: "Horaires",
+		hint: "Le volume d'heures et, si vous le connaissez, le planning.",
+	},
+	{
+		id: 4,
+		title: "Rémunération",
+		hint: "Le salaire brut, les conditions de travail et les primes.",
+	},
+	{
+		id: 5,
+		title: "Équipement et clauses",
+		hint: "Facultatif : l'équipement fourni et vos clauses particulières.",
+	},
+	{
+		id: 6,
+		title: "Récapitulatif",
+		hint: "Relisez le contrat avant de le générer.",
+	},
 ];
+const FORM_STEPS = STEPS.length - 1;
+const RECAP_STEP = STEPS.length;
+
+// Montant en euros, sans décimales : « 1 896 € »
+const formatEuros = (value) =>
+	`${Math.round(value).toLocaleString("fr-FR")} €`;
+
+// Estimation du salaire brut : taux horaire × volume horaire
+const grossEstimate = (hourlyRate, hours) => {
+	const rate = parseFloat(String(hourlyRate ?? "").replace(",", "."));
+	const total = parseFloat(String(hours ?? "").replace(",", "."));
+	if (!(rate > 0) || !(total > 0)) return null;
+	return rate * total;
+};
 
 const CONTRACT_TYPES = [
 	{ value: "CDI", label: "CDI" },
@@ -605,11 +647,23 @@ const InfoRow = ({ palette, label, value, stacked, last }) => (
 );
 
 /** Section de récapitulatif : n'affiche que les lignes renseignées. */
-const SummarySection = ({ palette, title, rows }) => {
+const SummarySection = ({ palette, title, rows, action, emptyLabel }) => {
 	const filled = rows.filter((r) => r.value);
-	if (!filled.length) return null;
+	if (!filled.length && !action) return null;
 	return (
-		<FormSection palette={palette} title={title}>
+		<FormSection palette={palette} title={title} action={action}>
+			{!filled.length && (
+				<Text
+					style={{
+						paddingHorizontal: 16,
+						paddingVertical: 12,
+						fontSize: 16,
+						lineHeight: 21,
+						color: palette.muted,
+					}}>
+					{emptyLabel || "Rien de renseigné"}
+				</Text>
+			)}
 			{filled.map((r, i) => (
 				<InfoRow
 					key={r.label}
@@ -996,12 +1050,15 @@ const ContractGenerationScreen = () => {
 
 	// ─── Animations ─────────────────────────────────────────────────────────────
 
-	const scrollX = useRef(new Animated.Value(0)).current;
-	const scrollViewRefs = useRef([null, null, null, null, null]);
+	const scrollViewRefs = useRef([]);
 	const currentStepRef = useRef(currentStep);
-	const progressAnim = useRef(
-		new Animated.Value(((currentStep - 1) / (STEPS.length - 1)) * 100),
-	).current;
+	// Sections repérées pour y faire défiler l'écran en cas d'erreur
+	const sectionRefs = useRef({});
+	// Sens du dernier changement d'étape : 1 en avant, -1 en arrière
+	const stepDirection = useRef(0);
+	// Étape ouverte depuis « Modifier » du récapitulatif
+	const [returnToRecap, setReturnToRecap] = useState(false);
+	const reduceMotion = useReducedMotion();
 
 	// ─── Form state ─────────────────────────────────────────────────────────────
 
@@ -1053,14 +1110,6 @@ const ContractGenerationScreen = () => {
 
 	useEffect(() => {
 		currentStepRef.current = currentStep;
-	}, [currentStep]);
-
-	useEffect(() => {
-		Animated.timing(progressAnim, {
-			toValue: ((currentStep - 1) / (STEPS.length - 1)) * 100,
-			duration: 300,
-			useNativeDriver: false,
-		}).start();
 	}, [currentStep]);
 
 	// Autoscroll to keep focused input above keyboard
@@ -1425,84 +1474,147 @@ const ContractGenerationScreen = () => {
 			),
 		});
 
-	const validateStep = () => {
+	// Changement d'étape : l'étape entre du côté où l'on va (glissé court + fondu)
+	const goToStep = (step) => {
+		if (step === currentStep) return;
+		stepDirection.current = step > currentStep ? 1 : -1;
 		Keyboard.dismiss();
-		if (currentStep === 1) {
-			if (!formData.contract_type)
-				return showError("Veuillez choisir un type de contrat");
-			if (
-				formData.contract_type !== "CDD Vacations" &&
-				!formData.start_date
-			)
-				return showError("Veuillez saisir une date de début");
-			if (formData.contract_type === "CDD" && !formData.end_date)
-				return showError("La date de fin est obligatoire pour un CDD");
-			if (
-				["CDD", "CDD Vacations"].includes(formData.contract_type) &&
-				!formData.cdd_reason_code
-			)
-				return showError(
-					"Le motif de recours est obligatoire pour un CDD",
-				);
-			if (!formData.total_hours || formData.total_hours.trim() === "")
-				return showError("Le nombre d'heures est obligatoire");
-		}
-		if (currentStep === 2) {
-			if (!formData.job_title.trim())
-				return showError("Veuillez saisir l'intitulé du poste");
-			if (formData.work_location_type === "multiple") {
-				if (
-					formData.work_locations.length === 0 ||
-					formData.work_locations.every((a) => !a.trim())
-				)
-					return showError("Veuillez saisir au moins une adresse");
-			} else {
-				if (!formData.work_location.trim())
-					return showError("Veuillez saisir le lieu de travail");
-			}
-			if (!formData.job_description?.trim())
-				return showError("La description des missions est obligatoire");
-		}
-		if (currentStep === 3) {
-			if (!formData.hourly_rate)
-				return showError("Veuillez saisir le taux horaire");
-		}
-		goToNextStep();
-	};
-
-	const goToNextStep = () => {
-		Keyboard.dismiss();
-		if (currentStep >= STEPS.length) return;
-		Animated.timing(scrollX, {
-			toValue: -SCREEN_WIDTH * currentStep,
-			duration: 300,
-			useNativeDriver: true,
-		}).start();
-		setCurrentStep(currentStep + 1);
-		setTimeout(() => {
-			scrollViewRefs.current[currentStep]?.scrollTo({
-				y: 0,
-				animated: true,
-			});
-		}, 100);
+		if (step === RECAP_STEP) setReturnToRecap(false);
+		setCurrentStep(step);
 	};
 
 	const goToPreviousStep = () => {
-		Keyboard.dismiss();
-		if (currentStep <= 1) return;
-		Animated.timing(scrollX, {
-			toValue: -SCREEN_WIDTH * (currentStep - 2),
-			duration: 300,
-			useNativeDriver: true,
-		}).start();
-		setCurrentStep(currentStep - 1);
-		setTimeout(() => {
-			scrollViewRefs.current[currentStep - 2]?.scrollTo({
-				y: 0,
-				animated: true,
-			});
-		}, 100);
+		if (currentStep > 1) goToStep(currentStep - 1);
 	};
+
+	// « Modifier » dans le récapitulatif
+	const editStep = (step) => {
+		goToStep(step);
+		setReturnToRecap(true);
+	};
+
+	// Fait défiler l'étape affichée jusqu'à la section en erreur
+	const revealSection = (key) => {
+		const scroller = scrollViewRefs.current[currentStep - 1];
+		if (!scroller) return;
+		const node = key ? sectionRefs.current[key] : null;
+		if (!node) {
+			scroller.scrollTo({ y: 0, animated: true });
+			return;
+		}
+		node.measureLayout(
+			scroller,
+			(x, y) =>
+				scroller.scrollTo({ y: Math.max(0, y - 12), animated: true }),
+			() => scroller.scrollTo({ y: 0, animated: true }),
+		);
+	};
+
+	// Repère de section : `sectionRef={sectionRef("lieu")}`
+	const sectionRef = (key) => (node) => {
+		sectionRefs.current[key] = node;
+	};
+
+	// Vérifie une étape ; en erreur : message + défilement jusqu'à la section
+	const validateStep = (step = currentStep, reveal = step === currentStep) => {
+		const fail = (key, message) => {
+			showError(message);
+			if (reveal) revealSection(key);
+			return false;
+		};
+		switch (step) {
+			case 1:
+				if (!formData.contract_type)
+					return fail("type", "Veuillez choisir un type de contrat");
+				if (
+					formData.contract_type !== "CDD Vacations" &&
+					!formData.start_date
+				)
+					return fail("dates", "Veuillez saisir une date de début");
+				if (formData.contract_type === "CDD" && !formData.end_date)
+					return fail(
+						"dates",
+						"La date de fin est obligatoire pour un CDD",
+					);
+				if (
+					["CDD", "CDD Vacations"].includes(formData.contract_type) &&
+					!formData.cdd_reason_code
+				)
+					return fail(
+						"motif",
+						"Le motif de recours est obligatoire pour un CDD",
+					);
+				break;
+			case 2:
+				if (!formData.job_title.trim())
+					return fail("poste", "Veuillez saisir l'intitulé du poste");
+				if (formData.work_location_type === "multiple") {
+					if (
+						formData.work_locations.length === 0 ||
+						formData.work_locations.every((a) => !a.trim())
+					)
+						return fail(
+							"lieu",
+							"Veuillez saisir au moins une adresse",
+						);
+				} else if (!formData.work_location.trim())
+					return fail("lieu", "Veuillez saisir le lieu de travail");
+				if (!formData.job_description?.trim())
+					return fail(
+						"missions",
+						"La description des missions est obligatoire",
+					);
+				break;
+			case 3:
+				if (!formData.total_hours || formData.total_hours.trim() === "")
+					return fail("heures", "Le nombre d'heures est obligatoire");
+				break;
+			case 4:
+				if (!formData.hourly_rate)
+					return fail("salaire", "Veuillez saisir le taux horaire");
+				break;
+			default:
+				break;
+		}
+		return true;
+	};
+
+	// Valide les étapes `from` à 5 ; à la première en erreur, on l'ouvre
+	const validateFrom = (from) => {
+		for (let step = from; step <= FORM_STEPS; step++) {
+			if (!validateStep(step)) {
+				if (step !== currentStep) goToStep(step);
+				return false;
+			}
+		}
+		return true;
+	};
+
+	const handleNextStep = () => {
+		Keyboard.dismiss();
+		// Récapitulatif : tout est revérifié avant la confirmation
+		if (currentStep === RECAP_STEP) {
+			if (validateFrom(1)) setShowConfirmDialog(true);
+			return;
+		}
+		// Étape ouverte depuis « Modifier » : retour direct au récapitulatif
+		if (returnToRecap) {
+			if (validateFrom(currentStep)) goToStep(RECAP_STEP);
+			return;
+		}
+		if (validateStep()) goToStep(currentStep + 1);
+	};
+
+	// Entrée d'une étape : glissé court + fondu (ease-out), du côté où l'on va ;
+	// simple fondu si « Réduire les animations » est activé
+	const stepEntering =
+		stepDirection.current === 0
+			? undefined
+			: reduceMotion
+				? FadeIn.duration(200)
+				: (stepDirection.current > 0 ? FadeInRight : FadeInLeft)
+						.duration(320)
+						.easing(REasing.out(REasing.cubic));
 
 	// ─── Submit ──────────────────────────────────────────────────────────────────
 
@@ -1671,6 +1783,15 @@ const ContractGenerationScreen = () => {
 					),
 				));
 
+	const estimate = grossEstimate(formData.hourly_rate, formData.total_hours);
+
+	// Lien « Modifier » d'une section du récapitulatif
+	const recapEdit = (step) => ({
+		label: "Modifier",
+		accessibilityLabel: `Modifier : ${STEPS[step - 1].title}`,
+		onPress: () => editStep(step),
+	});
+
 	// ─── Step renderers ──────────────────────────────────────────────────────────
 
 	const renderStep1 = () => (
@@ -1678,6 +1799,7 @@ const ContractGenerationScreen = () => {
 			{/* Type de contrat */}
 			<FormSection
 				palette={palette}
+				sectionRef={sectionRef("type")}
 				title='Type de contrat *'
 				footer={
 					formData.contract_type === "CDD" ? (
@@ -1711,7 +1833,10 @@ const ContractGenerationScreen = () => {
 			{(formData.contract_type === "CDD" ||
 				formData.contract_type === "CDD Vacations" ||
 				formData.contract_type === "Intérim") && (
-				<FormSection palette={palette} title='Motif de recours'>
+				<FormSection
+					palette={palette}
+					sectionRef={sectionRef("motif")}
+					title='Motif de recours'>
 					<PickerRow
 						palette={palette}
 						label='Motif'
@@ -1732,7 +1857,10 @@ const ContractGenerationScreen = () => {
 
 			{/* Dates (pas pour les vacations) */}
 			{formData.contract_type !== "CDD Vacations" && (
-				<FormSection palette={palette} title='Dates'>
+				<FormSection
+					palette={palette}
+					sectionRef={sectionRef("dates")}
+					title='Dates'>
 					<PickerRow
 						palette={palette}
 						label='Début'
@@ -1770,10 +1898,223 @@ const ContractGenerationScreen = () => {
 				</FormSection>
 			)}
 
+			{/* Période d'essai */}
+			<FormSection palette={palette} title="Période d'essai">
+				<FormRow palette={palette} label='Durée' last>
+					<RowInput
+						palette={palette}
+						placeholder='1 mois renouvelable une fois'
+						value={formData.trial_period}
+						onChangeText={(v) => updateField("trial_period", v)}
+					/>
+				</FormRow>
+			</FormSection>
+		</ScrollView>
+	);
+
+	// Address sub-renderers (called from renderStep2)
+
+	const renderSingleAddress = () => (
+		<>
+			<SearchInput
+				palette={palette}
+				placeholder='Rechercher une adresse'
+				value={singleAddr.query}
+				onChangeText={(v) => {
+					setSingleAddr((p) => ({
+						...p,
+						query: v,
+						selected: null,
+					}));
+					updateField("work_location", v);
+					searchAddress(v, (results) =>
+						setSingleAddr((p) => ({ ...p, results })),
+					);
+				}}
+			/>
+			<AddressSuggestionList
+				palette={palette}
+				results={singleAddr.results}
+				onSelect={(item) => {
+					setSingleAddr({ query: "", results: [], selected: item });
+					updateField("work_location", item.label);
+				}}
+			/>
+			<SelectedAddressRow
+				palette={palette}
+				address={singleAddr.selected}
+			/>
+		</>
+	);
+
+	const renderMultiAddress = () => (
+		<>
+			{multiAddresses.map((addr, i) => (
+				<View key={i}>
+					{i > 0 && <Hairline palette={palette} />}
+					<SearchInput
+						palette={palette}
+						placeholder={`Adresse ${i + 1}`}
+						value={addr.query}
+						onChangeText={(v) => handleMultiAddressQuery(i, v)}
+						trailing={
+							multiAddresses.length > 1 ? (
+								<Pressable
+									onPress={() => removeMultiAddress(i)}
+									hitSlop={10}
+									accessibilityRole='button'
+									accessibilityLabel={`Supprimer l'adresse ${i + 1}`}
+									style={({ pressed }) => ({
+										opacity: pressed ? 0.5 : 1,
+									})}>
+									<Trash2 size={18} color={palette.danger} />
+								</Pressable>
+							) : null
+						}
+					/>
+					<AddressSuggestionList
+						palette={palette}
+						results={addr.results}
+						onSelect={(item) => handleMultiAddressSelect(i, item)}
+					/>
+					<SelectedAddressRow
+						palette={palette}
+						address={addr.selected}
+					/>
+				</View>
+			))}
+			<Hairline palette={palette} />
+			<AddRow
+				palette={palette}
+				label='Ajouter une adresse'
+				onPress={addMultiAddress}
+			/>
+		</>
+	);
+
+	const renderZoneAddress = () => (
+		<>
+			<SearchInput
+				palette={palette}
+				placeholder='Département ou région'
+				value={zoneAddr.query}
+				onChangeText={(v) => {
+					setZoneAddr((p) => ({
+						...p,
+						query: v,
+						selected: null,
+					}));
+					updateField("work_location", v);
+					searchZone(v);
+				}}
+			/>
+			<AddressSuggestionList
+				palette={palette}
+				results={zoneAddr.results}
+				renderBadge={(item) => (
+					<ZoneBadge palette={palette} type={item.type} />
+				)}
+				onSelect={(item) => {
+					setZoneAddr({
+						query: "",
+						results: [],
+						selected: item,
+					});
+					updateField("work_location", item.label);
+				}}
+			/>
+			<SelectedAddressRow palette={palette} address={zoneAddr.selected} />
+		</>
+	);
+
+	const renderStep2 = () => (
+		<ScrollView {...stepScrollProps(1)}>
+			<FormSection
+				palette={palette}
+				sectionRef={sectionRef("poste")}
+				title='Poste *'>
+				<FormRow palette={palette} label='Intitulé' required last>
+					<RowInput
+						palette={palette}
+						placeholder='Agent de sécurité SSIAP 1'
+						value={formData.job_title}
+						onChangeText={(v) => updateField("job_title", v)}
+					/>
+				</FormRow>
+			</FormSection>
+
+			<FormSection
+				palette={palette}
+				sectionRef={sectionRef("lieu")}
+				title='Lieu de travail *'
+				footer={
+					<FieldNote palette={palette}>
+						Tapez au moins 3 caractères puis choisissez une
+						suggestion.
+					</FieldNote>
+				}>
+				<View style={{ padding: 12 }}>
+					<Segmented
+						palette={palette}
+						options={LOCATION_TYPES.map((t) => ({
+							value: t.value,
+							label:
+								t.value === "single"
+									? "Adresse"
+									: t.value === "multiple"
+										? "Plusieurs"
+										: "Zone",
+						}))}
+						value={formData.work_location_type}
+						onChange={(v) => {
+							updateField("work_location_type", v);
+							updateField("work_location", "");
+							updateField("work_locations", [""]);
+							updateField("work_location_name", "");
+							resetAddressState();
+						}}
+					/>
+				</View>
+				<Hairline palette={palette} inset={0} />
+				<FormRow palette={palette} label='Nom du lieu'>
+					<RowInput
+						palette={palette}
+						placeholder='Facultatif : Centre Qwartz…'
+						value={formData.work_location_name}
+						onChangeText={(v) =>
+							updateField("work_location_name", v)
+						}
+					/>
+				</FormRow>
+				{formData.work_location_type === "single" &&
+					renderSingleAddress()}
+				{formData.work_location_type === "multiple" &&
+					renderMultiAddress()}
+				{formData.work_location_type === "zone" && renderZoneAddress()}
+			</FormSection>
+
+			<FormSection
+				palette={palette}
+				sectionRef={sectionRef("missions")}
+				title='Description des missions *'>
+				<MultilineInput
+					palette={palette}
+					minHeight={140}
+					placeholder='Détaillez les missions et responsabilités du poste…'
+					value={formData.job_description}
+					onChangeText={(v) => updateField("job_description", v)}
+				/>
+			</FormSection>
+		</ScrollView>
+	);
+
+	const renderStep3 = () => (
+		<ScrollView {...stepScrollProps(2)}>
 			{/* Volume horaire */}
 			<FormSection
 				palette={palette}
-				title='Volume horaire'
+				sectionRef={sectionRef("heures")}
+				title='Volume horaire *'
 				footer={
 					<FieldNote palette={palette}>
 						{isMonthlyHours
@@ -2065,198 +2406,22 @@ const ContractGenerationScreen = () => {
 		</ScrollView>
 	);
 
-	// Address sub-renderers (called from renderStep2)
-
-	const renderSingleAddress = () => (
-		<>
-			<SearchInput
-				palette={palette}
-				placeholder='Rechercher une adresse'
-				value={singleAddr.query}
-				onChangeText={(v) => {
-					setSingleAddr((p) => ({
-						...p,
-						query: v,
-						selected: null,
-					}));
-					updateField("work_location", v);
-					searchAddress(v, (results) =>
-						setSingleAddr((p) => ({ ...p, results })),
-					);
-				}}
-			/>
-			<AddressSuggestionList
-				palette={palette}
-				results={singleAddr.results}
-				onSelect={(item) => {
-					setSingleAddr({ query: "", results: [], selected: item });
-					updateField("work_location", item.label);
-				}}
-			/>
-			<SelectedAddressRow
-				palette={palette}
-				address={singleAddr.selected}
-			/>
-		</>
-	);
-
-	const renderMultiAddress = () => (
-		<>
-			{multiAddresses.map((addr, i) => (
-				<View key={i}>
-					{i > 0 && <Hairline palette={palette} />}
-					<SearchInput
-						palette={palette}
-						placeholder={`Adresse ${i + 1}`}
-						value={addr.query}
-						onChangeText={(v) => handleMultiAddressQuery(i, v)}
-						trailing={
-							multiAddresses.length > 1 ? (
-								<Pressable
-									onPress={() => removeMultiAddress(i)}
-									hitSlop={10}
-									accessibilityRole='button'
-									accessibilityLabel={`Supprimer l'adresse ${i + 1}`}
-									style={({ pressed }) => ({
-										opacity: pressed ? 0.5 : 1,
-									})}>
-									<Trash2 size={18} color={palette.danger} />
-								</Pressable>
-							) : null
-						}
-					/>
-					<AddressSuggestionList
-						palette={palette}
-						results={addr.results}
-						onSelect={(item) => handleMultiAddressSelect(i, item)}
-					/>
-					<SelectedAddressRow
-						palette={palette}
-						address={addr.selected}
-					/>
-				</View>
-			))}
-			<Hairline palette={palette} />
-			<AddRow
-				palette={palette}
-				label='Ajouter une adresse'
-				onPress={addMultiAddress}
-			/>
-		</>
-	);
-
-	const renderZoneAddress = () => (
-		<>
-			<SearchInput
-				palette={palette}
-				placeholder='Département ou région'
-				value={zoneAddr.query}
-				onChangeText={(v) => {
-					setZoneAddr((p) => ({
-						...p,
-						query: v,
-						selected: null,
-					}));
-					updateField("work_location", v);
-					searchZone(v);
-				}}
-			/>
-			<AddressSuggestionList
-				palette={palette}
-				results={zoneAddr.results}
-				renderBadge={(item) => (
-					<ZoneBadge palette={palette} type={item.type} />
-				)}
-				onSelect={(item) => {
-					setZoneAddr({
-						query: "",
-						results: [],
-						selected: item,
-					});
-					updateField("work_location", item.label);
-				}}
-			/>
-			<SelectedAddressRow palette={palette} address={zoneAddr.selected} />
-		</>
-	);
-
-	const renderStep2 = () => (
-		<ScrollView {...stepScrollProps(1)}>
-			<FormSection palette={palette} title='Poste'>
-				<FormRow palette={palette} label='Intitulé' required last>
-					<RowInput
-						palette={palette}
-						placeholder='Agent de sécurité SSIAP 1'
-						value={formData.job_title}
-						onChangeText={(v) => updateField("job_title", v)}
-					/>
-				</FormRow>
-			</FormSection>
-
+	const renderStep4 = () => (
+		<ScrollView {...stepScrollProps(3)}>
 			<FormSection
 				palette={palette}
-				title='Lieu de travail *'
+				sectionRef={sectionRef("salaire")}
+				title='Salaire brut'
 				footer={
-					<FieldNote palette={palette}>
-						Tapez au moins 3 caractères puis choisissez une
-						suggestion.
-					</FieldNote>
+					estimate ? (
+						<FieldNote palette={palette} icon={Info}>
+							Environ {formatEuros(estimate)} brut
+							{isMonthlyHours ? " par mois" : " au total"} (taux
+							horaire × {formData.total_hours} h), hors heures
+							supplémentaires et primes.
+						</FieldNote>
+					) : null
 				}>
-				<View style={{ padding: 12 }}>
-					<Segmented
-						palette={palette}
-						options={LOCATION_TYPES.map((t) => ({
-							value: t.value,
-							label:
-								t.value === "single"
-									? "Adresse"
-									: t.value === "multiple"
-										? "Plusieurs"
-										: "Zone",
-						}))}
-						value={formData.work_location_type}
-						onChange={(v) => {
-							updateField("work_location_type", v);
-							updateField("work_location", "");
-							updateField("work_locations", [""]);
-							updateField("work_location_name", "");
-							resetAddressState();
-						}}
-					/>
-				</View>
-				<Hairline palette={palette} inset={0} />
-				<FormRow palette={palette} label='Nom du lieu'>
-					<RowInput
-						palette={palette}
-						placeholder='Facultatif : Centre Qwartz…'
-						value={formData.work_location_name}
-						onChangeText={(v) =>
-							updateField("work_location_name", v)
-						}
-					/>
-				</FormRow>
-				{formData.work_location_type === "single" &&
-					renderSingleAddress()}
-				{formData.work_location_type === "multiple" &&
-					renderMultiAddress()}
-				{formData.work_location_type === "zone" && renderZoneAddress()}
-			</FormSection>
-
-			<FormSection palette={palette} title='Description des missions *'>
-				<MultilineInput
-					palette={palette}
-					minHeight={140}
-					placeholder='Détaillez les missions et responsabilités du poste…'
-					value={formData.job_description}
-					onChangeText={(v) => updateField("job_description", v)}
-				/>
-			</FormSection>
-		</ScrollView>
-	);
-
-	const renderStep3 = () => (
-		<ScrollView {...stepScrollProps(2)}>
-			<FormSection palette={palette} title='Salaire brut'>
 				<FormRow palette={palette} label='Taux horaire' required>
 					<RowInput
 						palette={palette}
@@ -2277,6 +2442,19 @@ const ContractGenerationScreen = () => {
 					/>
 					<Unit palette={palette}>€/h</Unit>
 				</FormRow>
+			</FormSection>
+
+			<FormSection palette={palette} title='Conditions particulières'>
+				{CONDITION_FIELDS.map(({ key, label }, idx) => (
+					<SwitchRow
+						key={key}
+						palette={palette}
+						label={label}
+						value={formData[key]}
+						onValueChange={(v) => updateField(key, v)}
+						last={idx === CONDITION_FIELDS.length - 1}
+					/>
+				))}
 			</FormSection>
 
 			<FormSection
@@ -2304,24 +2482,11 @@ const ContractGenerationScreen = () => {
 					</FormRow>
 				))}
 			</FormSection>
-
-			<FormSection palette={palette} title='Conditions particulières'>
-				{CONDITION_FIELDS.map(({ key, label }, idx) => (
-					<SwitchRow
-						key={key}
-						palette={palette}
-						label={label}
-						value={formData[key]}
-						onValueChange={(v) => updateField(key, v)}
-						last={idx === CONDITION_FIELDS.length - 1}
-					/>
-				))}
-			</FormSection>
 		</ScrollView>
 	);
 
-	const renderStep4 = () => (
-		<ScrollView {...stepScrollProps(3)}>
+	const renderStep5 = () => (
+		<ScrollView {...stepScrollProps(4)}>
 			<FormSection palette={palette} title='Équipement'>
 				<SwitchRow
 					palette={palette}
@@ -2343,17 +2508,6 @@ const ContractGenerationScreen = () => {
 				)}
 			</FormSection>
 
-			<FormSection palette={palette} title="Période d'essai">
-				<FormRow palette={palette} label='Durée' last>
-					<RowInput
-						palette={palette}
-						placeholder='1 mois renouvelable une fois'
-						value={formData.trial_period}
-						onChangeText={(v) => updateField("trial_period", v)}
-					/>
-				</FormRow>
-			</FormSection>
-
 			<FormSection palette={palette} title='Clauses particulières'>
 				<MultilineInput
 					palette={palette}
@@ -2366,7 +2520,7 @@ const ContractGenerationScreen = () => {
 		</ScrollView>
 	);
 
-	const renderStep5 = () => {
+	const renderStep6 = () => {
 		const scheduleValue = scheduleRecapLabel(formData);
 
 		const locationValue =
@@ -2384,7 +2538,7 @@ const ContractGenerationScreen = () => {
 
 		return (
 			<ScrollView
-				ref={(ref) => (scrollViewRefs.current[4] = ref)}
+				ref={(ref) => (scrollViewRefs.current[5] = ref)}
 				style={{ flex: 1 }}
 				contentContainerStyle={{
 					paddingHorizontal: 20,
@@ -2447,7 +2601,8 @@ const ContractGenerationScreen = () => {
 
 				<SummarySection
 					palette={palette}
-					title='Contrat'
+					title='Le contrat'
+					action={recapEdit(1)}
 					rows={[
 						{ label: "Type", value: formData.contract_type },
 						{ label: "Motif", value: reasonLabel ?? null },
@@ -2469,20 +2624,16 @@ const ContractGenerationScreen = () => {
 								: null,
 						},
 						{
-							label: isMonthlyHours
-								? "Heures / mois"
-								: "Heures totales",
-							value: formData.total_hours
-								? `${formData.total_hours} h`
-								: null,
+							label: "Période d'essai",
+							value: formData.trial_period || null,
 						},
-						{ label: "Planning", value: scheduleValue },
 					]}
 				/>
 
 				<SummarySection
 					palette={palette}
-					title='Poste'
+					title='Le poste'
+					action={recapEdit(2)}
 					rows={[
 						{ label: "Intitulé", value: formData.job_title },
 						{
@@ -2500,12 +2651,38 @@ const ContractGenerationScreen = () => {
 
 				<SummarySection
 					palette={palette}
+					title='Horaires'
+					action={recapEdit(3)}
+					rows={[
+						{
+							label: isMonthlyHours
+								? "Heures / mois"
+								: "Heures totales",
+							value: formData.total_hours
+								? `${formData.total_hours} h`
+								: null,
+						},
+						{ label: "Planning", value: scheduleValue },
+					]}
+				/>
+
+				<SummarySection
+					palette={palette}
 					title='Rémunération'
+					action={recapEdit(4)}
 					rows={[
 						{
 							label: "Taux horaire",
 							value: formData.hourly_rate
 								? `${formData.hourly_rate} €/h`
+								: null,
+						},
+						{
+							label: isMonthlyHours
+								? "Estimation / mois"
+								: "Estimation totale",
+							value: estimate
+								? `≈ ${formatEuros(estimate)} brut`
 								: null,
 						},
 						{
@@ -2561,7 +2738,8 @@ const ContractGenerationScreen = () => {
 
 				<SummarySection
 					palette={palette}
-					title='Clauses et équipement'
+					title='Équipement et clauses'
+					action={recapEdit(5)}
 					rows={[
 						{
 							label: "Équipement fourni",
@@ -2571,10 +2749,6 @@ const ContractGenerationScreen = () => {
 							label: "Détail de l'équipement",
 							value: formData.equipment_details || null,
 							stacked: true,
-						},
-						{
-							label: "Période d'essai",
-							value: formData.trial_period || null,
 						},
 						{
 							label: "Clauses particulières",
@@ -2616,7 +2790,9 @@ const ContractGenerationScreen = () => {
 									fontFamily: "Inter_500Medium",
 									color: palette.muted,
 								}}>
-								Étape {currentStep} sur {STEPS.length}
+								{currentStep === RECAP_STEP
+									? "Dernière vérification"
+									: `Étape ${currentStep} sur ${FORM_STEPS}`}
 							</Text>
 							<Text
 								accessibilityRole='header'
@@ -2629,16 +2805,24 @@ const ContractGenerationScreen = () => {
 								}}>
 								{STEPS[currentStep - 1].title}
 							</Text>
+							<Text
+								style={{
+									fontSize: 15,
+									lineHeight: 21,
+									color: palette.muted,
+								}}>
+								{STEPS[currentStep - 1].hint}
+							</Text>
 						</View>
 						<View
 							accessibilityRole='progressbar'
 							accessibilityValue={{
 								min: 1,
-								max: STEPS.length,
+								max: FORM_STEPS,
 								now: currentStep,
 							}}
 							style={{ flexDirection: "row", gap: 6 }}>
-							{STEPS.map((step) => (
+							{STEPS.slice(0, FORM_STEPS).map((step) => (
 								<ProgressSegment
 									key={step.id}
 									palette={palette}
@@ -2648,38 +2832,21 @@ const ContractGenerationScreen = () => {
 						</View>
 					</View>
 
-					{/* Steps — all rendered, translated off-screen */}
+					{/* Étape courante : entre du côté où l'on va */}
 					<View style={{ flex: 1, overflow: "hidden" }}>
-						<Animated.View
-							style={{
-								flex: 1,
-								flexDirection: "row",
-								width: SCREEN_WIDTH * STEPS.length,
-								transform: [{ translateX: scrollX }],
-							}}>
+						<Reanimated.View
+							key={`step-${currentStep}`}
+							entering={stepEntering}
+							style={{ flex: 1 }}>
 							{[
 								renderStep1,
 								renderStep2,
 								renderStep3,
 								renderStep4,
 								renderStep5,
-							].map((render, i) => (
-								<View
-									key={i}
-									style={{ width: SCREEN_WIDTH }}
-									// Seule l'étape visible est lue par VoiceOver
-									accessibilityElementsHidden={
-										i !== currentStep - 1
-									}
-									importantForAccessibility={
-										i === currentStep - 1
-											? "auto"
-											: "no-hide-descendants"
-									}>
-									{render()}
-								</View>
-							))}
-						</Animated.View>
+								renderStep6,
+							][currentStep - 1]()}
+						</Reanimated.View>
 					</View>
 				</View>
 			</KeyboardAvoidingView>
@@ -2713,11 +2880,7 @@ const ContractGenerationScreen = () => {
 					</PressableScale>
 				)}
 				<PressableScale
-					onPress={
-						currentStep < STEPS.length
-							? validateStep
-							: () => setShowConfirmDialog(true)
-					}
+					onPress={handleNextStep}
 					disabled={isSubmitting}
 					accessibilityRole='button'
 					accessibilityState={{
@@ -2744,8 +2907,12 @@ const ContractGenerationScreen = () => {
 							fontFamily: "Inter_600SemiBold",
 							color: "#FFFFFF",
 						}}>
-						{currentStep < STEPS.length
-							? "Continuer"
+						{currentStep !== RECAP_STEP
+							? returnToRecap
+								? "Revenir au récapitulatif"
+								: currentStep === FORM_STEPS
+									? "Voir le récapitulatif"
+									: "Continuer"
 							: isSubmitting
 								? "Enregistrement…"
 								: existingContractStatus === "published"
