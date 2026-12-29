@@ -61,7 +61,10 @@ export const getTrainingNotificationRoute = (n) => {
 				? { pathname: "/bookingchat", params: { id: n.entity_id } }
 				: { pathname: "/trainingbookings" };
 		case "training_recycling":
-			// Recyclage à prévoir : catalogue filtré sur la catégorie
+			// Recyclage à prévoir : fiche de la formation Premium s'il n'y en a qu'une,
+			// sinon catalogue filtré sur la catégorie
+			if (meta.training_id)
+				return { pathname: "/training", params: { id: meta.training_id } };
 			return meta.category_code
 				? {
 						pathname: "/trainings",

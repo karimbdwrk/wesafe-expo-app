@@ -67,7 +67,7 @@ export const CENTER_PLANS = [
 			"Sessions et formateurs illimités",
 			"Offres de formateur illimitées",
 			"Mise en avant dans le catalogue",
-			"Recyclages ciblés : vos sessions signalées aux candidats proches",
+			"Recyclages ciblés : vos sessions signalées aux candidats de votre région dont la carte expire",
 			"Tous les avantages Plus",
 		],
 	},

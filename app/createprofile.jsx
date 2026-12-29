@@ -159,6 +159,8 @@ const CreateProfile = () => {
 	const [showLanguageSheet, setShowLanguageSheet] = useState(false);
 	// Débute dans la sécurité (pas de carte pro ni de diplôme)
 	const [isBeginner, setIsBeginner] = useState(false);
+	// Alertes de recyclage proposées cochées (désactivables dans les paramètres)
+	const [recyclingAlerts, setRecyclingAlerts] = useState(true);
 
 	const toggleIn = (setter, value) =>
 		setter((prev) =>
@@ -205,6 +207,7 @@ const CreateProfile = () => {
 					languages: languages.join(", "),
 				}),
 				is_beginner: isBeginner,
+				recycling_alerts: recyclingAlerts,
 				profile_status: "pending",
 			};
 
@@ -521,6 +524,23 @@ const CreateProfile = () => {
 										<Switch
 											value={isBeginner}
 											onValueChange={setIsBeginner}
+										/>
+									</FormRow>
+								</FormSection>
+
+								<FormSection
+									palette={palette}
+									title='Recyclages'
+									footer="Quand une carte CNAPS, un SSIAP ou un SST arrive à échéance, WeSafe vous signale les sessions de recyclage ouvertes dans votre région. Aucun centre ne reçoit vos coordonnées. Désactivable à tout moment dans les paramètres.">
+									<FormRow
+										palette={palette}
+										label='Me prévenir avant expiration'
+										minHeight={56}
+										last>
+										<View style={{ flex: 1 }} />
+										<Switch
+											value={recyclingAlerts}
+											onValueChange={setRecyclingAlerts}
 										/>
 									</FormRow>
 								</FormSection>
