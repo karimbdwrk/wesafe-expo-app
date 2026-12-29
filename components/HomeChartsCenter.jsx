@@ -4,11 +4,15 @@
  * d'inscription par période. La RLS limite les données au centre connecté.
  * Réservé aux offres Plus et Premium : en Standard, carte verrouillée qui
  * renvoie vers les offres.
+ * Recyclages ciblés : compteur anonyme des candidats prévenus de vos sessions
+ * (RPC center_recycling_alert_stats, Premium), invitation à passer Premium en
+ * Plus. Même carte que `recycling-reach.jsx` du site.
  */
 import React, { useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import {
+	BellRing,
 	BookOpen,
 	ChartNoAxesCombined,
 	Inbox,
@@ -30,7 +34,7 @@ import Colors from "@/constants/Colors";
 import { createSupabaseClient } from "@/lib/supabase";
 import { Text } from "@/components/ui/text";
 import PressableScale from "@/components/PressableScale";
-import { centerHasStats } from "@/constants/centerPlans";
+import { centerHasStats, isHighlightedCenter } from "@/constants/centerPlans";
 
 const plural = (n, word) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
@@ -119,6 +123,90 @@ const LockedStats = ({ palette, onPress }) => (
 	</View>
 );
 
+/** Recyclages ciblés : nombre de candidats prévenus (jamais leur identité). */
+const RecyclingReach = ({ palette, premium, stats, onUpgrade }) => {
+	if (premium && !stats) return null;
+	const total = stats?.total ?? 0;
+	const recent = stats?.last_30_days ?? 0;
+	const card = {
+		padding: 16,
+		gap: 12,
+		borderRadius: 12,
+		borderCurve: "continuous",
+		borderWidth: 1,
+		borderColor: palette.border,
+		backgroundColor: palette.cardBackground,
+	};
+	const title = {
+		fontSize: 15,
+		lineHeight: 20,
+		fontFamily: "Inter_600SemiBold",
+		color: palette.text,
+	};
+	const body = { fontSize: 14, lineHeight: 20, color: palette.muted };
+	const number = (value, label) => (
+		<View style={{ flex: 1, gap: 2 }}>
+			<Text
+				style={{
+					fontSize: 24,
+					lineHeight: 30,
+					fontFamily: "Inter_600SemiBold",
+					color: palette.text,
+					fontVariant: ["tabular-nums"],
+				}}>
+				{value}
+			</Text>
+			<Text style={{ fontSize: 13, color: palette.muted }}>{label}</Text>
+		</View>
+	);
+	return (
+		<View style={card}>
+			<View style={{ flexDirection: "row", gap: 12 }}>
+				<BellRing size={20} color={palette.tint} style={{ marginTop: 1 }} />
+				<View style={{ flex: 1, gap: 4 }}>
+					<Text style={title}>Recyclages ciblés</Text>
+					<Text style={body}>
+						{!premium
+							? "Avec Premium, vos sessions de recyclage sont signalées aux candidats de votre région dont la carte ou le diplôme arrive à échéance."
+							: total === 0
+								? "Aucun candidat prévenu pour l'instant : vos sessions de recyclage ouvertes seront signalées aux candidats de votre région dont la carte arrive à échéance."
+								: `Vos sessions ont été signalées à ${plural(total, "candidat")} dont la carte arrive à échéance${recent ? `, dont ${recent} ces 30 derniers jours` : ""}. Leur identité n'est jamais transmise.`}
+					</Text>
+				</View>
+			</View>
+			{premium ? (
+				total > 0 ? (
+					<View style={{ flexDirection: "row", gap: 12 }}>
+						{number(recent, "30 derniers jours")}
+						{number(total, "au total")}
+					</View>
+				) : null
+			) : (
+				<PressableScale
+					onPress={onUpgrade}
+					accessibilityRole='button'
+					style={{
+						height: 44,
+						borderRadius: 10,
+						alignItems: "center",
+						justifyContent: "center",
+						borderWidth: 1,
+						borderColor: palette.border,
+					}}>
+					<Text
+						style={{
+							fontSize: 15,
+							fontFamily: "Inter_600SemiBold",
+							color: palette.tint,
+						}}>
+						Voir Premium
+					</Text>
+				</PressableScale>
+			)}
+		</View>
+	);
+};
+
 export default function HomeChartsCenter({ refreshKey = 0 }) {
 	const router = useRouter();
 	const { accessToken, userTrainingCenter: center } = useAuth();
@@ -126,15 +214,17 @@ export default function HomeChartsCenter({ refreshKey = 0 }) {
 	const palette = isDark ? Colors.dark : Colors.light;
 
 	const unlocked = centerHasStats(center?.subscription_status);
+	const premium = isHighlightedCenter(center?.subscription_status);
 	const [loading, setLoading] = useState(true);
 	const [trainings, setTrainings] = useState([]);
 	const [bookings, setBookings] = useState([]);
 	const [period, setPeriod] = useState("6M");
+	const [recycling, setRecycling] = useState(null);
 
 	const load = useCallback(async () => {
 		if (!unlocked || !accessToken || !center?.id) return;
 		const supabase = createSupabaseClient(accessToken);
-		const [trainingsRes, bookingsRes] = await Promise.all([
+		const [trainingsRes, bookingsRes, recyclingRes] = await Promise.all([
 			supabase
 				.from("trainings")
 				.select(
@@ -144,6 +234,9 @@ export default function HomeChartsCenter({ refreshKey = 0 }) {
 			supabase
 				.from("training_bookings")
 				.select("id, status, created_at, status_changed_at"),
+			premium
+				? supabase.rpc("center_recycling_alert_stats")
+				: Promise.resolve({ data: null }),
 		]);
 		if (trainingsRes.error)
 			console.warn("Stats centre (formations) :", trainingsRes.error);
@@ -151,8 +244,15 @@ export default function HomeChartsCenter({ refreshKey = 0 }) {
 			console.warn("Stats centre (réservations) :", bookingsRes.error);
 		setTrainings(trainingsRes.data || []);
 		setBookings(bookingsRes.data || []);
+		// Carte masquée si la RPC manque ou échoue
+		if (recyclingRes.error)
+			console.warn("Stats centre (recyclages) :", recyclingRes.error);
+		const row = Array.isArray(recyclingRes.data)
+			? recyclingRes.data[0]
+			: recyclingRes.data;
+		setRecycling(row || null);
 		setLoading(false);
-	}, [unlocked, accessToken, center?.id]);
+	}, [unlocked, premium, accessToken, center?.id]);
 
 	useFocusEffect(
 		useCallback(() => {
@@ -270,6 +370,12 @@ export default function HomeChartsCenter({ refreshKey = 0 }) {
 						]}>
 						<TrendChart data={requests} data2={confirmations} />
 					</ChartCard>
+					<RecyclingReach
+						palette={palette}
+						premium={premium}
+						stats={recycling}
+						onUpgrade={() => router.push("/centersubscription")}
+					/>
 				</>
 			)}
 		</View>
